@@ -23,9 +23,9 @@ const LAYER_OBSTACLES: int = 4
 const R_WHEEL: float = 0.36
 const MAX_TRAVEL: float = 0.20
 const WHEELBASE_M: float = 1.28
-const GRAVITY_AIR: float = 18.5
-const GRAVITY_AIR_RISE: float = 13.8 # Exciting low-G parabolic rise & hang-time over ramp apex!
-const GRAVITY_AIR_FALL: float = 23.2 # Crisp decisive drop past apex so bike never flies forever!
+const GRAVITY_AIR: float = 16.5
+const GRAVITY_AIR_RISE: float = 10.6 # Lighter low-G parabolic rise & hang-time for mid-air stunts!
+const GRAVITY_AIR_FALL: float = 18.8 # Crisp realistic drop past apex so bike lands cleanly & never floats forever!
 
 @export var pedal_accel_normal: float = 11.4
 @export var pedal_accel_sprint: float = 15.6
@@ -824,21 +824,21 @@ func _physics_process(delta: float) -> void:
 			is_airborne = true
 			_was_airborne = true
 			if ramp_launch:
-				var launch_ang: float = clampf(maxf(pitch_rad, _peak_up_pitch), 0.24, 0.56)
-				vert_vel = clampf(fwd_speed_mps * sin(launch_ang) * 1.24 + 2.2, 6.8, 12.2)
+				var launch_ang: float = clampf(maxf(pitch_rad, _peak_up_pitch), 0.25, 0.58)
+				vert_vel = clampf(fwd_speed_mps * sin(launch_ang) * 1.38 + 2.8, 8.2, 13.8)
 				pitch_vel = clampf(launch_ang * 1.55, 0.30, 0.95)
 			else:
-				vert_vel = clampf(fwd_speed_mps * sin(pitch_rad), -6.5, 0.8)
+				vert_vel = clampf(fwd_speed_mps * sin(pitch_rad), -6.5, 1.2)
 				pitch_vel = clampf((target_pitch - pitch_rad) * 2.0, -0.9, 0.5)
 			airtime_sec = 0.0
 			hop_charge = 0.0
 			_peak_up_pitch = 0.0
 		else:
 			if hop_held:
-				hop_charge = minf(1.0, hop_charge + delta * 3.1)
-			elif hop_charge > 0.14:
-				vert_vel = lerpf(7.6, 10.6, hop_charge)
-				pitch_vel = 0.65 * hop_charge
+				hop_charge = minf(1.0, hop_charge + delta * 3.4)
+			elif hop_charge > 0.12:
+				vert_vel = lerpf(8.4, 11.6, hop_charge)
+				pitch_vel = 0.72 * hop_charge
 				is_airborne = true
 				_was_airborne = true
 				airtime_sec = 0.0
@@ -891,23 +891,23 @@ func _physics_process(delta: float) -> void:
 		stoppie_pitch_rad = lerpf(stoppie_pitch_rad, 0.0, 1.0 - exp(-8.0 * delta))
 		wheelie_sec = 0.0
 		stoppie_sec = 0.0
-		var eff_g: float = GRAVITY_AIR_RISE if vert_vel > -2.2 else GRAVITY_AIR_FALL
+		var eff_g: float = GRAVITY_AIR_RISE if vert_vel > -2.5 else GRAVITY_AIR_FALL
 		vert_vel -= eff_g * delta
 		pos.y += vert_vel * delta
 		var whip_tgt: float = (steer_in if absf(steer_in) > 0.05 else 1.0) if whip_in else 0.0
 		whip_norm = lerpf(whip_norm, whip_tgt, 1.0 - exp(-10.0 * delta))
 		# Mid-air 360/720 spins (A/D), backflip/frontflip (Z/T), special stunts (Q)!
-		if airtime_sec > 0.12:
+		if airtime_sec > 0.10:
 			if absf(steer_in) > 0.1:
-				var d_yaw: float = steer_in * deg_to_rad(270.0) * delta
+				var d_yaw: float = steer_in * deg_to_rad(310.0) * delta
 				air_spin_yaw_rad = wrapf(air_spin_yaw_rad + d_yaw, -PI, PI)
 				air_spin_accum_deg += absf(rad_to_deg(d_yaw))
 			if wheelie_in:
-				var d_fl: float = deg_to_rad(310.0) * delta
+				var d_fl: float = deg_to_rad(340.0) * delta
 				air_flip_pitch_rad = wrapf(air_flip_pitch_rad + d_fl, -PI, PI)
 				air_flip_accum_deg += rad_to_deg(d_fl)
 			elif stoppie_in:
-				var d_fr: float = -deg_to_rad(310.0) * delta
+				var d_fr: float = -deg_to_rad(340.0) * delta
 				air_flip_pitch_rad = wrapf(air_flip_pitch_rad + d_fr, -PI, PI)
 				air_flip_accum_deg += absf(rad_to_deg(d_fr))
 			if special_just:

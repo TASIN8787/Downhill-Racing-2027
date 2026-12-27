@@ -13,40 +13,40 @@ static var ik_lod_scale: float = 1.0
 
 const RIDER_TRAITS: Array[Dictionary] = [
 	{
-		"archetype": "carver", "trait_label": "APEX CARVER", "base_spd": 24.4,
-		"corner_pen_mul": 0.55, "apex_mul": 1.35, "aggression": 0.45,
-		"jump_boost": 1.05, "sprint_bonus": 2.6, "sprint_cd_min": 5.0, "sprint_cd_max": 8.0,
-		"draft_bonus": 1.8, "late_boost": 0.6, "stun_resist": 0.90, "lean_mul": 1.20,
+		"archetype": "carver", "trait_label": "APEX CARVER", "base_spd": 21.4,
+		"corner_pen_mul": 0.62, "apex_mul": 1.28, "aggression": 0.45,
+		"jump_boost": 1.05, "sprint_bonus": 2.0, "sprint_cd_min": 5.5, "sprint_cd_max": 8.5,
+		"draft_bonus": 1.3, "late_boost": 0.4, "stun_resist": 0.90, "lean_mul": 1.20,
 	},
 	{
-		"archetype": "brawler", "trait_label": "BRAWLER", "base_spd": 24.0,
-		"corner_pen_mul": 0.82, "apex_mul": 0.95, "aggression": 1.45,
-		"jump_boost": 1.00, "sprint_bonus": 2.8, "sprint_cd_min": 4.8, "sprint_cd_max": 7.5,
-		"draft_bonus": 1.6, "late_boost": 0.8, "stun_resist": 0.70, "lean_mul": 1.05,
+		"archetype": "brawler", "trait_label": "BRAWLER", "base_spd": 21.0,
+		"corner_pen_mul": 0.85, "apex_mul": 0.95, "aggression": 1.30,
+		"jump_boost": 1.00, "sprint_bonus": 2.1, "sprint_cd_min": 5.2, "sprint_cd_max": 8.0,
+		"draft_bonus": 1.2, "late_boost": 0.5, "stun_resist": 0.75, "lean_mul": 1.05,
 	},
 	{
-		"archetype": "jumper", "trait_label": "AIR FREAK", "base_spd": 24.2,
-		"corner_pen_mul": 0.78, "apex_mul": 1.00, "aggression": 0.65,
-		"jump_boost": 1.38, "sprint_bonus": 2.5, "sprint_cd_min": 5.2, "sprint_cd_max": 8.2,
-		"draft_bonus": 1.7, "late_boost": 0.9, "stun_resist": 0.95, "lean_mul": 1.12,
+		"archetype": "jumper", "trait_label": "AIR FREAK", "base_spd": 21.2,
+		"corner_pen_mul": 0.82, "apex_mul": 1.00, "aggression": 0.60,
+		"jump_boost": 1.32, "sprint_bonus": 1.9, "sprint_cd_min": 5.6, "sprint_cd_max": 8.6,
+		"draft_bonus": 1.3, "late_boost": 0.6, "stun_resist": 0.95, "lean_mul": 1.12,
 	},
 	{
-		"archetype": "sprinter", "trait_label": "SPRINT QUEEN", "base_spd": 24.6,
-		"corner_pen_mul": 0.76, "apex_mul": 1.05, "aggression": 0.75,
-		"jump_boost": 1.05, "sprint_bonus": 4.2, "sprint_cd_min": 3.2, "sprint_cd_max": 5.5,
-		"draft_bonus": 2.4, "late_boost": 1.0, "stun_resist": 0.92, "lean_mul": 1.08,
+		"archetype": "sprinter", "trait_label": "SPRINT QUEEN", "base_spd": 21.6,
+		"corner_pen_mul": 0.80, "apex_mul": 1.05, "aggression": 0.70,
+		"jump_boost": 1.05, "sprint_bonus": 2.9, "sprint_cd_min": 4.2, "sprint_cd_max": 6.8,
+		"draft_bonus": 1.6, "late_boost": 0.6, "stun_resist": 0.92, "lean_mul": 1.08,
 	},
 	{
-		"archetype": "closer", "trait_label": "LATE CHARGER", "base_spd": 23.9,
-		"corner_pen_mul": 0.72, "apex_mul": 1.10, "aggression": 0.85,
-		"jump_boost": 1.10, "sprint_bonus": 3.2, "sprint_cd_min": 4.2, "sprint_cd_max": 6.8,
-		"draft_bonus": 2.2, "late_boost": 2.8, "stun_resist": 0.82, "lean_mul": 1.10,
+		"archetype": "closer", "trait_label": "LATE CHARGER", "base_spd": 20.8,
+		"corner_pen_mul": 0.78, "apex_mul": 1.08, "aggression": 0.80,
+		"jump_boost": 1.08, "sprint_bonus": 2.3, "sprint_cd_min": 4.8, "sprint_cd_max": 7.5,
+		"draft_bonus": 1.5, "late_boost": 1.4, "stun_resist": 0.85, "lean_mul": 1.10,
 	},
 	{
-		"archetype": "drifter", "trait_label": "WILDCARD DRIFTER", "base_spd": 24.1,
-		"corner_pen_mul": 0.65, "apex_mul": 1.18, "aggression": 1.05,
-		"jump_boost": 1.22, "sprint_bonus": 3.1, "sprint_cd_min": 4.0, "sprint_cd_max": 7.0,
-		"draft_bonus": 1.9, "late_boost": 1.2, "stun_resist": 0.88, "lean_mul": 1.25,
+		"archetype": "drifter", "trait_label": "WILDCARD DRIFTER", "base_spd": 21.1,
+		"corner_pen_mul": 0.70, "apex_mul": 1.15, "aggression": 0.95,
+		"jump_boost": 1.18, "sprint_bonus": 2.2, "sprint_cd_min": 4.8, "sprint_cd_max": 7.5,
+		"draft_bonus": 1.4, "late_boost": 0.7, "stun_resist": 0.88, "lean_mul": 1.25,
 	},
 ]
 
@@ -404,34 +404,34 @@ func step_ai(delta: float, map_loader: MapLoader, player_bike: DownhillBikePhysi
 		var cd_scale: float = 0.65 if (archetype == "closer" and progress_01 >= 0.50) else 1.0
 		_sprint_cd = randf_range(float(_trait.get("sprint_cd_min", 4.0)), float(_trait.get("sprint_cd_max", 7.5))) * cd_scale
 
-	# Competitive pack pacing + player-paced cohesion rubber-banding (zero stragglers!)
+	# Balanced player-matched pack pacing (fair symmetric rubber-banding: rewards clean player riding!)
 	var slope_s: float = clampf(-(cur_pose["fwd"] as Vector3).y, -0.4, 0.55)
 	var rubber_mult: float = 1.0
 	var catchup_active: bool = false
 	if player_prog >= 0.0 and not is_finished:
 		var d_prog: float = progress_01 - player_prog
-		if d_prog < -0.005:
-			rubber_mult = 1.0 + clampf((-d_prog - 0.005) * 9.5, 0.0, 0.38)
-			catchup_active = (d_prog < -0.025)
-		elif d_prog <= 0.018:
-			rubber_mult = 1.02
-		elif d_prog > 0.024:
-			rubber_mult = 1.0 - clampf((d_prog - 0.024) * 2.5, 0.0, 0.10)
+		if d_prog < -0.012:
+			rubber_mult = 1.0 + clampf((-d_prog - 0.012) * 5.2, 0.0, 0.18)
+			catchup_active = (d_prog < -0.032)
+		elif d_prog <= 0.014:
+			rubber_mult = 1.0
+		elif d_prog > 0.014:
+			rubber_mult = 1.0 - clampf((d_prog - 0.014) * 3.8, 0.0, 0.18)
 
-	var launch_bonus: float = 2.2 if _launch_burst_t > 0.0 else 0.0
-	var sprint_bonus: float = float(_trait.get("sprint_bonus", 2.8)) if _sprint_timer > 0.0 else 0.0
-	var late_bonus: float = float(_trait.get("late_boost", 0.8)) * clampf((progress_01 - 0.42) / 0.45, 0.0, 1.0)
-	var land_bonus: float = 2.2 if _land_boost_t > 0.0 else 0.0
-	var corner_pen: float = clampf(turn_ang / 0.90, 0.0, 1.0) * 5.8 * float(_trait.get("corner_pen_mul", 0.78))
-	var desired_spd: float = (base_speed_mps + slope_s * 14.0 + sprint_bonus + launch_bonus + draft_bonus_live + late_bonus + land_bonus) * rubber_mult - corner_pen
+	var launch_bonus: float = 1.2 if _launch_burst_t > 0.0 else 0.0
+	var sprint_bonus: float = float(_trait.get("sprint_bonus", 2.2)) if _sprint_timer > 0.0 else 0.0
+	var late_bonus: float = float(_trait.get("late_boost", 0.6)) * clampf((progress_01 - 0.45) / 0.45, 0.0, 1.0)
+	var land_bonus: float = 1.4 if _land_boost_t > 0.0 else 0.0
+	var corner_pen: float = clampf(turn_ang / 0.90, 0.0, 1.0) * 6.4 * float(_trait.get("corner_pen_mul", 0.80))
+	var desired_spd: float = (base_speed_mps + slope_s * 10.5 + sprint_bonus + launch_bonus + draft_bonus_live + late_bonus + land_bonus) * rubber_mult - corner_pen
 	if catchup_active and stun_timer <= 0.0:
-		var pl_spd: float = player_bike.fwd_speed_mps if player_bike != null else 24.0
-		desired_spd = maxf(desired_spd, maxf(26.5, pl_spd + 3.2))
+		var pl_spd: float = player_bike.fwd_speed_mps if player_bike != null else 21.0
+		desired_spd = maxf(desired_spd, clampf(pl_spd + 1.6, 21.5, 27.0))
 	if stun_timer > 0.0:
 		desired_spd *= 0.48
 	if is_finished:
 		desired_spd = maxf(0.0, speed_mps - 4.0 * delta)
-	var spd_cap: float = 32.8 if catchup_active else 31.8
+	var spd_cap: float = 28.4 if catchup_active else 27.4
 	desired_spd = clampf(desired_spd, 6.5 if not is_finished else 0.0, spd_cap)
 	speed_mps = lerpf(speed_mps, desired_spd, 1.0 - exp(-4.2 * delta))
 

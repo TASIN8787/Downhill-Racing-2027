@@ -175,7 +175,7 @@ def main() -> None:
         check("Collisions", "Podium blocks bike solidly", bool(ph.get("podium_bike_blocked", False)))
         check("Collisions", "Podium blocks off-bike rider solidly", bool(ph.get("podium_foot_blocked", False)))
         check("Collisions", "Boulder convex collider blocks/supports rider", bool(ph.get("rock_foot_blocked", False)))
-        for fn_extra in ["13_corner_lean_left.png", "13b_corner_lean_right.png", "14_offbike_walk_hands_feet.png", "15_3d_trees_shrubs_rocks_fences.png", "16_mega_obstacle_ramp.png", "17_pedaling_and_sprint_stamina.png", "18_pause_menu_aaa.png", "19_guardrails_soft_hard.png", "20_npc_race_start_countdown.png", "21_stunts_combat_wheelie_stoppie.png", "22_main_menu_home.png", "23_select_track_worldmap.png", "24_garage_bike_character.png", "25_ultra_graphics_vfx_blur.png", "26_multiplayer_lobby_menu.png", "27_indepth_graphics_options.png", "28_nfs_camera_ai_combat.png"]:
+        for fn_extra in ["13_corner_lean_left.png", "13b_corner_lean_right.png", "14_offbike_walk_hands_feet.png", "15_3d_trees_shrubs_rocks_fences.png", "16_mega_obstacle_ramp.png", "17_pedaling_and_sprint_stamina.png", "18_pause_menu_aaa.png", "19_guardrails_soft_hard.png", "20_npc_race_start_countdown.png", "21_stunts_combat_wheelie_stoppie.png", "22_main_menu_home.png", "23_select_track_worldmap.png", "24_garage_bike_character.png", "25_ultra_graphics_vfx_blur.png", "26_multiplayer_lobby_menu.png", "27_indepth_graphics_options.png", "28_pro_camera_ai_combat.png"]:
             pe = QA_DIR / fn_extra
             check("ProofShots", f"Valid PNG: {fn_extra}", pe.exists() and pe.stat().st_size > 25_000, f"{pe.stat().st_size // 1024 if pe.exists() else 0} KB")
         check("AAAUpgrade", "AI combat hits player + camera shake", bool(ph.get("ai_combat_ok", False)))
@@ -183,7 +183,7 @@ def main() -> None:
         check("NPCRacing", "All 5 AI rivals have distinct rider traits", bool(ph.get("ai_traits_distinct_ok", False)))
         check("NPCRacing", "AI pack paces competitively (no stragglers)", bool(ph.get("ai_pack_competitive_ok", False)))
         check("PerfOptimization", "Zero positional shadow lights in track", bool(ph.get("zero_positional_shadows_ok", False)))
-        check("AAAUpgrade", "Tight zero-lag NFS Action Chase Camera (2.4–3.55m)", bool(ph.get("nfs_cam_ok", False)), f"xz_lag={ph.get('cam_xz_lag_m')} m")
+        check("AAAUpgrade", "Tight zero-lag Pro Action Chase Camera (2.4–3.55m)", bool(ph.get("nfs_cam_ok", False)), f"xz_lag={ph.get('cam_xz_lag_m')} m")
         check("AAAUpgrade", "Full bike rear tire unclipped inside chase frame", bool(ph.get("bike_rear_tire_in_frame_ok", False)))
         check("ReferenceUIUX", "Zoomed auto-rotating clipped minimap active", bool(ph.get("minimap_auto_rotate_ok", False)))
         check("AAAUpgrade", "Color Grading 1D LUT active on Environment", bool(ph.get("color_grading_ok", False)))

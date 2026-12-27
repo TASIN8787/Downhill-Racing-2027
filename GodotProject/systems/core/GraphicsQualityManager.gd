@@ -43,7 +43,7 @@ var white_balance_mode: int = 0 # 0=Auto Map, 1=Cool, 2=Warm, 3=Daylight
 var motion_blur_level: int = 1
 var motion_blur_enabled: bool = true
 var bloom_level: int = 1
-var camera_style: int = 0 # 0=NFS Action, 1=NFS Close, 2=Bumper, 3=Cinematic Drift
+var camera_style: int = 0 # 0=Pro Chase, 1=Close Chase, 2=Handlebar POV, 3=Cinematic Drift
 var camera_fov: float = 64.0
 var show_fps: bool = false # HIDDEN by default per user request!
 var music_volume: float = 0.75

@@ -116,6 +116,118 @@ static func solve_limb_rest_aligned(
 	var end_local_old: Quaternion = skel.get_bone_pose_rotation(end_idx)
 	skel.set_bone_pose_rotation(end_idx, end_local_old.slerp(end_local_solved, weight))
 
+static func build_limb_rest_cache(skel: Skeleton3D, upper_idx: int, lower_idx: int, end_idx: int, fallback_bend: Vector3) -> Dictionary:
+	## Pre-caches exact global rest frames & anatomical hinge plane for twist-free 2-bone IK!
+	if skel == null or upper_idx < 0 or lower_idx < 0 or end_idx < 0:
+		return {}
+	var gu: Transform3D = skel.get_bone_global_rest(upper_idx)
+	var gl: Transform3D = skel.get_bone_global_rest(lower_idx)
+	var ge: Transform3D = skel.get_bone_global_rest(end_idx)
+	var u_dir: Vector3 = (gl.origin - gu.origin).normalized()
+	var l_dir: Vector3 = (ge.origin - gl.origin).normalized()
+	var d_dir: Vector3 = (ge.origin - gu.origin).normalized()
+	var to_elbow: Vector3 = (gl.origin - gu.origin) - d_dir * (gl.origin - gu.origin).dot(d_dir)
+	var bend_r: Vector3 = to_elbow.normalized() if to_elbow.length() > 0.005 else (fallback_bend - d_dir * fallback_bend.dot(d_dir)).normalized()
+	var n_r: Vector3 = d_dir.cross(bend_r)
+	if n_r.length() < 0.001:
+		n_r = Vector3.UP
+	else:
+		n_r = n_r.normalized()
+	var u_perp: Vector3 = n_r.cross(u_dir).normalized()
+	var l_perp: Vector3 = n_r.cross(l_dir).normalized()
+	var f_u_rest := Basis(n_r, u_dir, u_perp)
+	var f_l_rest := Basis(n_r, l_dir, l_perp)
+	return {
+		"upper_idx": upper_idx,
+		"lower_idx": lower_idx,
+		"end_idx": end_idx,
+		"len1": maxf(0.05, skel.get_bone_rest(lower_idx).origin.length()),
+		"len2": maxf(0.05, skel.get_bone_rest(end_idx).origin.length()),
+		"f_u_rest_t_x_gu": f_u_rest.transposed() * gu.basis.orthonormalized(),
+		"f_l_rest_t_x_gl": f_l_rest.transposed() * gl.basis.orthonormalized(),
+		"end_rest_local_q": skel.get_bone_rest(end_idx).basis.get_rotation_quaternion(),
+	}
+
+static func solve_arm_twist_free(
+	skel: Skeleton3D,
+	limb_cache: Dictionary,
+	target_skel_pos: Vector3,
+	pole_skel_pos: Vector3,
+	forearm_pronation_rad: float = 0.0,
+	wrist_pitch_rad: float = 0.0,
+	wrist_yaw_rad: float = 0.0,
+	weight: float = 1.0
+) -> void:
+	## 100% Twist-Free Anatomical 2-Bone Arm IK:
+	## Keeps upperarm & lowerarm locked onto the EXACT anatomical rest hinge plane so
+	## shoulders, elbows & wrists NEVER candy-wrapper twist in previews, riding, or walking!
+	if skel == null or limb_cache.is_empty() or weight <= 0.001:
+		return
+	var upper_idx: int = int(limb_cache["upper_idx"])
+	var lower_idx: int = int(limb_cache["lower_idx"])
+	var end_idx: int = int(limb_cache["end_idx"])
+	var len1: float = float(limb_cache["len1"])
+	var len2: float = float(limb_cache["len2"])
+
+	var parent_idx: int = skel.get_bone_parent(upper_idx)
+	var parent_g: Transform3D = skel.get_bone_global_pose(parent_idx) if parent_idx >= 0 else Transform3D.IDENTITY
+	var upper_rest_origin: Vector3 = skel.get_bone_rest(upper_idx).origin
+	var lower_rest_origin: Vector3 = skel.get_bone_rest(lower_idx).origin
+	var p0: Vector3 = parent_g * upper_rest_origin
+
+	var to_t: Vector3 = target_skel_pos - p0
+	var raw_d: float = to_t.length()
+	if raw_d < 0.005:
+		return
+	var dir: Vector3 = to_t / raw_d
+	# Keep a minimum ~8 deg natural elbow softness (0.985) so arms never hyper-extend stiffly!
+	var max_reach: float = (len1 + len2) * 0.988
+	var min_reach: float = maxf(0.06, absf(len1 - len2) + 0.02)
+	var d: float = clampf(raw_d, min_reach, max_reach)
+
+	var to_pole: Vector3 = pole_skel_pos - p0
+	var proj_pole: Vector3 = to_pole - dir * to_pole.dot(dir)
+	var bend_dir: Vector3 = proj_pole.normalized() if proj_pole.length() > 0.002 else Vector3.BACK
+
+	var cos_a: float = clampf((len1 * len1 + d * d - len2 * len2) / (2.0 * len1 * d), -1.0, 1.0)
+	var sin_a: float = sqrt(maxf(0.0, 1.0 - cos_a * cos_a))
+	var p1_target: Vector3 = p0 + dir * (len1 * cos_a) + bend_dir * (len1 * sin_a)
+	var p2_target: Vector3 = p0 + dir * d
+
+	var u_new: Vector3 = (p1_target - p0).normalized()
+	var l_new: Vector3 = (p2_target - p1_target).normalized()
+	var n_new: Vector3 = dir.cross(bend_dir)
+	if n_new.length() < 0.001:
+		n_new = Vector3.UP
+	else:
+		n_new = n_new.normalized()
+
+	var f_u_new := Basis(n_new, u_new, n_new.cross(u_new).normalized())
+	var f_l_new := Basis(n_new, l_new, n_new.cross(l_new).normalized())
+	var upper_g_new: Basis = (f_u_new * (limb_cache["f_u_rest_t_x_gu"] as Basis)).orthonormalized()
+	var lower_g_new: Basis = (f_l_new * (limb_cache["f_l_rest_t_x_gl"] as Basis)).orthonormalized()
+
+	var upper_local_q: Quaternion = (parent_g.basis.inverse() * upper_g_new).get_rotation_quaternion()
+	if weight < 0.999:
+		upper_local_q = skel.get_bone_pose_rotation(upper_idx).slerp(upper_local_q, weight)
+	skel.set_bone_pose_rotation(upper_idx, upper_local_q)
+
+	var upper_g_final: Transform3D = parent_g * Transform3D(Basis(upper_local_q), upper_rest_origin)
+	# Distribute anatomical radius/ulna pronation 45% in forearm + 55% in wrist (clamped safe!)
+	var pron: float = clampf(forearm_pronation_rad, deg_to_rad(-65.0), deg_to_rad(65.0))
+	var lower_local_q: Quaternion = (upper_g_final.basis.inverse() * lower_g_new).get_rotation_quaternion() * Quaternion(Vector3.UP, pron * 0.45)
+	if weight < 0.999:
+		lower_local_q = skel.get_bone_pose_rotation(lower_idx).slerp(lower_local_q, weight)
+	skel.set_bone_pose_rotation(lower_idx, lower_local_q)
+
+	var end_rest_q: Quaternion = limb_cache["end_rest_local_q"] as Quaternion
+	var w_pitch: float = clampf(wrist_pitch_rad, deg_to_rad(-42.0), deg_to_rad(42.0))
+	var w_yaw: float = clampf(wrist_yaw_rad, deg_to_rad(-28.0), deg_to_rad(28.0))
+	var end_local_q: Quaternion = end_rest_q * Quaternion(Vector3.UP, pron * 0.55) * Quaternion(Vector3.RIGHT, w_pitch) * Quaternion(Vector3.FORWARD, w_yaw)
+	if weight < 0.999:
+		end_local_q = skel.get_bone_pose_rotation(end_idx).slerp(end_local_q, weight)
+	skel.set_bone_pose_rotation(end_idx, end_local_q)
+
 static func build_hand_bone_cache(skel: Skeleton3D, side: String) -> Dictionary:
 	## Pre-caches all 15 finger bone indices & rest quaternions once per load_character()
 	## so grip/relaxed poses make ZERO find_bone() calls or string allocations per tick!

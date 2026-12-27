@@ -73,7 +73,7 @@ func set_external_input(move_dir_world: Vector3, run: bool, jump: bool, enabled:
 	_use_external = enabled
 
 func _unhandled_input(event: InputEvent) -> void:
-	if world_loading:
+	if world_loading or get_tree().paused:
 		return
 	if is_player_controlled and active_control and event.is_action_pressed("jump_hop"):
 		_jump_buf_t = 0.14

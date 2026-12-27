@@ -76,6 +76,10 @@ var _rest_ball_g_l: Basis = Basis.IDENTITY
 var _rest_ball_g_r: Basis = Basis.IDENTITY
 var _hand_cache_l: Dictionary = {}
 var _hand_cache_r: Dictionary = {}
+var _arm_cache_l: Dictionary = {}
+var _arm_cache_r: Dictionary = {}
+var _off_land_squash: float = 0.0
+var _was_off_air: bool = false
 
 # Full-skeleton pose cross-fade blender (smoothstep slerp/lerp)
 var _blend_from_rot: Dictionary = {}
@@ -149,6 +153,10 @@ func load_character(slug: String, use_lod1: bool = false, lod_level: int = -1) -
 	_rest_pos.clear()
 	_hand_cache_l.clear()
 	_hand_cache_r.clear()
+	_arm_cache_l.clear()
+	_arm_cache_r.clear()
+	_off_land_squash = 0.0
+	_was_off_air = false
 	_cur_hip_offset = Vector3.ZERO
 	_cur_torso_pitch = 0.0
 	_cur_torso_roll = 0.0
@@ -233,6 +241,8 @@ func load_character(slug: String, use_lod1: bool = false, lod_level: int = -1) -
 
 	_hand_cache_l = TwoBoneIK.build_hand_bone_cache(skeleton, "l")
 	_hand_cache_r = TwoBoneIK.build_hand_bone_cache(skeleton, "r")
+	_arm_cache_l = TwoBoneIK.build_limb_rest_cache(skeleton, int(_b.get("upperarm_l", -1)), int(_b.get("lowerarm_l", -1)), int(_b.get("hand_l", -1)), Vector3(0.45, -0.15, -0.85))
+	_arm_cache_r = TwoBoneIK.build_limb_rest_cache(skeleton, int(_b.get("upperarm_r", -1)), int(_b.get("lowerarm_r", -1)), int(_b.get("hand_r", -1)), Vector3(-0.45, -0.15, -0.85))
 	for hc in [_hand_cache_l, _hand_cache_r]:
 		for grp in ["grip", "thumb", "index"]:
 			for entry_v in (hc[grp] as Array):
@@ -457,12 +467,12 @@ func _apply_on_bike_pose(delta: float, bike: BikeRigDriver, lean_norm: float, br
 	var terrain_hip_z: float = uphill_f * 0.055 - downhill_f * 0.048 - brake_inertia * 0.075
 	var terrain_pitch: float = uphill_f * deg_to_rad(8.0) + downhill_f * deg_to_rad(5.0) + _absorb_pitch * 0.65
 
-	var tgt_hip: Vector3 = sock_sad + Vector3(0.0, 0.15 + terrain_hip_y, 0.02 + terrain_hip_z)
-	var torso_pitch: float = deg_to_rad(48.0) + terrain_pitch
+	var tgt_hip: Vector3 = sock_sad + Vector3(0.0, 0.135 + terrain_hip_y, 0.065 + terrain_hip_z)
+	var torso_pitch: float = deg_to_rad(50.0) + terrain_pitch
 	var torso_roll: float = 0.0
 	var torso_twist: float = 0.0
 	var spine3_counter_twist: float = 0.0
-	var head_pitch: float = deg_to_rad(-38.0)
+	var head_pitch: float = deg_to_rad(-39.0)
 	var head_yaw: float = lean_norm * deg_to_rad(18.0) # +yaw turns +Z forward toward +X (left apex!)
 	var head_roll: float = -visual_roll_rad * 0.42 # Gentle horizon stabilization while shoulders carve clearly!
 	var foot_l_tgt: Vector3 = sock_pl + pedal_off
@@ -473,9 +483,10 @@ func _apply_on_bike_pose(delta: float, bike: BikeRigDriver, lean_norm: float, br
 	var toe_out_r: float = 0.0
 	var hand_l_tgt: Vector3 = sock_gl + Vector3(0.020, 0.004, 0.0)
 	var hand_r_tgt: Vector3 = sock_gr + Vector3(-0.020, 0.004, 0.0)
-	var elbow_flare_x: float = 0.86 + rough_e * 0.12
-	var elbow_drop_y: float = 0.24 - arm_absorb * 0.55 - rough_e * 0.05
-	var elbow_back_z: float = -0.36
+	var arm_motion_wave: float = sin(state_time * 3.1) * 0.018
+	var elbow_flare_x: float = 0.72 + rough_e * 0.14 + arm_absorb * 0.65
+	var elbow_drop_y: float = 0.06 - arm_absorb * 0.45 - rough_e * 0.06 + arm_motion_wave
+	var elbow_back_z: float = -0.34 - arm_absorb * 0.18
 	var knee_out_l: float = 0.20
 	var knee_out_r: float = -0.20
 	var knee_y_off: float = -0.10
@@ -484,91 +495,105 @@ func _apply_on_bike_pose(delta: float, bike: BikeRigDriver, lean_norm: float, br
 
 	match state:
 		AnimState.START_STRADDLE:
-			# Athletic calm stance astride top tube, BOTH boots 100% flat on dirt!
-			tgt_hip = Vector3(0.020, 0.89 + breathe, -0.08)
-			torso_pitch = deg_to_rad(18.0)
-			torso_roll = deg_to_rad(1.5)
-			head_pitch = deg_to_rad(-18.0)
-			head_yaw = sin(state_time * 0.85) * deg_to_rad(5.0)
-			head_roll = 0.0
-			foot_l_tgt = Vector3(0.27, ground_foot_y_l - 0.010, -0.06)
-			foot_r_tgt = Vector3(-0.27, ground_foot_y_r - 0.010, -0.06)
+			# Living Pro Rider Ready Stance (Garage Preview + Start Gate):
+			# Natural athletic elbow bend (~32 deg), ZERO straight/twisted arms, gentle breathing & weight shift!
+			var idle_sway: float = sin(state_time * 1.05) * 0.014
+			var idle_breathe_p: float = sin(state_time * 2.1) * deg_to_rad(1.8)
+			tgt_hip = Vector3(0.018 + idle_sway, 0.875 + breathe * 1.4, -0.015 + sin(state_time * 1.3) * 0.010)
+			torso_pitch = deg_to_rad(25.0) + idle_breathe_p
+			torso_roll = deg_to_rad(1.8) + sin(state_time * 1.05) * deg_to_rad(1.6)
+			torso_twist = sin(state_time * 0.78) * deg_to_rad(3.2)
+			head_pitch = deg_to_rad(-21.0) - idle_breathe_p * 0.6
+			head_yaw = sin(state_time * 0.72) * deg_to_rad(8.5)
+			head_roll = sin(state_time * 0.95) * deg_to_rad(1.8)
+			foot_l_tgt = Vector3(0.26, ground_foot_y_l - 0.010, -0.04)
+			foot_r_tgt = Vector3(-0.26, ground_foot_y_r - 0.010, -0.05)
 			ankle_l_deg = 0.0
 			ankle_r_deg = 0.0
-			toe_out_l = 0.06
-			toe_out_r = -0.06
-			elbow_drop_y = 0.18
+			toe_out_l = 0.07
+			toe_out_r = -0.07
+			elbow_flare_x = 0.64
+			elbow_drop_y = 0.08 + sin(state_time * 2.1) * 0.016
+			elbow_back_z = -0.32
 			arm_absorb = 0.0
 		AnimState.MOUNT_BIKE:
 			var t_m: float = clampf(state_time / 0.55, 0.0, 1.0)
 			var ease_m: float = smoothstep(0.0, 1.0, t_m)
-			tgt_hip = Vector3(0.0, lerpf(0.89, sock_sad.y + 0.155, ease_m), lerpf(-0.08, sock_sad.z + 0.02, ease_m))
-			torso_pitch = lerpf(deg_to_rad(18.0), deg_to_rad(48.0), ease_m)
-			head_pitch = lerpf(deg_to_rad(-18.0), deg_to_rad(-38.0), ease_m)
+			tgt_hip = Vector3(0.0, lerpf(0.875, sock_sad.y + 0.135, ease_m), lerpf(-0.015, sock_sad.z + 0.065, ease_m))
+			torso_pitch = lerpf(deg_to_rad(25.0), deg_to_rad(50.0), ease_m)
+			head_pitch = lerpf(deg_to_rad(-21.0), deg_to_rad(-39.0), ease_m)
 			var arc_y: float = sin(ease_m * PI) * 0.44
-			foot_r_tgt = Vector3(-0.27, ground_foot_y_r, -0.06).lerp(sock_pr + pedal_off, ease_m) + Vector3(-arc_y * 0.35, arc_y, 0.0)
-			foot_l_tgt = Vector3(0.27, ground_foot_y_l, -0.06).lerp(sock_pl + pedal_off, ease_m)
+			foot_r_tgt = Vector3(-0.26, ground_foot_y_r, -0.05).lerp(sock_pr + pedal_off, ease_m) + Vector3(-arc_y * 0.35, arc_y, 0.0)
+			foot_l_tgt = Vector3(0.26, ground_foot_y_l, -0.04).lerp(sock_pl + pedal_off, ease_m)
 			ankle_l_deg = lerpf(0.0, 11.0, ease_m)
 			ankle_r_deg = lerpf(-12.0 * sin(ease_m * PI), 11.0, ease_m)
 		AnimState.DISMOUNT_BIKE:
 			var t_d: float = clampf(state_time / 0.55, 0.0, 1.0)
 			var ease_d: float = smoothstep(0.0, 1.0, t_d)
-			tgt_hip = Vector3(lerpf(0.0, 0.28, ease_d), lerpf(sock_sad.y + 0.155, 0.89, ease_d), lerpf(sock_sad.z + 0.02, -0.08, ease_d))
-			torso_pitch = lerpf(deg_to_rad(48.0), deg_to_rad(12.0), ease_d)
-			head_pitch = lerpf(deg_to_rad(-38.0), deg_to_rad(-8.0), ease_d)
+			tgt_hip = Vector3(lerpf(0.0, 0.28, ease_d), lerpf(sock_sad.y + 0.135, 0.88, ease_d), lerpf(sock_sad.z + 0.065, -0.04, ease_d))
+			torso_pitch = lerpf(deg_to_rad(50.0), deg_to_rad(10.0), ease_d)
+			head_pitch = lerpf(deg_to_rad(-39.0), deg_to_rad(-6.0), ease_d)
 			var arc_d: float = sin(ease_d * PI) * 0.44
-			foot_r_tgt = (sock_pr + pedal_off).lerp(Vector3(0.18, ground_foot_y_r, -0.10), ease_d) + Vector3(0.0, arc_d, -arc_d * 0.3)
-			foot_l_tgt = (sock_pl + pedal_off).lerp(Vector3(0.42, ground_foot_y_l, -0.08), ease_d)
+			foot_r_tgt = (sock_pr + pedal_off).lerp(Vector3(0.18, ground_foot_y_r, -0.08), ease_d) + Vector3(0.0, arc_d, -arc_d * 0.3)
+			foot_l_tgt = (sock_pl + pedal_off).lerp(Vector3(0.40, ground_foot_y_l, -0.06), ease_d)
 			ankle_l_deg = lerpf(11.0, 0.0, ease_d)
 			ankle_r_deg = lerpf(11.0, -10.0 * sin(ease_d * PI), ease_d)
 		AnimState.SEATED_CRUISE:
-			# Expressive continuous pedaling synced 1:1 to live rotating 33cm crank circle!
+			# Expressive continuous pedaling synced 1:1 to live rotating 33cm crank circle + active arm pumping!
 			var p_eff: float = maxf(pedal_w, 0.25)
 			var ank_l: float = sin(crank_rad + 0.55) * 15.0 * p_eff + 9.0 * (1.0 - p_eff)
 			var ank_r: float = sin(crank_rad + PI + 0.55) * 15.0 * p_eff + 9.0 * (1.0 - p_eff)
-			tgt_hip = sock_sad + Vector3(sin(crank_rad) * 0.024 * p_eff, 0.072 + cos(crank_rad * 2.0) * 0.016 * p_eff + breathe - arm_absorb * 0.30 + _absorb_y * 0.65, 0.035 + terrain_hip_z * 0.55)
-			torso_pitch = deg_to_rad(41.0) + terrain_pitch + arm_absorb * 0.35
-			torso_roll = -sin(crank_rad) * deg_to_rad(4.2) * p_eff
-			torso_twist = sin(crank_rad) * deg_to_rad(4.5) * p_eff
-			hip_yaw = -sin(crank_rad) * deg_to_rad(3.5) * p_eff
-			head_pitch = deg_to_rad(-33.0)
+			tgt_hip = sock_sad + Vector3(sin(crank_rad) * 0.026 * p_eff, 0.068 + cos(crank_rad * 2.0) * 0.018 * p_eff + breathe - arm_absorb * 0.30 + _absorb_y * 0.65, 0.072 + terrain_hip_z * 0.55)
+			torso_pitch = deg_to_rad(45.0) + terrain_pitch + arm_absorb * 0.35 + sin(crank_rad * 2.0) * deg_to_rad(1.6) * p_eff
+			torso_roll = -sin(crank_rad) * deg_to_rad(4.6) * p_eff
+			torso_twist = sin(crank_rad) * deg_to_rad(5.5) * p_eff
+			hip_yaw = -sin(crank_rad) * deg_to_rad(3.8) * p_eff
+			head_pitch = deg_to_rad(-36.0)
 			ankle_l_deg = ank_l
 			ankle_r_deg = ank_r
+			elbow_flare_x = 0.72 + absf(sin(crank_rad)) * 0.06 * p_eff
+			elbow_drop_y = 0.04 + cos(crank_rad * 2.0) * 0.03 * p_eff
 			knee_y_off = -0.06 + cos(crank_rad * 2.0) * 0.04 * p_eff
 		AnimState.SPRINT_PEDAL:
 			# Explosive standing out-of-saddle sprint synced 1:1 to alternating crank power strokes!
 			var s_eff: float = maxf(maxf(pedal_w, stand_w), 0.75)
 			var rock: float = sin(crank_rad) * s_eff
 			var rock2: float = sin(crank_rad * 2.0) * s_eff
-			tgt_hip = sock_sad + Vector3(rock * 0.072, 0.205 + absf(rock) * 0.032 - arm_absorb * 0.30 + _absorb_y * 0.55, 0.115 + rock2 * 0.022 + uphill_f * 0.040)
-			torso_pitch = deg_to_rad(58.0) + terrain_pitch * 0.5 + arm_absorb * 0.32
-			torso_roll = -rock * deg_to_rad(11.5)
-			torso_twist = rock * deg_to_rad(13.0) # Strong handlebar pull counter-twist!
-			hip_yaw = -rock * deg_to_rad(7.5)
-			head_pitch = deg_to_rad(-46.0)
+			tgt_hip = sock_sad + Vector3(rock * 0.076, 0.188 + absf(rock) * 0.034 - arm_absorb * 0.30 + _absorb_y * 0.55, 0.145 + rock2 * 0.026 + uphill_f * 0.040)
+			torso_pitch = deg_to_rad(60.0) + terrain_pitch * 0.5 + arm_absorb * 0.32
+			torso_roll = -rock * deg_to_rad(12.0)
+			torso_twist = rock * deg_to_rad(14.5) # Strong handlebar pull counter-twist!
+			hip_yaw = -rock * deg_to_rad(8.0)
+			head_pitch = deg_to_rad(-48.0)
 			ankle_l_deg = sin(crank_rad + 0.55) * 17.0
 			ankle_r_deg = sin(crank_rad + PI + 0.55) * 17.0
-			elbow_flare_x = 0.96
-			elbow_drop_y = 0.18 - absf(rock) * 0.04
+			elbow_flare_x = 0.86
+			elbow_drop_y = 0.02 - absf(rock) * 0.05
 			knee_y_off = -0.04 + absf(rock) * 0.06
 		AnimState.ATTACK_COAST:
-			tgt_hip = sock_sad + Vector3(0.0, 0.155 + breathe + terrain_hip_y - landing_squash * 0.08 - arm_absorb * 0.35, 0.02 + terrain_hip_z)
-			torso_pitch = deg_to_rad(50.0) + terrain_pitch + landing_squash * deg_to_rad(10.0) + arm_absorb * 0.38
-			head_pitch = deg_to_rad(-40.0)
+			# Athletic DH Attack Position: bent springy elbows absorbing bumps, dynamic torso breathing!
+			var trail_pump: float = sin(state_time * 3.8) * 0.016 * clampf(float(inputs.get("speed_mps", 0.0)) / 14.0, 0.25, 1.0)
+			tgt_hip = sock_sad + Vector3(0.0, 0.130 + breathe + trail_pump + terrain_hip_y - landing_squash * 0.08 - arm_absorb * 0.35, 0.070 + terrain_hip_z)
+			torso_pitch = deg_to_rad(52.0) + terrain_pitch + landing_squash * deg_to_rad(10.0) + arm_absorb * 0.42
+			head_pitch = deg_to_rad(-42.0)
 			ankle_l_deg = 12.0 + downhill_f * 4.0
 			ankle_r_deg = 12.0 + downhill_f * 4.0
+			elbow_flare_x = 0.78 + rough_e * 0.14
+			elbow_drop_y = 0.03 + trail_pump * 1.4 - arm_absorb * 0.35
 		AnimState.CORNER_LEAN:
 			# TRUE MTB LEAN (ZERO INVERTED SIGN!): Bike rolls +LEFT into left turn;
 			# Rider shifts hips & torso INTO the apex (+X LEFT in skeleton space, +roll tilt LEFT)!
-			tgt_hip = sock_sad + Vector3(lean_norm * 0.042, 0.125 + terrain_hip_y - arm_absorb * 0.35, 0.015 + terrain_hip_z * 0.5)
-			torso_pitch = deg_to_rad(51.0) + terrain_pitch * 0.6 + arm_absorb * 0.38
-			torso_roll = lean_norm * deg_to_rad(5.5)
-			torso_twist = lean_norm * deg_to_rad(10.0)
+			tgt_hip = sock_sad + Vector3(lean_norm * 0.045, 0.115 + terrain_hip_y - arm_absorb * 0.35, 0.062 + terrain_hip_z * 0.5)
+			torso_pitch = deg_to_rad(53.0) + terrain_pitch * 0.6 + arm_absorb * 0.38
+			torso_roll = lean_norm * deg_to_rad(6.0)
+			torso_twist = lean_norm * deg_to_rad(11.0)
 			hip_yaw = lean_norm * deg_to_rad(10.0)
-			head_pitch = deg_to_rad(-39.0)
+			head_pitch = deg_to_rad(-41.0)
 			head_yaw = lean_norm * deg_to_rad(22.0)
 			ankle_l_deg = 14.0 if lean_norm < 0.0 else 9.0
 			ankle_r_deg = 14.0 if lean_norm > 0.0 else 9.0
+			elbow_flare_x = 0.80
+			elbow_drop_y = 0.02
 			if lean_norm > 0.05:
 				knee_out_l += absf(lean_norm) * 0.14
 			elif lean_norm < -0.05:
@@ -775,12 +800,14 @@ func _apply_on_bike_pose(delta: float, bike: BikeRigDriver, lean_norm: float, br
 	_add_rot_bone("head", Vector3.UP, _cur_head_yaw)
 	_add_rot_bone("head", Vector3.FORWARD, _cur_head_roll)
 
-	# Dynamic anatomical shoulder/clavicle elevation & protraction during pulls, braking & punches!
-	var clav_pull: float = clampf(arm_absorb * 1.4 + (0.06 if state == AnimState.BUNNY_HOP_PRELOAD else 0.0), 0.0, 0.18)
-	_add_rot_bone("clavicle_l", Vector3.UP, deg_to_rad(-10.0) + clav_l_add)
-	_add_rot_bone("clavicle_r", Vector3.UP, deg_to_rad(10.0) + clav_r_add)
-	_add_rot_bone("clavicle_l", Vector3.FORWARD, clav_pull)
-	_add_rot_bone("clavicle_r", Vector3.FORWARD, -clav_pull)
+	# Dynamic anatomical shoulder/clavicle elevation & protraction (TRUE rest axes: Z=lift, X=protract, NEVER Y twist!)
+	var clav_lift: float = clampf(arm_absorb * 0.85 + (0.04 if state == AnimState.BUNNY_HOP_PRELOAD else 0.0), 0.0, 0.12)
+	var clav_reach_l: float = deg_to_rad(4.0) + clav_l_add * 0.65
+	var clav_reach_r: float = -deg_to_rad(4.0) + clav_r_add * 0.65
+	_add_rot_bone("clavicle_l", Vector3.RIGHT, clav_reach_l)
+	_add_rot_bone("clavicle_r", Vector3.RIGHT, clav_reach_r)
+	_add_rot_bone("clavicle_l", Vector3.FORWARD, clav_lift)
+	_add_rot_bone("clavicle_r", Vector3.FORWARD, -clav_lift)
 
 	var knee_pole_l: Vector3 = _cur_hip_offset + Vector3(knee_out_l, knee_y_off, 0.85)
 	var knee_pole_r: Vector3 = _cur_hip_offset + Vector3(knee_out_r, knee_y_off, 0.85)
@@ -794,8 +821,12 @@ func _apply_on_bike_pose(delta: float, bike: BikeRigDriver, lean_norm: float, br
 	var toe_load_r: float = deg_to_rad(clampf(ankle_r_deg * 0.45, -10.0, 14.0))
 	_apply_ball_toe_bend("ball_l", "foot_l", _rest_ball_g_l, toe_load_l)
 	_apply_ball_toe_bend("ball_r", "foot_r", _rest_ball_g_r, toe_load_r)
-	TwoBoneIK.solve_limb(skeleton, int(_b["upperarm_l"]), int(_b["lowerarm_l"]), int(_b["hand_l"]), hand_l_tgt, elbow_pole_l, Vector3(0.12, -0.08, 1.0), Vector3.UP, 1.0)
-	TwoBoneIK.solve_limb(skeleton, int(_b["upperarm_r"]), int(_b["lowerarm_r"]), int(_b["hand_r"]), hand_r_tgt, elbow_pole_r, Vector3(-0.12, -0.08, 1.0), Vector3.UP, 1.0)
+	# 100% Twist-Free Anatomical Arm IK (ZERO elbow/wrist distortion in previews & live riding!)
+	var pron_l: float = deg_to_rad(-22.0) * c_grip_l
+	var pron_r: float = deg_to_rad(22.0) * c_grip_r
+	var w_ext: float = deg_to_rad(-8.0) * minf(c_grip_l, c_grip_r)
+	TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_l, hand_l_tgt, elbow_pole_l, pron_l, w_ext, 0.0, 1.0)
+	TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_r, hand_r_tgt, elbow_pole_r, pron_r, w_ext, 0.0, 1.0)
 
 	if fist_l > 0.25:
 		TwoBoneIK.apply_hand_fist_pose(skeleton, _hand_cache_l, fist_l)
@@ -846,33 +877,45 @@ func _eval_gait_foot(u: float, stride_z: float, lift_y: float, base_y: float, si
 
 func _apply_off_bike_pose(delta: float, bike: BikeRigDriver, speed_mps: float, inputs: Dictionary) -> void:
 	_ik_active = false
-	var breathe: float = sin(state_time * 2.2) * 0.008
+	var breathe: float = sin(state_time * 2.2) * 0.009
 	var is_air: bool = bool(inputs.get("off_airborne", false))
+	var foot_vy: float = float(inputs.get("foot_vel_y", 0.0))
+	if _was_off_air and not is_air:
+		_off_land_squash = 1.0
+	_was_off_air = is_air
+	_off_land_squash = maxf(0.0, _off_land_squash - delta * 4.2)
+
 	var dy_l: float = clampf(float(inputs.get("foot_ground_dy_l", 0.0)), -0.14, 0.14)
 	var dy_r: float = clampf(float(inputs.get("foot_ground_dy_r", 0.0)), -0.14, 0.14)
 	var foot_y_l: float = _rest_ankle_y + 0.002 + dy_l
 	var foot_y_r: float = _rest_ankle_y + 0.002 + dy_r
 	var foot_flat_l: Basis = _foot_pitch_basis(0.0, 0.06)
 	var foot_flat_r: Basis = _foot_pitch_basis(0.0, -0.06)
-	var knee_pl: Vector3 = Vector3(0.16, 0.48, 0.72)
-	var knee_pr: Vector3 = Vector3(-0.16, 0.48, 0.72)
-	var hand_idle_l: Basis = Basis(Vector3.UP, deg_to_rad(-18.0))
-	var hand_idle_r: Basis = Basis(Vector3.UP, deg_to_rad(18.0))
+	var knee_pl: Vector3 = Vector3(0.16, 0.48, 0.78)
+	var knee_pr: Vector3 = Vector3(-0.16, 0.48, 0.78)
 
 	match state:
 		AnimState.OFF_IDLE:
-			var hip_sway: float = -0.022 + sin(state_time * 0.65) * 0.007
-			var hip_y: float = _rest_pelvis_pos.y - 0.020 + breathe
-			_move_pelvis_world_skel(Vector3(hip_sway, hip_y, 0.0), deg_to_rad(2.2), deg_to_rad(-2.0) + sin(state_time * 0.65) * deg_to_rad(0.8), deg_to_rad(-3.0))
-			_add_rot_bone("spine_02", Vector3.RIGHT, deg_to_rad(2.0) + sin(state_time * 2.2) * 0.015)
-			_add_rot_bone("spine_03", Vector3.FORWARD, deg_to_rad(2.0))
-			_add_rot_bone("clavicle_l", Vector3.FORWARD, sin(state_time * 2.2) * 0.018)
-			_add_rot_bone("clavicle_r", Vector3.FORWARD, -sin(state_time * 2.2) * 0.018)
-			_add_rot_bone("head", Vector3.UP, sin(state_time * 0.62) * deg_to_rad(10.0) + deg_to_rad(3.0))
-			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_l"]), int(_b["calf_l"]), int(_b["foot_l"]), Vector3(0.15, foot_y_l, 0.04), knee_pl, _rest_foot_g_l, foot_flat_l, 1.0)
-			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_r"]), int(_b["calf_r"]), int(_b["foot_r"]), Vector3(-0.14, foot_y_r, -0.02), knee_pr, _rest_foot_g_r, foot_flat_r, 1.0)
-			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["upperarm_l"]), int(_b["lowerarm_l"]), int(_b["hand_l"]), Vector3(0.24, 0.85 + breathe, 0.05), Vector3(0.36, 1.08, -0.18), _rest_hand_g_l, hand_idle_l, 1.0)
-			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["upperarm_r"]), int(_b["lowerarm_r"]), int(_b["hand_r"]), Vector3(-0.24, 0.85 + breathe, 0.05), Vector3(-0.36, 1.08, -0.18), _rest_hand_g_r, hand_idle_r, 1.0)
+			# Natural athletic standing idle: relaxed bent elbows, subtle weight shift, living breathing & arm sway!
+			var w_shift: float = sin(state_time * 0.75) * 0.014
+			var squash_y: float = _off_land_squash * 0.095
+			var hip_y: float = _rest_pelvis_pos.y - 0.022 - squash_y + breathe
+			_move_pelvis_world_skel(Vector3(-0.018 + w_shift, hip_y, 0.0), deg_to_rad(3.0) + _off_land_squash * deg_to_rad(10.0), deg_to_rad(-1.6) + sin(state_time * 0.75) * deg_to_rad(1.4), deg_to_rad(-2.5))
+			_add_rot_bone("spine_01", Vector3.RIGHT, deg_to_rad(1.5) + _off_land_squash * deg_to_rad(6.0))
+			_add_rot_bone("spine_02", Vector3.RIGHT, deg_to_rad(2.0) + sin(state_time * 2.2) * 0.020)
+			_add_rot_bone("spine_03", Vector3.FORWARD, deg_to_rad(1.8) - sin(state_time * 0.75) * deg_to_rad(1.2))
+			_add_rot_bone("clavicle_l", Vector3.FORWARD, sin(state_time * 2.2) * 0.024)
+			_add_rot_bone("clavicle_r", Vector3.FORWARD, -sin(state_time * 2.2) * 0.024)
+			_add_rot_bone("neck_01", Vector3.UP, sin(state_time * 0.58) * deg_to_rad(5.0))
+			_add_rot_bone("head", Vector3.UP, sin(state_time * 0.58) * deg_to_rad(10.0) + deg_to_rad(2.5))
+			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_l"]), int(_b["calf_l"]), int(_b["foot_l"]), Vector3(0.155, foot_y_l, 0.05), knee_pl, _rest_foot_g_l, foot_flat_l, 1.0)
+			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_r"]), int(_b["calf_r"]), int(_b["foot_r"]), Vector3(-0.145, foot_y_r, -0.03), knee_pr, _rest_foot_g_r, foot_flat_r, 1.0)
+			# Softly bent athletic elbows (~22 deg) with living micro-sway & zero wrist kink!
+			var a_sw: float = sin(state_time * 1.15) * 0.015
+			var hl_idle: Vector3 = Vector3(0.245 + a_sw, hip_y - 0.025 + breathe * 1.6, 0.115 + _off_land_squash * 0.08 + cos(state_time * 1.15) * 0.012)
+			var hr_idle: Vector3 = Vector3(-0.245 + a_sw, hip_y - 0.025 + breathe * 1.6, 0.115 + _off_land_squash * 0.08 - cos(state_time * 1.15) * 0.012)
+			TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_l, hl_idle, Vector3(0.36, hip_y + 0.20, -0.32), 0.0, 0.0, 0.0, 1.0)
+			TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_r, hr_idle, Vector3(-0.36, hip_y + 0.20, -0.32), 0.0, 0.0, 0.0, 1.0)
 			TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_l, 0.45)
 			TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_r, 0.45)
 
@@ -880,35 +923,43 @@ func _apply_off_bike_pose(delta: float, bike: BikeRigDriver, speed_mps: float, i
 			var is_run: bool = (state == AnimState.OFF_RUN)
 			var is_push: bool = (state == AnimState.OFF_PUSH_BIKE and bike != null)
 			var speed_ref: float = 5.6 if is_run else 2.6
-			var amp: float = clampf(speed_mps / speed_ref, 0.35 if is_push else 0.25, 1.15)
-			var freq: float = (10.0 if is_run else 5.6) * clampf(maxf(0.55, speed_mps / speed_ref), 0.55, 1.42)
+			var amp: float = clampf(speed_mps / speed_ref, 0.45 if is_push else 0.40, 1.15)
+			var freq: float = (10.4 if is_run else 6.0) * clampf(maxf(0.62, speed_mps / speed_ref), 0.62, 1.42)
 			cycle_phase += delta * freq
 			var u_l: float = fposmod(cycle_phase / TAU, 1.0)
 			var u_r: float = fposmod(u_l + 0.5, 1.0)
-			var stride_z: float = (0.58 if is_run else (0.42 if is_push else 0.38)) * clampf(amp, 0.45, 1.08)
-			var lift_y: float = (0.24 if is_run else (0.14 if is_push else 0.12)) * clampf(amp, 0.45, 1.08)
-			var bob_amp: float = (0.034 if is_run else (0.020 if is_push else 0.016)) * clampf(amp, 0.45, 1.05)
-			var bob_y: float = -cos(2.0 * (cycle_phase - 0.16)) * bob_amp
-			var sway_x: float = sin(cycle_phase) * (0.022 if is_run else 0.018)
-			var pelvis_roll: float = sin(cycle_phase) * deg_to_rad(3.0 if is_run else 2.2)
-			var fwd_lean: float = deg_to_rad(15.0 if is_run else (17.0 if is_push else 5.0))
-			var twist_amp: float = deg_to_rad(10.5 if is_run else 5.8)
-			var yaw_p: float = deg_to_rad(-14.0) if is_push else -cos(cycle_phase) * deg_to_rad(6.0 if is_run else 4.0)
+			var stride_z: float = (0.62 if is_run else (0.44 if is_push else 0.43)) * clampf(amp, 0.55, 1.08)
+			var lift_y: float = (0.28 if is_run else (0.15 if is_push else 0.145)) * clampf(amp, 0.55, 1.08)
+			var bob_amp: float = (0.042 if is_run else (0.022 if is_push else 0.024)) * clampf(amp, 0.55, 1.05)
+			var bob_y: float = -cos(2.0 * (cycle_phase - 0.18)) * bob_amp
+			var sway_x: float = sin(cycle_phase) * (0.026 if is_run else 0.022)
+			var pelvis_roll: float = sin(cycle_phase) * deg_to_rad(3.8 if is_run else 2.8)
+			var fwd_lean: float = deg_to_rad(16.0 if is_run else (17.0 if is_push else 6.5))
+			var twist_amp: float = deg_to_rad(13.0 if is_run else 7.8)
+			var yaw_p: float = deg_to_rad(-14.0) if is_push else -cos(cycle_phase) * deg_to_rad(7.5 if is_run else 5.2)
 			var thorax_twist: float = cos(cycle_phase) * twist_amp
-			var hip_drop_y: float = 0.052 if is_push else (0.028 if is_run else 0.020)
-			_move_pelvis_world_skel(Vector3(sway_x, _rest_pelvis_pos.y - hip_drop_y + bob_y, 0.0), fwd_lean, pelvis_roll, yaw_p)
-			_add_rot_bone("spine_02", Vector3.RIGHT, fwd_lean * 0.45)
+			var hip_drop_y: float = 0.052 if is_push else (0.036 if is_run else 0.026)
+			var cur_hip_y: float = _rest_pelvis_pos.y - hip_drop_y + bob_y
+			_move_pelvis_world_skel(Vector3(sway_x, cur_hip_y, 0.0), fwd_lean, pelvis_roll, yaw_p)
+			_add_rot_bone("spine_01", Vector3.RIGHT, fwd_lean * 0.25)
+			_add_rot_bone("spine_02", Vector3.RIGHT, fwd_lean * 0.35)
 			_add_rot_bone("spine_02", Vector3.UP, thorax_twist * 0.45)
 			_add_rot_bone("spine_03", Vector3.UP, thorax_twist * 0.55)
-			_add_rot_bone("spine_03", Vector3.FORWARD, -pelvis_roll * 0.55)
+			_add_rot_bone("spine_03", Vector3.FORWARD, -pelvis_roll * 0.65)
+			# Subtle shoulder swing with opposite arm stride
+			var sh_sw: float = cos(cycle_phase) * (0.085 if is_run else 0.042)
+			_add_rot_bone("clavicle_l", Vector3.RIGHT, -sh_sw)
+			_add_rot_bone("clavicle_r", Vector3.RIGHT, -sh_sw)
 			_add_rot_bone("neck_01", Vector3.RIGHT, -fwd_lean * 0.40)
 			_add_rot_bone("head", Vector3.RIGHT, -fwd_lean * 0.45)
-			_add_rot_bone("head", Vector3.UP, -thorax_twist * 0.65)
+			_add_rot_bone("head", Vector3.UP, -thorax_twist * 0.72)
 
 			var g_l: Dictionary = _eval_gait_foot(u_l, stride_z, lift_y, foot_y_l, 0.132, 0.06)
 			var g_r: Dictionary = _eval_gait_foot(u_r, stride_z, lift_y, foot_y_r, -0.132, -0.06)
-			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_l"]), int(_b["calf_l"]), int(_b["foot_l"]), g_l["pos"] as Vector3, knee_pl, _rest_foot_g_l, g_l["rot"] as Basis, 1.0)
-			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_r"]), int(_b["calf_r"]), int(_b["foot_r"]), g_r["pos"] as Vector3, knee_pr, _rest_foot_g_r, g_r["rot"] as Basis, 1.0)
+			var kp_l: Vector3 = Vector3(0.15, 0.50 + maxf(0.0, (g_l["pos"] as Vector3).z) * 0.18, 0.85)
+			var kp_r: Vector3 = Vector3(-0.15, 0.50 + maxf(0.0, (g_r["pos"] as Vector3).z) * 0.18, 0.85)
+			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_l"]), int(_b["calf_l"]), int(_b["foot_l"]), g_l["pos"] as Vector3, kp_l, _rest_foot_g_l, g_l["rot"] as Basis, 1.0)
+			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_r"]), int(_b["calf_r"]), int(_b["foot_r"]), g_r["pos"] as Vector3, kp_r, _rest_foot_g_r, g_r["rot"] as Basis, 1.0)
 			_apply_ball_toe_bend("ball_l", "foot_l", _rest_ball_g_l, float(g_l["toe_rad"]))
 			_apply_ball_toe_bend("ball_r", "foot_r", _rest_ball_g_r, float(g_r["toe_rad"]))
 
@@ -917,8 +968,8 @@ func _apply_off_bike_pose(delta: float, bike: BikeRigDriver, speed_mps: float, i
 				var skel_inv: Transform3D = skeleton.global_transform.affine_inverse()
 				var gl: Vector3 = skel_inv * bike.get_socket_world_pos(bike.grip_socket_l)
 				var sad: Vector3 = skel_inv * bike.get_socket_world_pos(bike.saddle_socket) + Vector3(0.0, 0.02, 0.04)
-				TwoBoneIK.solve_limb(skeleton, int(_b["upperarm_l"]), int(_b["lowerarm_l"]), int(_b["hand_l"]), gl, Vector3(0.55, 1.15, -0.15), Vector3.BACK, Vector3.UP, 1.0)
-				TwoBoneIK.solve_limb(skeleton, int(_b["upperarm_r"]), int(_b["lowerarm_r"]), int(_b["hand_r"]), sad, Vector3(-0.45, 1.15, -0.25), Vector3.BACK, Vector3.UP, 1.0)
+				TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_l, gl, Vector3(0.55, 1.10, -0.25), deg_to_rad(-18.0), 0.0, 0.0, 1.0)
+				TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_r, sad, Vector3(-0.45, 1.10, -0.30), deg_to_rad(18.0), 0.0, 0.0, 1.0)
 				TwoBoneIK.apply_hand_grip_pose(skeleton, _hand_cache_l, 1.0, 0.25)
 				TwoBoneIK.apply_hand_grip_pose(skeleton, _hand_cache_r, 0.9, 0.15)
 				_last_target_gl = gl
@@ -926,61 +977,108 @@ func _apply_off_bike_pose(delta: float, bike: BikeRigDriver, speed_mps: float, i
 				_last_target_pl = skeleton.get_bone_global_pose(int(_b["foot_l"])).origin
 				_last_target_pr = skeleton.get_bone_global_pose(int(_b["foot_r"])).origin
 			else:
-				var sw_l: float = -cos(cycle_phase) * clampf(amp, 0.35, 1.0)
-				var sw_r: float = cos(cycle_phase) * clampf(amp, 0.35, 1.0)
+				# Natural opposite-phase arm swing with twist-free bent elbows (ZERO straight stiff arms!)
+				var sw_l: float = -cos(cycle_phase) * clampf(amp, 0.50, 1.05)
+				var sw_r: float = cos(cycle_phase) * clampf(amp, 0.50, 1.05)
 				if is_run:
-					# Natural athletic runner arms pumping cheek-to-hip with 85-deg bent elbows & relaxed fists!
-					var hl_run: Vector3 = Vector3(0.24 - maxf(0.0, sw_l) * 0.04, _rest_pelvis_pos.y + 0.16 + sw_l * 0.13, 0.10 + sw_l * 0.26)
-					var hr_run: Vector3 = Vector3(-0.24 + maxf(0.0, sw_r) * 0.04, _rest_pelvis_pos.y + 0.16 + sw_r * 0.13, 0.10 + sw_r * 0.26)
-					var rot_hl: Basis = Basis(Vector3.RIGHT, deg_to_rad(-55.0 - sw_l * 24.0)) * hand_idle_l
-					var rot_hr: Basis = Basis(Vector3.RIGHT, deg_to_rad(-55.0 - sw_r * 24.0)) * hand_idle_r
-					TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["upperarm_l"]), int(_b["lowerarm_l"]), int(_b["hand_l"]), hl_run, Vector3(0.36, 1.04, -0.42), _rest_hand_g_l, rot_hl, 1.0)
-					TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["upperarm_r"]), int(_b["lowerarm_r"]), int(_b["hand_r"]), hr_run, Vector3(-0.36, 1.04, -0.42), _rest_hand_g_r, rot_hr, 1.0)
-					TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_l, 0.78)
-					TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_r, 0.78)
+					# Full athletic runner arms: 85-95 deg bent elbows pumping cheek-to-hip!
+					var hl_run: Vector3 = Vector3(0.23 - maxf(0.0, sw_l) * 0.06, cur_hip_y + 0.19 + sw_l * 0.14, 0.16 + sw_l * 0.27)
+					var hr_run: Vector3 = Vector3(-0.23 + maxf(0.0, sw_r) * 0.06, cur_hip_y + 0.19 + sw_r * 0.14, 0.16 + sw_r * 0.27)
+					var el_run: Vector3 = Vector3(0.35, cur_hip_y + 0.08 - sw_l * 0.05, -0.36 + sw_l * 0.16)
+					var er_run: Vector3 = Vector3(-0.35, cur_hip_y + 0.08 - sw_r * 0.05, -0.36 + sw_r * 0.16)
+					TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_l, hl_run, el_run, 0.0, 0.0, 0.0, 1.0)
+					TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_r, hr_run, er_run, 0.0, 0.0, 0.0, 1.0)
+					TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_l, 0.82)
+					TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_r, 0.82)
 				else:
-					# Relaxed natural walk arm swing low beside hips with softly curled fingers!
-					var hl_walk: Vector3 = Vector3(0.25, _rest_pelvis_pos.y - 0.07 + absf(sw_l) * 0.05, 0.05 + sw_l * 0.23)
-					var hr_walk: Vector3 = Vector3(-0.25, _rest_pelvis_pos.y - 0.07 + absf(sw_r) * 0.05, 0.05 + sw_r * 0.23)
-					var wrot_l: Basis = Basis(Vector3.RIGHT, deg_to_rad(-16.0 - sw_l * 20.0)) * hand_idle_l
-					var wrot_r: Basis = Basis(Vector3.RIGHT, deg_to_rad(-16.0 - sw_r * 20.0)) * hand_idle_r
-					TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["upperarm_l"]), int(_b["lowerarm_l"]), int(_b["hand_l"]), hl_walk, Vector3(0.36, 1.08, -0.28), _rest_hand_g_l, wrot_l, 1.0)
-					TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["upperarm_r"]), int(_b["lowerarm_r"]), int(_b["hand_r"]), hr_walk, Vector3(-0.36, 1.08, -0.28), _rest_hand_g_r, wrot_r, 1.0)
-					TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_l, 0.45)
-					TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_r, 0.45)
+					# Relaxed natural human walk: dynamic 22-42 deg elbow flexion (more bend on forward swing!)
+					var fwd_bend_l: float = maxf(0.0, sw_l)
+					var fwd_bend_r: float = maxf(0.0, sw_r)
+					var hl_walk: Vector3 = Vector3(0.25 - fwd_bend_l * 0.035, cur_hip_y - 0.03 + fwd_bend_l * 0.10 + absf(sw_l) * 0.03, 0.08 + sw_l * 0.26)
+					var hr_walk: Vector3 = Vector3(-0.25 + fwd_bend_r * 0.035, cur_hip_y - 0.03 + fwd_bend_r * 0.10 + absf(sw_r) * 0.03, 0.08 + sw_r * 0.26)
+					var el_walk: Vector3 = Vector3(0.36, cur_hip_y + 0.16, -0.34 + sw_l * 0.10)
+					var er_walk: Vector3 = Vector3(-0.36, cur_hip_y + 0.16, -0.34 + sw_r * 0.10)
+					TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_l, hl_walk, el_walk, 0.0, 0.0, 0.0, 1.0)
+					TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_r, hr_walk, er_walk, 0.0, 0.0, 0.0, 1.0)
+					TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_l, 0.48)
+					TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_r, 0.48)
 
 		AnimState.OFF_JUMP:
-			var tuck: float = 1.0 if is_air else clampf(1.0 - state_time * 3.0, 0.0, 1.0)
-			var land_bend: float = (1.0 - tuck) * 0.14
-			_move_pelvis_world_skel(Vector3(0.0, _rest_pelvis_pos.y - land_bend, 0.0), deg_to_rad(14.0 + land_bend * 40.0), 0.0, 0.0)
-			var jl: Vector3 = Vector3(0.16, lerpf(foot_y_l, 0.36, tuck), lerpf(0.0, 0.10, tuck))
-			var jr: Vector3 = Vector3(-0.16, lerpf(foot_y_r, 0.28, tuck), lerpf(0.0, -0.14, tuck))
-			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_l"]), int(_b["calf_l"]), int(_b["foot_l"]), jl, knee_pl, _rest_foot_g_l, _foot_pitch_basis(deg_to_rad(-16.0 * tuck), 0.05), 1.0)
-			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_r"]), int(_b["calf_r"]), int(_b["foot_r"]), jr, knee_pr, _rest_foot_g_r, _foot_pitch_basis(deg_to_rad(-20.0 * tuck), -0.05), 1.0)
-			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["upperarm_l"]), int(_b["lowerarm_l"]), int(_b["hand_l"]), Vector3(0.36, lerpf(0.84, 1.32, tuck), lerpf(0.06, 0.30, tuck)), Vector3(0.52, 1.16, -0.18), _rest_hand_g_l, hand_idle_l, 1.0)
-			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["upperarm_r"]), int(_b["lowerarm_r"]), int(_b["hand_r"]), Vector3(-0.36, lerpf(0.84, 1.24, tuck), lerpf(0.06, -0.12, tuck)), Vector3(-0.52, 1.16, -0.28), _rest_hand_g_r, hand_idle_r, 1.0)
-			TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_l, 0.55)
-			TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_r, 0.55)
+			# Full 4-Phase Athletic Skeleton Jump driven by live vertical velocity (Takeoff -> Apex -> Reach -> Land Absorb!)
+			var rise_w: float = clampf((foot_vy - 0.5) / 4.0, 0.0, 1.0) if is_air else 0.0
+			var fall_w: float = clampf((-foot_vy - 0.5) / 4.5, 0.0, 1.0) if is_air else 0.0
+			var apex_w: float = (1.0 - maxf(rise_w, fall_w)) if is_air else 0.0
+			var land_bend: float = (0.0 if is_air else clampf(1.0 - state_time * 3.5, 0.0, 1.0)) * 0.15
+			var hip_j_y: float = _rest_pelvis_pos.y - land_bend + rise_w * 0.03 - apex_w * 0.04
+			var torso_j_p: float = deg_to_rad(8.0 * rise_w + 18.0 * apex_w + 14.0 * fall_w) + land_bend * 1.4
+			var torso_j_tw: float = deg_to_rad(8.0) * (rise_w + apex_w)
+			_move_pelvis_world_skel(Vector3(0.0, hip_j_y, 0.0), torso_j_p * 0.55, deg_to_rad(-2.5) * apex_w, -torso_j_tw * 0.45)
+			_add_rot_bone("spine_01", Vector3.RIGHT, torso_j_p * 0.25)
+			_add_rot_bone("spine_02", Vector3.RIGHT, torso_j_p * 0.30)
+			_add_rot_bone("spine_03", Vector3.UP, torso_j_tw)
+			_add_rot_bone("clavicle_l", Vector3.FORWARD, rise_w * 0.14 + apex_w * 0.08)
+			_add_rot_bone("clavicle_r", Vector3.FORWARD, -(rise_w * 0.14 + apex_w * 0.08))
+			_add_rot_bone("neck_01", Vector3.RIGHT, -torso_j_p * 0.35)
+			_add_rot_bone("head", Vector3.RIGHT, -torso_j_p * 0.35)
+
+			var jl: Vector3
+			var jr: Vector3
+			var ank_jl: float
+			var ank_jr: float
+			if is_air:
+				# Lead left knee drives up on takeoff, both tuck athletically at apex, then extend smoothly down on descent!
+				var jl_rise := Vector3(0.16, 0.46, 0.24)
+				var jl_apex := Vector3(0.18, 0.42, 0.16)
+				var jl_fall := Vector3(0.16, 0.18, 0.20)
+				var jr_rise := Vector3(-0.16, 0.24, -0.22)
+				var jr_apex := Vector3(-0.18, 0.34, -0.14)
+				var jr_fall := Vector3(-0.16, 0.15, -0.06)
+				jl = jl_rise * rise_w + jl_apex * apex_w + jl_fall * fall_w
+				jr = jr_rise * rise_w + jr_apex * apex_w + jr_fall * fall_w
+				ank_jl = -22.0 * rise_w - 14.0 * apex_w + 10.0 * fall_w
+				ank_jr = -28.0 * rise_w - 18.0 * apex_w + 8.0 * fall_w
+			else:
+				jl = Vector3(0.17, foot_y_l, 0.08)
+				jr = Vector3(-0.17, foot_y_r, -0.05)
+				ank_jl = 0.0
+				ank_jr = 0.0
+
+			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_l"]), int(_b["calf_l"]), int(_b["foot_l"]), jl, Vector3(0.20, 0.65, 0.90), _rest_foot_g_l, _foot_pitch_basis(deg_to_rad(ank_jl), 0.06), 1.0)
+			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_r"]), int(_b["calf_r"]), int(_b["foot_r"]), jr, Vector3(-0.20, 0.60, 0.86), _rest_foot_g_r, _foot_pitch_basis(deg_to_rad(ank_jr), -0.06), 1.0)
+
+			# Expressive twist-free jump arm drive (swing up on launch -> wide athletic balance -> forward counterbalance on landing!)
+			var hl_j: Vector3
+			var hr_j: Vector3
+			if is_air:
+				hl_j = Vector3(0.32, 1.38, 0.32) * rise_w + Vector3(0.42, 1.24, 0.20) * apex_w + Vector3(0.44, 1.08, 0.26) * fall_w
+				hr_j = Vector3(-0.34, 1.26, 0.10) * rise_w + Vector3(-0.42, 1.20, 0.06) * apex_w + Vector3(-0.44, 1.08, 0.24) * fall_w
+			else:
+				hl_j = Vector3(0.28, hip_j_y + 0.04, 0.24)
+				hr_j = Vector3(-0.28, hip_j_y + 0.04, 0.24)
+			TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_l, hl_j, Vector3(0.56, hip_j_y + 0.22, -0.22), 0.0, 0.0, 0.0, 1.0)
+			TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_r, hr_j, Vector3(-0.56, hip_j_y + 0.22, -0.22), 0.0, 0.0, 0.0, 1.0)
+			TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_l, 0.62 if is_air else 0.48)
+			TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_r, 0.62 if is_air else 0.48)
 
 		AnimState.OFF_GET_UP:
 			var t_g: float = clampf(state_time / 1.15, 0.0, 1.0)
 			var s1: float = smoothstep(0.0, 0.42, t_g)
 			var s2: float = smoothstep(0.38, 1.0, t_g)
-			var hip_g: float = lerpf(lerpf(0.34, 0.62, s1), _rest_pelvis_pos.y - 0.020, s2)
-			var pitch_g: float = lerpf(lerpf(deg_to_rad(62.0), deg_to_rad(30.0), s1), deg_to_rad(2.2), s2)
+			var hip_g: float = lerpf(lerpf(0.34, 0.62, s1), _rest_pelvis_pos.y - 0.022, s2)
+			var pitch_g: float = lerpf(lerpf(deg_to_rad(62.0), deg_to_rad(30.0), s1), deg_to_rad(3.0), s2)
 			_move_pelvis_world_skel(Vector3(0.0, hip_g, 0.0), pitch_g, lerpf(deg_to_rad(-6.0), 0.0, s2), lerpf(deg_to_rad(10.0), 0.0, s2))
 			_add_rot_bone("spine_02", Vector3.RIGHT, pitch_g * 0.32)
 			_add_rot_bone("head", Vector3.RIGHT, -pitch_g * 0.45)
-			var fl_g: Vector3 = Vector3(0.18, foot_y_l, lerpf(0.28, 0.04, s2))
-			var fr_g: Vector3 = Vector3(-0.18, foot_y_r, lerpf(-0.16, -0.02, s2))
+			var fl_g: Vector3 = Vector3(0.18, foot_y_l, lerpf(0.28, 0.05, s2))
+			var fr_g: Vector3 = Vector3(-0.18, foot_y_r, lerpf(-0.16, -0.03, s2))
 			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_l"]), int(_b["calf_l"]), int(_b["foot_l"]), fl_g, knee_pl, _rest_foot_g_l, foot_flat_l, 1.0)
 			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_r"]), int(_b["calf_r"]), int(_b["foot_r"]), fr_g, knee_pr, _rest_foot_g_r, foot_flat_r, 1.0)
-			var hl_g: Vector3 = Vector3(0.26, lerpf(0.08, 0.85, s2), lerpf(0.38, 0.05, s2))
-			var hr_g: Vector3 = Vector3(-0.26, lerpf(0.08, 0.85, s2), lerpf(0.38, 0.05, s2))
-			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["upperarm_l"]), int(_b["lowerarm_l"]), int(_b["hand_l"]), hl_g, Vector3(0.45, 0.86, -0.22), _rest_hand_g_l, hand_idle_l, 1.0)
-			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["upperarm_r"]), int(_b["lowerarm_r"]), int(_b["hand_r"]), hr_g, Vector3(-0.45, 0.86, -0.22), _rest_hand_g_r, hand_idle_r, 1.0)
-			TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_l, 0.40)
-			TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_r, 0.40)
+			var hl_g: Vector3 = Vector3(0.26, lerpf(0.08, hip_g - 0.02, s2), lerpf(0.38, 0.11, s2))
+			var hr_g: Vector3 = Vector3(-0.26, lerpf(0.08, hip_g - 0.02, s2), lerpf(0.38, 0.11, s2))
+			TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_l, hl_g, Vector3(0.45, hip_g + 0.18, -0.26), 0.0, 0.0, 0.0, 1.0)
+			TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_r, hr_g, Vector3(-0.45, hip_g + 0.18, -0.26), 0.0, 0.0, 0.0, 1.0)
+			TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_l, 0.45)
+			TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_r, 0.45)
 
 		AnimState.OFF_VICTORY:
 			var pump: float = sin(state_time * 6.8)
@@ -1000,17 +1098,18 @@ func _apply_off_bike_pose(delta: float, bike: BikeRigDriver, speed_mps: float, i
 			_add_rot_bone("head", Vector3.UP, deg_to_rad(6.0))
 			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_l"]), int(_b["calf_l"]), int(_b["foot_l"]), Vector3(0.20, foot_y_l, 0.14), knee_pl, _rest_foot_g_l, _foot_pitch_basis(0.0, 0.08), 1.0)
 			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_r"]), int(_b["calf_r"]), int(_b["foot_r"]), Vector3(-0.20, foot_y_r, -0.12), knee_pr, _rest_foot_g_r, _foot_pitch_basis(0.0, -0.08), 1.0)
-			TwoBoneIK.solve_limb(skeleton, int(_b["upperarm_r"]), int(_b["lowerarm_r"]), int(_b["hand_r"]), Vector3(-0.34, 1.80 + pump * 0.08, 0.18), Vector3(-0.62, 1.44, -0.06), Vector3(-0.15, 0.95, 0.25), Vector3.BACK, 1.0)
-			TwoBoneIK.solve_limb(skeleton, int(_b["upperarm_l"]), int(_b["lowerarm_l"]), int(_b["hand_l"]), Vector3(0.62, 1.56 - pump * 0.04, 0.20), Vector3(0.50, 1.24, -0.14), Vector3(0.62, 0.72, 0.30), Vector3.BACK, 1.0)
-			TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_l, 0.42)
+			TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_r, Vector3(-0.34, 1.78 + pump * 0.08, 0.18), Vector3(-0.66, 1.40, -0.14), 0.0, 0.0, 0.0, 1.0)
+			TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_l, Vector3(0.58, 1.56 - pump * 0.04, 0.20), Vector3(0.56, 1.24, -0.18), 0.0, 0.0, 0.0, 1.0)
+			TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_l, 0.45)
 			TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_r, 0.98)
 
 		AnimState.OFF_LOOK_BACK:
-			_move_pelvis_world_skel(Vector3(-0.02, _rest_pelvis_pos.y - 0.020 + breathe, 0.0), deg_to_rad(2.2), deg_to_rad(-1.8), deg_to_rad(10.0))
-			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_l"]), int(_b["calf_l"]), int(_b["foot_l"]), Vector3(0.15, foot_y_l, 0.03), knee_pl, _rest_foot_g_l, foot_flat_l, 1.0)
+			var hip_lb: float = _rest_pelvis_pos.y - 0.022 + breathe
+			_move_pelvis_world_skel(Vector3(-0.02, hip_lb, 0.0), deg_to_rad(2.5), deg_to_rad(-1.8), deg_to_rad(10.0))
+			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_l"]), int(_b["calf_l"]), int(_b["foot_l"]), Vector3(0.15, foot_y_l, 0.04), knee_pl, _rest_foot_g_l, foot_flat_l, 1.0)
 			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["thigh_r"]), int(_b["calf_r"]), int(_b["foot_r"]), Vector3(-0.15, foot_y_r, -0.02), knee_pr, _rest_foot_g_r, foot_flat_r, 1.0)
-			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["upperarm_l"]), int(_b["lowerarm_l"]), int(_b["hand_l"]), Vector3(0.24, 0.85 + breathe, 0.05), Vector3(0.36, 1.08, -0.18), _rest_hand_g_l, hand_idle_l, 1.0)
-			TwoBoneIK.solve_limb_rest_aligned(skeleton, int(_b["upperarm_r"]), int(_b["lowerarm_r"]), int(_b["hand_r"]), Vector3(-0.24, 0.85 + breathe, 0.05), Vector3(-0.36, 1.08, -0.18), _rest_hand_g_r, hand_idle_r, 1.0)
+			TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_l, Vector3(0.24, hip_lb - 0.02 + breathe, 0.11), Vector3(0.36, hip_lb + 0.20, -0.32), 0.0, 0.0, 0.0, 1.0)
+			TwoBoneIK.solve_arm_twist_free(skeleton, _arm_cache_r, Vector3(-0.24, hip_lb - 0.02 + breathe, 0.11), Vector3(-0.36, hip_lb + 0.20, -0.32), 0.0, 0.0, 0.0, 1.0)
 			TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_l, 0.45)
 			TwoBoneIK.apply_hand_relaxed_pose(skeleton, _hand_cache_r, 0.45)
 			_add_rot_bone("spine_02", Vector3.UP, deg_to_rad(14.0))

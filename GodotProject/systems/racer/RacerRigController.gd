@@ -9,6 +9,7 @@ extends Node3D
 
 signal combat_strike(side: float, kind: String, world_pos: Vector3)
 signal combat_strike_window(side: float, kind: String, world_pos: Vector3)
+signal mount_feedback(msg: String)
 
 enum Mode {
 	MODE_ON_BIKE,
@@ -22,6 +23,7 @@ enum Mode {
 @export var is_player_controlled: bool = true
 
 var allow_bailout_shortcut: bool = false
+var menu_input_locked: bool = false
 var mode: Mode = Mode.MODE_ON_BIKE
 var pair_index: int = 0
 var char_index: int = 0
@@ -123,6 +125,20 @@ func set_ui_sprint_active(active: bool) -> void:
 	_ui_sprint_foot = active
 	if bike_physics != null:
 		bike_physics.ui_sprint_active = active
+
+func set_menu_input_locked(locked: bool) -> void:
+	menu_input_locked = locked
+	if locked:
+		_active_combat_window = 0.0
+		if bike_physics != null:
+			bike_physics.controls_enabled = false
+			bike_physics.hop_charge = 0.0
+			bike_physics.last_input = {}
+		if foot_body != null:
+			foot_body.active_control = false
+			foot_body._jump_buf_t = 0.0
+			foot_body.velocity = Vector3.ZERO
+			foot_body.horizontal_speed = 0.0
 
 func set_world_loading(loading: bool) -> void:
 	world_loading = loading
@@ -301,7 +317,7 @@ func mark_combat_window_hit() -> void:
 	_active_combat_window = 0.0
 
 func _unhandled_input(event: InputEvent) -> void:
-	if world_loading or not is_player_controlled:
+	if world_loading or menu_input_locked or not is_player_controlled or get_tree().paused:
 		return
 	if mode == Mode.MODE_ON_BIKE:
 		if event.is_action_pressed("attack_punch_l") and not bike_physics.is_airborne:
@@ -325,13 +341,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("mount_dismount"):
 		if mode == Mode.MODE_ON_BIKE:
-			if bike_physics.speed_mps < 4.5 and not bike_physics.is_airborne:
+			if not bike_physics.is_airborne:
+				# Scrub downhill speed smoothly so players can ALWAYS dismount cleanly during a race!
+				bike_physics.fwd_speed_mps = minf(bike_physics.fwd_speed_mps, 1.5)
+				bike_physics.speed_mps = bike_physics.fwd_speed_mps
+				bike_physics.linear_velocity *= 0.15
 				bike_physics.controls_enabled = false
 				mode = Mode.MODE_DISMOUNTING
 				_transition_t = 0.0
 				rider_anim.set_state(RiderAnimationController.AnimState.DISMOUNT_BIKE)
+				emit_signal("mount_feedback", "DISMOUNTED — Press [F / D-Pad ↓] near bike to mount")
+			else:
+				emit_signal("mount_feedback", "Land first to dismount")
 		elif mode == Mode.MODE_ON_FOOT or mode == Mode.MODE_PUSHING_BIKE:
-			if foot_body.global_position.distance_to(bike_physics.global_position) <= 2.8:
+			var dist_to_bike: float = foot_body.global_position.distance_to(bike_physics.global_position)
+			if dist_to_bike <= 4.6:
 				bike_physics.push_mode = false
 				bike_physics.steer_rad = 0.0
 				bike_pivot.rotation.z = 0.0
@@ -347,6 +371,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				mode = Mode.MODE_MOUNTING
 				_transition_t = 0.0
 				rider_anim.set_state(RiderAnimationController.AnimState.MOUNT_BIKE)
+				emit_signal("mount_feedback", "MOUNTED BIKE")
+			else:
+				emit_signal("mount_feedback", "Walk closer to bike (%.0fm) or press [R] to reset on bike" % dist_to_bike)
 	elif event.is_action_pressed("push_bike") and (mode == Mode.MODE_ON_FOOT or mode == Mode.MODE_PUSHING_BIKE):
 		var new_push: bool = (mode == Mode.MODE_ON_FOOT)
 		bike_physics.push_mode = new_push
@@ -536,6 +563,7 @@ func _physics_process(delta: float) -> void:
 	_pose_telemetry["whip_norm"] = bike_physics.whip_norm
 	_pose_telemetry["crank_rad"] = bike_physics.crank_rad
 	_pose_telemetry["off_airborne"] = foot_body.is_airborne
+	_pose_telemetry["foot_vel_y"] = foot_body.velocity.y
 	_pose_telemetry["front_comp_m"] = bike_physics.front_comp_m
 	_pose_telemetry["rear_comp_m"] = bike_physics.rear_comp_m
 	_pose_telemetry["foot_ground_dy_l"] = dy_l

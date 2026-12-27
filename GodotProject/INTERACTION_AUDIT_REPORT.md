@@ -5,17 +5,17 @@
 | # | Category | Test | Status | Detail |
 |---|----------|------|--------|--------|
 | 1 | Scripts | Exists: systems/racer/BikeRigDriver.gd | **PASS** | 11477 B |
-| 2 | Scripts | Exists: systems/racer/TwoBoneIK.gd | **PASS** | 11731 B |
-| 3 | Scripts | Exists: systems/racer/RiderAnimationController.gd | **PASS** | 52857 B |
-| 4 | Scripts | Exists: systems/racer/RacerRigController.gd | **PASS** | 25815 B |
-| 5 | Scripts | Exists: systems/racer/RacerCameraRig.gd | **PASS** | 14156 B |
-| 6 | Scripts | Exists: systems/race/NPCRacer.gd | **PASS** | 26348 B |
+| 2 | Scripts | Exists: systems/racer/TwoBoneIK.gd | **PASS** | 17357 B |
+| 3 | Scripts | Exists: systems/racer/RiderAnimationController.gd | **PASS** | 57745 B |
+| 4 | Scripts | Exists: systems/racer/RacerRigController.gd | **PASS** | 26998 B |
+| 5 | Scripts | Exists: systems/racer/RacerCameraRig.gd | **PASS** | 14690 B |
+| 6 | Scripts | Exists: systems/race/NPCRacer.gd | **PASS** | 26371 B |
 | 7 | Scripts | Exists: systems/race/NPCRacerManager.gd | **PASS** | 7178 B |
-| 8 | Scripts | Exists: systems/physics/DownhillBikePhysics.gd | **PASS** | 49235 B |
-| 9 | Scripts | Exists: systems/physics/OffBikeCharacterController.gd | **PASS** | 5674 B |
+| 8 | Scripts | Exists: systems/physics/DownhillBikePhysics.gd | **PASS** | 49256 B |
+| 9 | Scripts | Exists: systems/physics/OffBikeCharacterController.gd | **PASS** | 5695 B |
 | 10 | Scripts | Exists: systems/physics/CrashPhysicsController.gd | **PASS** | 11549 B |
 | 11 | Scripts | Exists: systems/physics/WheelSurfaceVFX.gd | **PASS** | 8849 B |
-| 12 | Scripts | Exists: systems/core/GraphicsQualityManager.gd | **PASS** | 19891 B |
+| 12 | Scripts | Exists: systems/core/GraphicsQualityManager.gd | **PASS** | 19899 B |
 | 13 | Scripts | Exists: systems/core/ControllerInputSetup.gd | **PASS** | 6697 B |
 | 14 | Scripts | Exists: systems/core/ControllerHaptics.gd | **PASS** | 8258 B |
 | 15 | Scripts | Exists: systems/audio/DownhillAudioEngine.gd | **PASS** | 26152 B |
@@ -25,9 +25,9 @@
 | 19 | Scripts | Exists: systems/world/WorldContinuityBuilder.gd | **PASS** | 64105 B |
 | 20 | Scripts | Exists: systems/world/RaceAudienceSystem.gd | **PASS** | 49428 B |
 | 21 | Scripts | Exists: systems/world/MapLoader.gd | **PASS** | 98683 B |
-| 22 | Scripts | Exists: scenes/RaceQuickMenuUI.gd | **PASS** | 75733 B |
-| 23 | Scripts | Exists: scenes/MainMenuUI.gd | **PASS** | 89139 B |
-| 24 | Scripts | Exists: scenes/RiderBikeInteractionTest.gd | **PASS** | 156647 B |
+| 22 | Scripts | Exists: scenes/RaceQuickMenuUI.gd | **PASS** | 75737 B |
+| 23 | Scripts | Exists: scenes/MainMenuUI.gd | **PASS** | 89143 B |
+| 24 | Scripts | Exists: scenes/RiderBikeInteractionTest.gd | **PASS** | 158082 B |
 | 25 | Scene | RiderBikeInteractionTest.tscn exists | **PASS** |  |
 | 26 | Project | Main scene points to RiderBikeInteractionTest | **PASS** |  |
 | 27 | Project | Renderer is GL Compatibility (Iris Xe Safe) | **PASS** |  |
@@ -121,12 +121,12 @@
 | 115 | Physics | Bunny-hop achieved airtime (>0.38 s) | **PASS** | 0.717 s |
 | 116 | Physics | Off-bike walk displaced (>0.5 m) | **PASS** | 1.893 m |
 | 117 | Physics | Off-bike jump lifted (>0.25 m) | **PASS** | 1.086 m |
-| 118 | Ragdoll | Ragdoll displaced (>0.4 m) | **PASS** | 3.313 m |
+| 118 | Ragdoll | Ragdoll displaced (>0.4 m) | **PASS** | 3.309 m |
 | 119 | Ragdoll | Ragdoll zero NaNs | **PASS** | nan=0 |
-| 120 | Ragdoll | Ragdoll pelvis world pos recorded | **PASS** | [-626.53, 696.89, 543.67] |
+| 120 | Ragdoll | Ragdoll pelvis world pos recorded | **PASS** | [-626.61, 696.84, 543.61] |
 | 121 | Grounding | Static bike both wheels grounded (Y/Y) | **PASS** |  |
 | 122 | Grounding | Zero wheel sink across all modes (<= 0.045m) | **PASS** | max=0.0381 m |
-| 123 | Grounding | Zero wheel sink during crash tumble (<= 0.045m) | **PASS** | max=0.0153 m |
+| 123 | Grounding | Zero wheel sink during crash tumble (<= 0.045m) | **PASS** | max=0.0113 m |
 | 124 | RoadFlush | Road flush with terrain (<= 0.15m) | **PASS** | delta=0.1149 m |
 | 125 | DrivePhysics | W-drive reaches >= 24 km/h | **PASS** | 54.6 km/h |
 | 126 | DrivePhysics | W-drive zero unwanted jumps | **PASS** | jumps=0 |
@@ -138,8 +138,8 @@
 | 132 | IK | Push-bike hand IK <= 0.12m | **PASS** | max=0.0 |
 | 133 | StateMachine | Crash recovery -> visible OFF_GET_UP | **PASS** |  |
 | 134 | StateMachine | Load pair during crash safe (no dangling skel) | **PASS** |  |
-| 135 | Contact | Compressed-suspension tire gap <= 0.04m | **PASS** | gap=0.0044 m |
-| 136 | Contact | Boot sole contact error <= 0.04m | **PASS** | err=0.0083 m |
+| 135 | Contact | Compressed-suspension tire gap <= 0.04m | **PASS** | gap=0.0045 m |
+| 136 | Contact | Boot sole contact error <= 0.04m | **PASS** | err=0.0103 m |
 | 137 | World | Camera far >= 9000m (no mountain clipping) | **PASS** | far=9500.0 m |
 | 138 | Biomechanics | Left turn leans LEFT (roll >= +16 deg) | **PASS** | roll=29.7 deg |
 | 139 | Biomechanics | Left turn yaws LEFT (> +10 deg) | **PASS** | yaw=33.2 deg |
@@ -151,29 +151,29 @@
 | 145 | Collisions | Podium blocks bike solidly | **PASS** |  |
 | 146 | Collisions | Podium blocks off-bike rider solidly | **PASS** |  |
 | 147 | Collisions | Boulder convex collider blocks/supports rider | **PASS** |  |
-| 148 | ProofShots | Valid PNG: 13_corner_lean_left.png | **PASS** | 1006 KB |
-| 149 | ProofShots | Valid PNG: 13b_corner_lean_right.png | **PASS** | 860 KB |
-| 150 | ProofShots | Valid PNG: 14_offbike_walk_hands_feet.png | **PASS** | 1510 KB |
+| 148 | ProofShots | Valid PNG: 13_corner_lean_left.png | **PASS** | 1005 KB |
+| 149 | ProofShots | Valid PNG: 13b_corner_lean_right.png | **PASS** | 856 KB |
+| 150 | ProofShots | Valid PNG: 14_offbike_walk_hands_feet.png | **PASS** | 1500 KB |
 | 151 | ProofShots | Valid PNG: 15_3d_trees_shrubs_rocks_fences.png | **PASS** | 1001 KB |
-| 152 | ProofShots | Valid PNG: 16_mega_obstacle_ramp.png | **PASS** | 1348 KB |
-| 153 | ProofShots | Valid PNG: 17_pedaling_and_sprint_stamina.png | **PASS** | 1244 KB |
-| 154 | ProofShots | Valid PNG: 18_pause_menu_aaa.png | **PASS** | 972 KB |
+| 152 | ProofShots | Valid PNG: 16_mega_obstacle_ramp.png | **PASS** | 1347 KB |
+| 153 | ProofShots | Valid PNG: 17_pedaling_and_sprint_stamina.png | **PASS** | 1242 KB |
+| 154 | ProofShots | Valid PNG: 18_pause_menu_aaa.png | **PASS** | 970 KB |
 | 155 | ProofShots | Valid PNG: 19_guardrails_soft_hard.png | **PASS** | 1285 KB |
-| 156 | ProofShots | Valid PNG: 20_npc_race_start_countdown.png | **PASS** | 1191 KB |
-| 157 | ProofShots | Valid PNG: 21_stunts_combat_wheelie_stoppie.png | **PASS** | 1460 KB |
+| 156 | ProofShots | Valid PNG: 20_npc_race_start_countdown.png | **PASS** | 1190 KB |
+| 157 | ProofShots | Valid PNG: 21_stunts_combat_wheelie_stoppie.png | **PASS** | 1459 KB |
 | 158 | ProofShots | Valid PNG: 22_main_menu_home.png | **PASS** | 1073 KB |
 | 159 | ProofShots | Valid PNG: 23_select_track_worldmap.png | **PASS** | 438 KB |
-| 160 | ProofShots | Valid PNG: 24_garage_bike_character.png | **PASS** | 756 KB |
-| 161 | ProofShots | Valid PNG: 25_ultra_graphics_vfx_blur.png | **PASS** | 1339 KB |
+| 160 | ProofShots | Valid PNG: 24_garage_bike_character.png | **PASS** | 757 KB |
+| 161 | ProofShots | Valid PNG: 25_ultra_graphics_vfx_blur.png | **PASS** | 1337 KB |
 | 162 | ProofShots | Valid PNG: 26_multiplayer_lobby_menu.png | **PASS** | 625 KB |
-| 163 | ProofShots | Valid PNG: 27_indepth_graphics_options.png | **PASS** | 548 KB |
-| 164 | ProofShots | Valid PNG: 28_nfs_camera_ai_combat.png | **PASS** | 1298 KB |
+| 163 | ProofShots | Valid PNG: 27_indepth_graphics_options.png | **PASS** | 549 KB |
+| 164 | ProofShots | Valid PNG: 28_pro_camera_ai_combat.png | **PASS** | 1296 KB |
 | 165 | AAAUpgrade | AI combat hits player + camera shake | **PASS** |  |
 | 166 | Combat | Heavy kick triggers real NPC knockdown | **PASS** |  |
 | 167 | NPCRacing | All 5 AI rivals have distinct rider traits | **PASS** |  |
 | 168 | NPCRacing | AI pack paces competitively (no stragglers) | **PASS** |  |
 | 169 | PerfOptimization | Zero positional shadow lights in track | **PASS** |  |
-| 170 | AAAUpgrade | Tight zero-lag NFS Action Chase Camera (2.4–3.55m) | **PASS** | xz_lag=0.008 m |
+| 170 | AAAUpgrade | Tight zero-lag Pro Action Chase Camera (2.4–3.55m) | **PASS** | xz_lag=0.006 m |
 | 171 | AAAUpgrade | Full bike rear tire unclipped inside chase frame | **PASS** |  |
 | 172 | ReferenceUIUX | Zoomed auto-rotating clipped minimap active | **PASS** |  |
 | 173 | AAAUpgrade | Color Grading 1D LUT active on Environment | **PASS** |  |
@@ -254,7 +254,7 @@
 | 248 | WorldTour2026 | GraphicsQualityManager.gd exists | **PASS** |  |
 | 249 | WorldTour2026 | Launch_Ultra_RTX_ForwardPlus.bat exists | **PASS** |  |
 | 250 | WorldTour2026 | ASSETS_LICENSES.md logs Poly Haven CC0 | **PASS** |  |
-| 251 | Obstacles | Mega kicker ramp parabolic jump (0.45–1.75s) | **PASS** | air=0.85 s |
+| 251 | Obstacles | Mega kicker ramp parabolic jump (0.45–1.75s) | **PASS** | air=1.017 s |
 | 252 | Obstacles | Mega kicker ramp zero snag crash | **PASS** |  |
 | 253 | PedalSprint | High-speed pedaling spins crank (>= 2.0 rad) | **PASS** | d=5.95 rad |
 | 254 | PedalSprint | Sprint speed exceeds normal pedal (+3 km/h) | **PASS** | spr=90.81 vs nrm=78.16 |
@@ -312,7 +312,7 @@
 | 306 | MapsSweep | MAP-BGD-02: soft & hard guardrails populated | **PASS** | soft=1024.0 hard=327.0 |
 | 307 | RoadClearance | MAP-BGD-02: zero trees/rocks/flora intruding on road | **PASS** | intrusions=0.0 |
 | 308 | MapsSweep | MAP-BRA-03: spawned on Layer-1 road (no void) | **PASS** | gap=0.1852 m |
-| 309 | MapsSweep | MAP-BRA-03: both wheels grounded at spawn | **PASS** | tire_gap=0.0027 m |
+| 309 | MapsSweep | MAP-BRA-03: both wheels grounded at spawn | **PASS** | tire_gap=0.0026 m |
 | 310 | MapsSweep | MAP-BRA-03: trees loaded (>= 500) | **PASS** | trees=1596.0 |
 | 311 | MapsSweep | MAP-BRA-03: rocks loaded (>= 100) | **PASS** | rocks=164.0 |
 | 312 | MapsSweep | MAP-BRA-03: shrubs loaded (>= 200) | **PASS** | shrubs=664.0 |
@@ -389,31 +389,31 @@
 | 383 | Graphics2026 | Rider PBR materials upgraded (>= 6) | **PASS** | count=11 |
 | 384 | Graphics2026 | Bike PBR materials upgraded (>= 8) | **PASS** | count=39 |
 | 385 | Screenshots | All 8 screenshots recorded | **PASS** | count=8 |
-| 386 | Screenshots | Valid PNG: 01_riding_side_ortho.png | **PASS** | 1187 KB |
-| 387 | Screenshots | Valid PNG: 02_cockpit_grip_braking.png | **PASS** | 1161 KB |
-| 388 | Screenshots | Valid PNG: 03_startline_straddle.png | **PASS** | 1200 KB |
-| 389 | Screenshots | Valid PNG: 04_downhill_riding_mud_puddles.png | **PASS** | 899 KB |
-| 390 | Screenshots | Valid PNG: 05_airborne_whip_jump.png | **PASS** | 1108 KB |
+| 386 | Screenshots | Valid PNG: 01_riding_side_ortho.png | **PASS** | 1184 KB |
+| 387 | Screenshots | Valid PNG: 02_cockpit_grip_braking.png | **PASS** | 1159 KB |
+| 388 | Screenshots | Valid PNG: 03_startline_straddle.png | **PASS** | 1199 KB |
+| 389 | Screenshots | Valid PNG: 04_downhill_riding_mud_puddles.png | **PASS** | 902 KB |
+| 390 | Screenshots | Valid PNG: 05_airborne_whip_jump.png | **PASS** | 1092 KB |
 | 391 | Screenshots | Valid PNG: 06_offbike_walk_push.png | **PASS** | 1167 KB |
-| 392 | Screenshots | Valid PNG: 07_crash_ragdoll_tumble.png | **PASS** | 1114 KB |
+| 392 | Screenshots | Valid PNG: 07_crash_ragdoll_tumble.png | **PASS** | 1092 KB |
 | 393 | Screenshots | Valid PNG: 08_podium_victory_snow.png | **PASS** | 658 KB |
 | 394 | WorldShots | All 9 world/UI/contact shots recorded | **PASS** | count=9 |
-| 395 | WorldShots | Valid PNG: map_01_ARG.png | **PASS** | 546 KB |
-| 396 | WorldShots | Valid PNG: map_02_BGD.png | **PASS** | 109 KB |
-| 397 | WorldShots | Valid PNG: map_03_BRA.png | **PASS** | 113 KB |
-| 398 | WorldShots | Valid PNG: map_04_IND.png | **PASS** | 852 KB |
-| 399 | WorldShots | Valid PNG: map_05_ITA.png | **PASS** | 362 KB |
-| 400 | WorldShots | Valid PNG: map_06_ENG.png | **PASS** | 501 KB |
+| 395 | WorldShots | Valid PNG: map_01_ARG.png | **PASS** | 688 KB |
+| 396 | WorldShots | Valid PNG: map_02_BGD.png | **PASS** | 635 KB |
+| 397 | WorldShots | Valid PNG: map_03_BRA.png | **PASS** | 743 KB |
+| 398 | WorldShots | Valid PNG: map_04_IND.png | **PASS** | 883 KB |
+| 399 | WorldShots | Valid PNG: map_05_ITA.png | **PASS** | 498 KB |
+| 400 | WorldShots | Valid PNG: map_06_ENG.png | **PASS** | 597 KB |
 | 401 | WorldShots | Valid PNG: 09_finish_arena_audience.png | **PASS** | 735 KB |
-| 402 | WorldShots | Valid PNG: 10_contact_closeup_tires_boots.png | **PASS** | 998 KB |
-| 403 | WorldShots | Valid PNG: 11_weather_ui_switch.png | **PASS** | 677 KB |
+| 402 | WorldShots | Valid PNG: 10_contact_closeup_tires_boots.png | **PASS** | 989 KB |
+| 403 | WorldShots | Valid PNG: 11_weather_ui_switch.png | **PASS** | 679 KB |
 | 404 | MidTrackShots | All 6 mid-track shots recorded | **PASS** | count=6 |
-| 405 | MidTrackShots | Valid PNG: mid_01_ARG.png | **PASS** | 1426 KB |
-| 406 | MidTrackShots | Valid PNG: mid_02_BGD.png | **PASS** | 1243 KB |
+| 405 | MidTrackShots | Valid PNG: mid_01_ARG.png | **PASS** | 1427 KB |
+| 406 | MidTrackShots | Valid PNG: mid_02_BGD.png | **PASS** | 1242 KB |
 | 407 | MidTrackShots | Valid PNG: mid_03_BRA.png | **PASS** | 1140 KB |
-| 408 | MidTrackShots | Valid PNG: mid_04_IND.png | **PASS** | 842 KB |
-| 409 | MidTrackShots | Valid PNG: mid_05_ITA.png | **PASS** | 1384 KB |
-| 410 | MidTrackShots | Valid PNG: mid_06_ENG.png | **PASS** | 1089 KB |
+| 408 | MidTrackShots | Valid PNG: mid_04_IND.png | **PASS** | 843 KB |
+| 409 | MidTrackShots | Valid PNG: mid_05_ITA.png | **PASS** | 1388 KB |
+| 410 | MidTrackShots | Valid PNG: mid_06_ENG.png | **PASS** | 1088 KB |
 | 411 | Screenshots | INTERACTION_PHYSICS_SHOWCASE.png exists | **PASS** |  |
 | 412 | WorldShots | WORLD_BIOMES_AUDIENCE_SHOWCASE.png exists | **PASS** |  |
 | 413 | MidTrackShots | MIDTRACK_BIOMES_SHOWCASE.png exists | **PASS** |  |

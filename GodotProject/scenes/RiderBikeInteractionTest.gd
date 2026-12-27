@@ -348,6 +348,10 @@ func _ready() -> void:
 	if is_instance_valid(racer):
 		racer.combat_strike.connect(_on_combat_strike)
 		racer.combat_strike_window.connect(_on_combat_strike_window)
+		racer.mount_feedback.connect(func(msg: String):
+			if quick_ui != null and not _in_main_menu and not _verify_mode:
+				quick_ui.show_toast(msg)
+		)
 
 	if _verify_mode:
 		call_deferred("_run_automated_verification")
@@ -443,17 +447,28 @@ func _on_racer_cycle_requested() -> void:
 	racer.load_pair(racer.pair_index + 1)
 
 func _on_cam_cycle_requested() -> void:
-	if _loading_map:
+	if _loading_map or _in_main_menu:
 		return
 	cam_rig.cycle_mode()
+	if quality_mgr != null and cam_rig.cam_mode == RacerCameraRig.CamMode.CHASE:
+		quality_mgr.camera_style = cam_rig.camera_style
+		quality_mgr.save_settings()
+	if quick_ui != null and not _verify_mode:
+		quick_ui.show_toast("CAMERA: " + cam_rig.get_active_camera_label())
 
 func _on_respawn_requested() -> void:
-	if not _is_admin_shortcut_allowed() or _loading_map:
+	if _loading_map or _in_main_menu:
 		return
-	var wi: int = map_loader.find_nearest_waypoint_idx(racer.bike_physics.global_position)
+	var focus_pos: Vector3 = racer.get_focus_node().global_position if racer != null else Vector3.ZERO
+	var wi: int = map_loader.find_nearest_waypoint_idx(focus_pos)
 	var sp: Transform3D = _get_road_aligned_spawn(wi)["transform"] as Transform3D
 	racer.respawn_on_bike(sp)
+	racer.set_menu_input_locked(false)
+	if _countdown_active:
+		racer.bike_physics.controls_enabled = false
 	cam_rig.snap_to_mode(RacerCameraRig.CamMode.CHASE)
+	if quick_ui != null and not _verify_mode:
+		quick_ui.show_toast("RESET ON TRACK")
 
 func _on_sprint_button_toggled(active: bool) -> void:
 	if _loading_map:
@@ -778,6 +793,7 @@ func _on_mp_race_started(map_idx: int, weather_id: String, ai_fill: bool) -> voi
 		quick_ui._hud_layer.visible = true
 	_sync_race_permissions()
 	_reset_run_stats()
+	racer.set_menu_input_locked(false)
 	racer.set_state_override(-1)
 	var sp_base: Transform3D = _get_road_aligned_spawn(4)["transform"] as Transform3D
 	var sp_lat: float = -2.5 + float(my_slot_idx % 3) * 2.5
@@ -1061,6 +1077,7 @@ func _enter_main_menu() -> void:
 	var sp: Transform3D = _get_road_aligned_spawn(4)["transform"] as Transform3D
 	racer.respawn_on_bike(sp)
 	_set_static_grounded(racer.bike_physics)
+	racer.set_menu_input_locked(true)
 	racer.set_state_override(RiderAnimationController.AnimState.START_STRADDLE)
 	cam_rig.snap_to_mode(RacerCameraRig.CamMode.MENU_HERO)
 	if main_menu != null:
@@ -1086,6 +1103,7 @@ func _on_solo_race_requested() -> void:
 		quick_ui._hud_layer.visible = true
 	_sync_race_permissions()
 	_reset_run_stats()
+	racer.set_menu_input_locked(false)
 	racer.set_state_override(-1)
 	var sp: Transform3D = _get_road_aligned_spawn(4)["transform"] as Transform3D
 	racer.respawn_on_bike(sp)
@@ -1101,6 +1119,7 @@ func _on_menu_track_preview(map_idx: int) -> void:
 		await _load_map_by_idx(map_idx)
 	if _in_main_menu:
 		_set_static_grounded(racer.bike_physics)
+		racer.set_menu_input_locked(true)
 		racer.set_state_override(RiderAnimationController.AnimState.START_STRADDLE)
 		cam_rig.snap_to_mode(RacerCameraRig.CamMode.MENU_HERO)
 		if quick_ui != null:
@@ -1123,6 +1142,7 @@ func _on_menu_bike_preview(bike_idx: int) -> void:
 	if mp_mgr != null and mp_mgr.is_active:
 		mp_mgr.update_local_loadout(racer.char_index, racer.bike_index)
 	_set_static_grounded(racer.bike_physics)
+	racer.set_menu_input_locked(true)
 	racer.set_state_override(RiderAnimationController.AnimState.START_STRADDLE)
 	cam_rig.snap_to_mode(RacerCameraRig.CamMode.MENU_GARAGE_BIKE)
 
@@ -1133,6 +1153,7 @@ func _on_menu_char_preview(char_idx: int) -> void:
 	if mp_mgr != null and mp_mgr.is_active:
 		mp_mgr.update_local_loadout(racer.char_index, racer.bike_index)
 	_set_static_grounded(racer.bike_physics)
+	racer.set_menu_input_locked(true)
 	racer.set_state_override(RiderAnimationController.AnimState.START_STRADDLE)
 	cam_rig.snap_to_mode(RacerCameraRig.CamMode.MENU_GARAGE_RIDER)
 
@@ -1883,14 +1904,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				_on_pause_toggled(not _is_paused)
 			get_viewport().set_input_as_handled()
 			return
-	if _is_paused:
+	if _is_paused or _in_main_menu:
 		return
 	if event.is_action_pressed("cam_cycle"):
-		cam_rig.cycle_mode()
+		_on_cam_cycle_requested()
+	elif event.is_action_pressed("respawn_reset"):
+		_on_respawn_requested()
 	elif _is_admin_shortcut_allowed():
-		if event.is_action_pressed("respawn_reset"):
-			_on_respawn_requested()
-		elif event.is_action_pressed("racer_cycle"):
+		if event.is_action_pressed("racer_cycle"):
 			racer.load_pair(racer.pair_index + 1)
 		elif event.is_action_pressed("map_cycle"):
 			_load_map_by_idx(_map_idx + 1)
@@ -2321,30 +2342,37 @@ func _run_automated_verification() -> void:
 		cam_rig.locked_override = false
 		racer.set_state_override(-1)
 
-		# SHOT 14: Close-up 3/4 off-bike WALK clear of parked bike showing bent arms, relaxed curled fingers & flush heel/toe-off boots!
+		# SHOT 14: Close-up 3/4 off-bike WALK mid-stride clear of parked bike showing natural bent-arm swing, relaxed fingers & heel/toe-off boots!
 		var walk_sp14: Transform3D = _get_road_aligned_spawn(14)["transform"] as Transform3D
 		racer.respawn_on_bike(walk_sp14)
 		_set_static_grounded(racer.bike_physics)
 		await _wait_phys(4)
 		racer.enter_on_foot_mode(false)
-		racer.foot_body.active_control = false
 		var fw14: Vector3 = -walk_sp14.basis.z
 		var rt14: Vector3 = walk_sp14.basis.x
-		var walk_p14: Vector3 = walk_sp14.origin + fw14 * 2.1 + rt14 * 1.15
+		var walk_p14: Vector3 = walk_sp14.origin + fw14 * 1.4 + rt14 * 1.15
 		walk_p14.y = _raycast_ground_y(walk_p14) + 0.02
 		racer.foot_body.global_position = walk_p14
-		racer.foot_body.horizontal_speed = 2.6
-		racer.set_state_override(RiderAnimationController.AnimState.OFF_WALK)
-		await _wait_phys(16)
+		racer.foot_body.set_external_input(fw14, false, false, true)
+		await _wait_phys(22)
 		cam_rig.locked_override = true
 		cam_rig.spring_arm.spring_length = 0.0
-		cam_rig.spring_arm.global_position = racer.foot_body.global_position + fw14 * 1.9 + rt14 * 1.95 + Vector3(0.0, 1.05, 0.0)
-		cam_rig.spring_arm.look_at(racer.foot_body.global_position + Vector3(0.0, 0.85, 0.0), Vector3.UP)
+		cam_rig.spring_arm.global_position = racer.foot_body.global_position + fw14 * 2.0 + rt14 * 2.05 + Vector3(0.0, 1.05, 0.0)
+		cam_rig.spring_arm.look_at(racer.foot_body.global_position + Vector3(0.0, 0.90, 0.0), Vector3.UP)
 		cam_rig.camera.transform = Transform3D.IDENTITY
 		cam_rig.camera.fov = 48.0
 		cam_rig.spring_arm.reset_physics_interpolation()
 		cam_rig.camera.reset_physics_interpolation()
 		await _save_shot("14_offbike_walk_hands_feet.png")
+		# SHOT 30: Off-bike full-skeleton athletic JUMP mid-air pose!
+		racer.foot_body.set_external_input(fw14, true, true, true)
+		await _wait_phys(10)
+		cam_rig.spring_arm.global_position = racer.foot_body.global_position + fw14 * 2.1 + rt14 * 2.25 + Vector3(0.0, 1.15, 0.0)
+		cam_rig.spring_arm.look_at(racer.foot_body.global_position + Vector3(0.0, 0.95, 0.0), Vector3.UP)
+		cam_rig.spring_arm.reset_physics_interpolation()
+		cam_rig.camera.reset_physics_interpolation()
+		await _save_shot("30_offbike_jump_full_skel.png")
+		racer.foot_body.set_external_input(Vector3.ZERO, false, false, false)
 		cam_rig.locked_override = false
 		racer.set_state_override(-1)
 
@@ -2674,7 +2702,7 @@ func _run_automated_verification() -> void:
 			_mblur_layer.visible = false
 		racer.bike_physics.set_external_input({}, false)
 
-		# Test AI Combat Strike + NFS Camera Shake + SHOT 28!
+		# Test AI Combat Strike + Pro Chase Camera Shake + SHOT 28!
 		_last_ai_hit_ok = false
 		racer.respawn_on_bike(gr_sp)
 		racer.bike_physics.fwd_speed_mps = 16.5
@@ -2691,8 +2719,8 @@ func _run_automated_verification() -> void:
 		_last_cp_num = 2
 		_ui_accum = 1.0
 		await _wait_render(2)
-		quick_ui.show_action_popup("HIT BY RIVAL!  NFS CHASE CAM", Color("#EF4444"))
-		await _save_shot("28_nfs_camera_ai_combat.png")
+		quick_ui.show_action_popup("HIT BY RIVAL!  PRO CHASE CAM", Color("#EF4444"))
+		await _save_shot("28_pro_camera_ai_combat.png")
 		quick_ui._trick_panel.visible = false
 		_split_deltas.clear()
 		_last_cp_num = 0

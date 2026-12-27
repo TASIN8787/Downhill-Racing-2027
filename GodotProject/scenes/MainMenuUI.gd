@@ -93,7 +93,7 @@ const MUS_NAMES: Array[String] = ["Off", "35%", "75%", "100%"]
 const MUS_VALS: Array[float] = [0.0, 0.35, 0.75, 1.0]
 const SFX_NAMES: Array[String] = ["Off", "50%", "90%", "100%"]
 const SFX_VALS: Array[float] = [0.0, 0.50, 0.90, 1.0]
-const CAM_STYLE_NAMES: Array[String] = ["NFS Action", "NFS Close", "Bumper", "Cinematic"]
+const CAM_STYLE_NAMES: Array[String] = ["Pro Chase", "Close Chase", "Handlebar POV", "Cinematic"]
 const FOV_VALUES: Array[float] = [58.0, 64.0, 72.0]
 
 # ---------------------------------------------------------------------------
@@ -1335,7 +1335,7 @@ func _build_options_view() -> void:
 	_opt_wb_btns = _make_option_row(gv, "WHITE BALANCE", WB_NAMES, func(i: int):
 		_sel_wb_idx = i; _refresh_all_labels(); emit_signal("graphics_setting_changed", "white_balance_mode", i)
 	)
-	_opt_cam_btns = _make_option_row(gv, "NFS RACING CAMERA STYLE", CAM_STYLE_NAMES, func(i: int):
+	_opt_cam_btns = _make_option_row(gv, "RACING CAMERA STYLE", CAM_STYLE_NAMES, func(i: int):
 		_sel_cam_idx = i; _refresh_all_labels(); emit_signal("graphics_setting_changed", "camera_style", i)
 	)
 	_opt_shadow_btns = _make_option_row(gv, "SHADOW QUALITY", SHADOW_NAMES, func(i: int):

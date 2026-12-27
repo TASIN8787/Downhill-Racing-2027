@@ -13,31 +13,31 @@
       "category": "Scripts",
       "test": "Exists: systems/racer/TwoBoneIK.gd",
       "pass": true,
-      "detail": "11731 B"
+      "detail": "17357 B"
     },
     {
       "category": "Scripts",
       "test": "Exists: systems/racer/RiderAnimationController.gd",
       "pass": true,
-      "detail": "52857 B"
+      "detail": "57745 B"
     },
     {
       "category": "Scripts",
       "test": "Exists: systems/racer/RacerRigController.gd",
       "pass": true,
-      "detail": "25815 B"
+      "detail": "26998 B"
     },
     {
       "category": "Scripts",
       "test": "Exists: systems/racer/RacerCameraRig.gd",
       "pass": true,
-      "detail": "14156 B"
+      "detail": "14690 B"
     },
     {
       "category": "Scripts",
       "test": "Exists: systems/race/NPCRacer.gd",
       "pass": true,
-      "detail": "26348 B"
+      "detail": "26371 B"
     },
     {
       "category": "Scripts",
@@ -49,13 +49,13 @@
       "category": "Scripts",
       "test": "Exists: systems/physics/DownhillBikePhysics.gd",
       "pass": true,
-      "detail": "49235 B"
+      "detail": "49256 B"
     },
     {
       "category": "Scripts",
       "test": "Exists: systems/physics/OffBikeCharacterController.gd",
       "pass": true,
-      "detail": "5674 B"
+      "detail": "5695 B"
     },
     {
       "category": "Scripts",
@@ -73,7 +73,7 @@
       "category": "Scripts",
       "test": "Exists: systems/core/GraphicsQualityManager.gd",
       "pass": true,
-      "detail": "19891 B"
+      "detail": "19899 B"
     },
     {
       "category": "Scripts",
@@ -133,19 +133,19 @@
       "category": "Scripts",
       "test": "Exists: scenes/RaceQuickMenuUI.gd",
       "pass": true,
-      "detail": "75733 B"
+      "detail": "75737 B"
     },
     {
       "category": "Scripts",
       "test": "Exists: scenes/MainMenuUI.gd",
       "pass": true,
-      "detail": "89139 B"
+      "detail": "89143 B"
     },
     {
       "category": "Scripts",
       "test": "Exists: scenes/RiderBikeInteractionTest.gd",
       "pass": true,
-      "detail": "156647 B"
+      "detail": "158082 B"
     },
     {
       "category": "Scene",
@@ -709,7 +709,7 @@
       "category": "Ragdoll",
       "test": "Ragdoll displaced (>0.4 m)",
       "pass": true,
-      "detail": "3.313 m"
+      "detail": "3.309 m"
     },
     {
       "category": "Ragdoll",
@@ -721,7 +721,7 @@
       "category": "Ragdoll",
       "test": "Ragdoll pelvis world pos recorded",
       "pass": true,
-      "detail": "[-626.53, 696.89, 543.67]"
+      "detail": "[-626.61, 696.84, 543.61]"
     },
     {
       "category": "Grounding",
@@ -739,7 +739,7 @@
       "category": "Grounding",
       "test": "Zero wheel sink during crash tumble (<= 0.045m)",
       "pass": true,
-      "detail": "max=0.0153 m"
+      "detail": "max=0.0113 m"
     },
     {
       "category": "RoadFlush",
@@ -811,13 +811,13 @@
       "category": "Contact",
       "test": "Compressed-suspension tire gap <= 0.04m",
       "pass": true,
-      "detail": "gap=0.0044 m"
+      "detail": "gap=0.0045 m"
     },
     {
       "category": "Contact",
       "test": "Boot sole contact error <= 0.04m",
       "pass": true,
-      "detail": "err=0.0083 m"
+      "detail": "err=0.0103 m"
     },
     {
       "category": "World",
@@ -889,19 +889,19 @@
       "category": "ProofShots",
       "test": "Valid PNG: 13_corner_lean_left.png",
       "pass": true,
-      "detail": "1006 KB"
+      "detail": "1005 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 13b_corner_lean_right.png",
       "pass": true,
-      "detail": "860 KB"
+      "detail": "856 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 14_offbike_walk_hands_feet.png",
       "pass": true,
-      "detail": "1510 KB"
+      "detail": "1500 KB"
     },
     {
       "category": "ProofShots",
@@ -913,19 +913,19 @@
       "category": "ProofShots",
       "test": "Valid PNG: 16_mega_obstacle_ramp.png",
       "pass": true,
-      "detail": "1348 KB"
+      "detail": "1347 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 17_pedaling_and_sprint_stamina.png",
       "pass": true,
-      "detail": "1244 KB"
+      "detail": "1242 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 18_pause_menu_aaa.png",
       "pass": true,
-      "detail": "972 KB"
+      "detail": "970 KB"
     },
     {
       "category": "ProofShots",
@@ -937,13 +937,13 @@
       "category": "ProofShots",
       "test": "Valid PNG: 20_npc_race_start_countdown.png",
       "pass": true,
-      "detail": "1191 KB"
+      "detail": "1190 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 21_stunts_combat_wheelie_stoppie.png",
       "pass": true,
-      "detail": "1460 KB"
+      "detail": "1459 KB"
     },
     {
       "category": "ProofShots",
@@ -961,13 +961,13 @@
       "category": "ProofShots",
       "test": "Valid PNG: 24_garage_bike_character.png",
       "pass": true,
-      "detail": "756 KB"
+      "detail": "757 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 25_ultra_graphics_vfx_blur.png",
       "pass": true,
-      "detail": "1339 KB"
+      "detail": "1337 KB"
     },
     {
       "category": "ProofShots",
@@ -979,13 +979,13 @@
       "category": "ProofShots",
       "test": "Valid PNG: 27_indepth_graphics_options.png",
       "pass": true,
-      "detail": "548 KB"
+      "detail": "549 KB"
     },
     {
       "category": "ProofShots",
-      "test": "Valid PNG: 28_nfs_camera_ai_combat.png",
+      "test": "Valid PNG: 28_pro_camera_ai_combat.png",
       "pass": true,
-      "detail": "1298 KB"
+      "detail": "1296 KB"
     },
     {
       "category": "AAAUpgrade",
@@ -1019,9 +1019,9 @@
     },
     {
       "category": "AAAUpgrade",
-      "test": "Tight zero-lag NFS Action Chase Camera (2.4\u20133.55m)",
+      "test": "Tight zero-lag Pro Action Chase Camera (2.4\u20133.55m)",
       "pass": true,
-      "detail": "xz_lag=0.008 m"
+      "detail": "xz_lag=0.006 m"
     },
     {
       "category": "AAAUpgrade",
@@ -1507,7 +1507,7 @@
       "category": "Obstacles",
       "test": "Mega kicker ramp parabolic jump (0.45\u20131.75s)",
       "pass": true,
-      "detail": "air=0.85 s"
+      "detail": "air=1.017 s"
     },
     {
       "category": "Obstacles",
@@ -1855,7 +1855,7 @@
       "category": "MapsSweep",
       "test": "MAP-BRA-03: both wheels grounded at spawn",
       "pass": true,
-      "detail": "tire_gap=0.0027 m"
+      "detail": "tire_gap=0.0026 m"
     },
     {
       "category": "MapsSweep",
@@ -2317,31 +2317,31 @@
       "category": "Screenshots",
       "test": "Valid PNG: 01_riding_side_ortho.png",
       "pass": true,
-      "detail": "1187 KB"
+      "detail": "1184 KB"
     },
     {
       "category": "Screenshots",
       "test": "Valid PNG: 02_cockpit_grip_braking.png",
       "pass": true,
-      "detail": "1161 KB"
+      "detail": "1159 KB"
     },
     {
       "category": "Screenshots",
       "test": "Valid PNG: 03_startline_straddle.png",
       "pass": true,
-      "detail": "1200 KB"
+      "detail": "1199 KB"
     },
     {
       "category": "Screenshots",
       "test": "Valid PNG: 04_downhill_riding_mud_puddles.png",
       "pass": true,
-      "detail": "899 KB"
+      "detail": "902 KB"
     },
     {
       "category": "Screenshots",
       "test": "Valid PNG: 05_airborne_whip_jump.png",
       "pass": true,
-      "detail": "1108 KB"
+      "detail": "1092 KB"
     },
     {
       "category": "Screenshots",
@@ -2353,7 +2353,7 @@
       "category": "Screenshots",
       "test": "Valid PNG: 07_crash_ragdoll_tumble.png",
       "pass": true,
-      "detail": "1114 KB"
+      "detail": "1092 KB"
     },
     {
       "category": "Screenshots",
@@ -2371,37 +2371,37 @@
       "category": "WorldShots",
       "test": "Valid PNG: map_01_ARG.png",
       "pass": true,
-      "detail": "546 KB"
+      "detail": "688 KB"
     },
     {
       "category": "WorldShots",
       "test": "Valid PNG: map_02_BGD.png",
       "pass": true,
-      "detail": "109 KB"
+      "detail": "635 KB"
     },
     {
       "category": "WorldShots",
       "test": "Valid PNG: map_03_BRA.png",
       "pass": true,
-      "detail": "113 KB"
+      "detail": "743 KB"
     },
     {
       "category": "WorldShots",
       "test": "Valid PNG: map_04_IND.png",
       "pass": true,
-      "detail": "852 KB"
+      "detail": "883 KB"
     },
     {
       "category": "WorldShots",
       "test": "Valid PNG: map_05_ITA.png",
       "pass": true,
-      "detail": "362 KB"
+      "detail": "498 KB"
     },
     {
       "category": "WorldShots",
       "test": "Valid PNG: map_06_ENG.png",
       "pass": true,
-      "detail": "501 KB"
+      "detail": "597 KB"
     },
     {
       "category": "WorldShots",
@@ -2413,13 +2413,13 @@
       "category": "WorldShots",
       "test": "Valid PNG: 10_contact_closeup_tires_boots.png",
       "pass": true,
-      "detail": "998 KB"
+      "detail": "989 KB"
     },
     {
       "category": "WorldShots",
       "test": "Valid PNG: 11_weather_ui_switch.png",
       "pass": true,
-      "detail": "677 KB"
+      "detail": "679 KB"
     },
     {
       "category": "MidTrackShots",
@@ -2431,13 +2431,13 @@
       "category": "MidTrackShots",
       "test": "Valid PNG: mid_01_ARG.png",
       "pass": true,
-      "detail": "1426 KB"
+      "detail": "1427 KB"
     },
     {
       "category": "MidTrackShots",
       "test": "Valid PNG: mid_02_BGD.png",
       "pass": true,
-      "detail": "1243 KB"
+      "detail": "1242 KB"
     },
     {
       "category": "MidTrackShots",
@@ -2449,19 +2449,19 @@
       "category": "MidTrackShots",
       "test": "Valid PNG: mid_04_IND.png",
       "pass": true,
-      "detail": "842 KB"
+      "detail": "843 KB"
     },
     {
       "category": "MidTrackShots",
       "test": "Valid PNG: mid_05_ITA.png",
       "pass": true,
-      "detail": "1384 KB"
+      "detail": "1388 KB"
     },
     {
       "category": "MidTrackShots",
       "test": "Valid PNG: mid_06_ENG.png",
       "pass": true,
-      "detail": "1089 KB"
+      "detail": "1088 KB"
     },
     {
       "category": "Screenshots",

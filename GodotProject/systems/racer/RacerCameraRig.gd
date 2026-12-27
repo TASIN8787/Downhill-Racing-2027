@@ -7,11 +7,11 @@ extends Node3D
 ## the bike cleanly in front of you instead of spinning the camera independently!
 
 enum CamMode { CHASE, SIDE_ORTHO, COCKPIT_GRIP, CORNER_34, OFF_BIKE_FOLLOW, MENU_HERO, MENU_GARAGE_BIKE, MENU_GARAGE_RIDER }
-const NFS_STYLE_NAMES: Array[String] = ["NFS Action", "NFS Close", "Bumper / Bar", "Cinematic Drift"]
+const CAMERA_STYLE_NAMES: Array[String] = ["Pro Chase", "Close Chase", "Handlebar POV", "Cinematic Drift"]
 
 var racer: RacerRigController
 var cam_mode: CamMode = CamMode.CHASE
-var camera_style: int = 0 # 0=NFS Action (Default!), 1=NFS Close, 2=Bumper, 3=Cinematic Drift
+var camera_style: int = 0 # 0=Pro Chase (Default!), 1=Close Chase, 2=Handlebar POV, 3=Cinematic Drift
 var camera: Camera3D
 var spring_arm: SpringArm3D
 var locked_override: bool = false
@@ -62,10 +62,17 @@ func trigger_camera_shake(trauma: float) -> void:
 
 func cycle_mode() -> void:
 	if cam_mode == CamMode.CHASE:
-		camera_style = (camera_style + 1) % NFS_STYLE_NAMES.size()
+		camera_style = (camera_style + 1) % CAMERA_STYLE_NAMES.size()
 	else:
 		cam_mode = CamMode.CHASE
 		camera_style = 0
+
+func get_active_camera_label() -> String:
+	if cam_mode == CamMode.CHASE:
+		if racer != null and racer.mode in [RacerRigController.Mode.MODE_ON_FOOT, RacerRigController.Mode.MODE_PUSHING_BIKE]:
+			return "On-Foot Close" if (camera_style % 2 == 1) else "On-Foot Follow"
+		return CAMERA_STYLE_NAMES[posmod(camera_style, CAMERA_STYLE_NAMES.size())]
+	return CamMode.keys()[cam_mode]
 
 func snap_to_mode(m: CamMode) -> void:
 	cam_mode = m
@@ -172,7 +179,7 @@ func _update_cam(blend: float) -> void:
 
 	match effective_mode:
 		CamMode.CHASE:
-			# Need For Speed AAA Racing Camera: tight hero framing, boost FOV surge,
+			# Pro Action Racing Camera: tight hero framing, boost FOV surge,
 			# braking forward surge, drift swing-out yaw lag, Dutch roll & impact shake!
 			var spd_fac: float = clampf(bike.speed_mps / 26.0, 0.0, 1.0)
 			if camera_style == 2: # BUMPER / HANDLEBAR POV
@@ -243,11 +250,12 @@ func _update_cam(blend: float) -> void:
 		CamMode.OFF_BIKE_FOLLOW:
 			var tgt_y: float = racer.foot_body.rotation.y
 			_chase_yaw = lerp_angle(_chase_yaw, tgt_y, clampf(blend * 0.65, 0.0, 1.0))
-			var pivot_p: Vector3 = focus.global_position + Vector3(0.0, 1.50, 0.0)
+			var close_foot: bool = (camera_style % 2 == 1)
+			var pivot_p: Vector3 = focus.global_position + Vector3(0.0, 1.42 if close_foot else 1.52, 0.0)
 			spring_arm.global_position = spring_arm.global_position.lerp(pivot_p, clampf(blend * 1.4, 0.0, 1.0))
-			spring_arm.global_transform.basis = Basis(Vector3.UP, _chase_yaw) * Basis(Vector3.RIGHT, deg_to_rad(-10.0))
-			spring_arm.spring_length = 3.7
-			camera.fov = lerpf(camera.fov, 58.0, blend)
+			spring_arm.global_transform.basis = Basis(Vector3.UP, _chase_yaw) * Basis(Vector3.RIGHT, deg_to_rad(-8.0 if close_foot else -10.5))
+			spring_arm.spring_length = 2.65 if close_foot else 3.75
+			camera.fov = lerpf(camera.fov, 54.0 if close_foot else 58.0, blend)
 		CamMode.MENU_HERO:
 			# Reference Photo 1: Safe elevated wide 3/4 view framing rider+bike center-right with mountains behind!
 			spring_arm.spring_length = 0.0

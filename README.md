@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v1.0.3-DFFF00?style=for-the-badge&logoColor=0C0F14" alt="Release v1.0.3" />
+  <img src="https://img.shields.io/badge/Release-v1.0.4-DFFF00?style=for-the-badge&logoColor=0C0F14" alt="Release v1.0.4" />
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-00E5FF?style=for-the-badge" alt="Windows x64" />
   <img src="https://img.shields.io/badge/Engine-Godot%204.8%20%2B%20Jolt%203D-1A222D?style=for-the-badge" alt="Godot 4.8" />
   <img src="https://img.shields.io/badge/Audit-414%2F414%20PASS-22C55E?style=for-the-badge" alt="414/414 Audit PASS" />
@@ -22,21 +22,27 @@
 
 ---
 
-## Download & Install (Release v1.0.3 — Complete Edition)
+## Download & Install (Release v1.0.4)
 
-1. Go to the **[Releases](https://github.com/TASIN8787/Downhill-Racing-2027/releases/tag/v1.0.3)** page.
+1. Go to the **[Releases](https://github.com/TASIN8787/Downhill-Racing-2027/releases/tag/v1.0.4)** page.
 2. Download the **single installer file**:
-   - **`DownhillRacing2027-Setup-1.0.3-win64.exe`** (**690.52 MB** — 4×4 frustum-culled terrain chunking, NPC LOD2, parabolic ramp big-air physics, guided Solo & Multiplayer flow with 3D Garage/Track previews, locked in-race controls, post-race 6-map voting & cross-country online netcode!)
-   *(Verify integrity with `SHA256SUMS_v1.0.3.txt` — SHA-256: `a6eedab9b333a866bf43039c95c555cc8fbb43658d271e0d469c9d711c6a9090`.)*
-3. Double-click **`DownhillRacing2027-Setup-1.0.3-win64.exe`** (per-user install, no administrator privileges required) and launch **Downhill Racing 2027** from the Start Menu or Desktop shortcut.
+   - **`DownhillRacing2027-Setup-1.0.4-win64.exe`** (**690.52 MB** — restored in-race Reset/Mount/Dismount/Camera controls, zero Main Menu input leaks, twist-free anatomical arm IK & full-skeleton walking/jumping/preview animations, lighter stunt-ready jump physics, balanced AI pace & trademark-safe camera labels!)
+   *(Verify integrity with `SHA256SUMS_v1.0.4.txt` — SHA-256: `69c6c8f0058a8f9f3ec17e332b978d7c2c890e382f3f30ccac4c13470d70e10d`.)*
+3. Double-click **`DownhillRacing2027-Setup-1.0.4-win64.exe`** (per-user install, no administrator privileges required) and launch **Downhill Racing 2027** from the Start Menu or Desktop shortcut.
    - **Default Mode (GL Compatibility):** Smooth **59.1–59.9 avg FPS** at `1280×720` across all 6 tracks on **Intel Iris Xe** (`-41%` to `-57%` draw calls), scaling cleanly to locked **60+ FPS @ 1080p** on GTX 1650/1660 & RTX laptops/PCs.
    - **Ultra RTX Mode (`Forward+`):** Launch via **Start Menu → Downhill Racing 2027 (Ultra RTX Forward+)** on dedicated NVIDIA RTX / AMD RX GPUs for SSAO and light volumetric fog.
 
-> **SmartScreen Note:** This community build is currently **unsigned**, so Windows SmartScreen may show an *Unknown publisher* prompt. Verify the download using `SHA256SUMS_v1.0.3.txt` on the release page before clicking *More info → Run anyway*.
+> **SmartScreen Note:** This community build is currently **unsigned**, so Windows SmartScreen may show an *Unknown publisher* prompt. Verify the download using `SHA256SUMS_v1.0.4.txt` on the release page before clicking *More info → Run anyway*.
 
 ---
 
-## What's New in v1.0.3
+## What's New in v1.0.4
+
+- **Restored In-Race Player Controls:** Players can now always use **Reset (`R` / View / Share)** after a crash or anytime on-course, **Mount / Dismount (`F` / D-Pad Down)** cleanly during races, and **Camera Change (`C` / D-Pad Up)** with live HUD confirmation toasts (while admin/practice shortcuts `M`, `N`, `X`, and `1–6` remain locked behind Main Menu → Options).
+- **Zero Main Menu Controller/Key Leaks:** Locked all gameplay/jump/dismount/camera inputs while in the Main Menu or Pause Menu so pressing `A` / `✕` or D-Pad in menus never makes the background rider jump or walk.
+- **Twist-Free Anatomical Arm IK & Full-Skeleton Animations:** Fixed distorted arms, elbows & wrists in the 3D Garage preview and live gameplay using true rest-plane 2-bone arm IK; added natural athletic bent-elbow riding motion, full-skeleton off-bike idle/walk/run arm swing, and a 4-phase velocity-driven off-bike jump animation (takeoff → apex → descent reach → landing absorb).
+- **Lighter Stunt-Ready Bike Jumping Physics:** Tuned lighter parabolic rise gravity (`10.6 m/s²`), crisp drop (`18.8 m/s²`), stronger ramp/bunny-hop pop, and snappier mid-air spin/flip speed for generous trick airtime with clean grounded landings.
+- **Balanced Player-Matched AI & Trademark-Safe Camera Labels:** Tuned all 6 AI archetypes (`20.8–21.6 m/s` base pace + symmetric fair rubber-banding) to match player speed & smarts, and renamed camera presets cleanly to **Pro Chase / Close Chase / Handlebar POV / Cinematic**.
 
 - **60 FPS Graphics & Terrain Overhaul:** Replaced the monolithic `Terrain_Mesh` with 4×4 (16-cell) frustum-culled terrain chunks, switched all 5 AI NPCs to `_lod2.glb` with microscopic sub-mesh culling, stripped player micro-bolt directional shadows, and tightened `MultiMeshInstance3D` spatial chunking (`-41%` to `-57%` draw calls, finish-line stutter eliminated).
 - **Parabolic Big-Air Ramp Physics, Leaning & Combat:** Asymmetric parabolic jump gravity (exciting ramp hang-time with crisp realistic drop, zero infinite flying), true-direction left/right corner leaning, reliable high-speed punch/kick collisions with NPC knockdowns, and 6 tightly-paced AI archetypes.
@@ -134,7 +140,7 @@
 - **RAM:** 8 GB minimum (16 GB recommended)
 - **Automated Audit:** **`414/414 PASS`** — see [INTERACTION_AUDIT_REPORT.md](GodotProject/INTERACTION_AUDIT_REPORT.md)
 - **Save Location:** `%APPDATA%\Godot\app_userdata\Downhill Racing 2027\` (preserved automatically across updates and uninstalls)
-- **Repository Note:** Source code, shaders, installer scripts, documentation, and marketing art are tracked in Git. Large raw binary game assets (`.glb`/`.wav`/textures) are packaged directly inside the downloadable Release `v1.0.3` Windows installer.
+- **Repository Note:** Source code, shaders, installer scripts, documentation, and marketing art are tracked in Git. Large raw binary game assets (`.glb`/`.wav`/textures) are packaged directly inside the downloadable Release `v1.0.4` Windows installer.
 
 ## Credits & Licenses
 
