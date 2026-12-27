@@ -306,6 +306,7 @@ var _cloud_btns: Array[Button] = []
 var _bloom_btns: Array[Button] = []
 var _mblur_btns: Array[Button] = []
 var _fps_toggle_btn: Button
+var _drs_toggle_btn: Button
 var _gpu_info_lbl: Label
 
 var _toast_panel: PanelContainer; var _toast_label: Label; var _toast_timer: float = 0.0
@@ -320,7 +321,7 @@ var _active_map_idx: int = 0; var _active_weather_id: String = "clear"; var _aut
 var _active_pair_idx: int = 0; var _active_quality_idx: int = 0; var _active_vsync_mode: int = 2
 var _sel_res_idx: int = 0; var _sel_dmode_idx: int = 0; var _sel_rscale_idx: int = 2; var _sel_shadow_idx: int = 1
 var _sel_veg_idx: int = 2; var _sel_aniso_idx: int = 2; var _sel_aa_idx: int = 1; var _sel_wb_idx: int = 0
-var _sel_mus_idx: int = 2; var _sel_sfx_idx: int = 2; var _haptics_on: bool = true; var _sel_cam_idx: int = 0
+var _sel_mus_idx: int = 2; var _sel_sfx_idx: int = 2; var _haptics_on: bool = true; var _drs_on: bool = true; var _sel_cam_idx: int = 0
 var _sel_pom_idx: int = 0; var _sel_cloud_idx: int = 1; var _sel_bloom_idx: int = 2; var _sel_mblur_idx: int = 1
 var _ui_sprint_on: bool = false; var _last_sprint_state: int = -1; var _active_tab: String = "overview"
 
@@ -726,6 +727,8 @@ func _build_tab_settings(parent: Control) -> void:
 	_style_btn(_haptics_btn, _sb_btn_active, _sb_btn_h, 9); _haptics_btn.pressed.connect(func(): _haptics_on = not _haptics_on; _refresh_highlights(); emit_signal("graphics_setting_changed", "haptics_enabled", _haptics_on)); util_row.add_child(_haptics_btn)
 	_fps_toggle_btn = Button.new(); _fps_toggle_btn.text = "Live FPS: OFF"; _fps_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _fps_toggle_btn.custom_minimum_size = Vector2(0.0, 26.0)
 	_style_btn(_fps_toggle_btn, _sb_btn_n, _sb_btn_h, 9); _fps_toggle_btn.pressed.connect(func(): _show_fps = not _show_fps; _refresh_highlights(); emit_signal("graphics_setting_changed", "show_fps", _show_fps)); util_row.add_child(_fps_toggle_btn)
+	_drs_toggle_btn = Button.new(); _drs_toggle_btn.text = "Dyn Res: ON"; _drs_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _drs_toggle_btn.custom_minimum_size = Vector2(0.0, 26.0)
+	_style_btn(_drs_toggle_btn, _sb_btn_active, _sb_btn_h, 9); _drs_toggle_btn.pressed.connect(func(): _drs_on = not _drs_on; _refresh_highlights(); emit_signal("graphics_setting_changed", "dynamic_res_enabled", _drs_on)); util_row.add_child(_drs_toggle_btn)
 	for def in [["Start", "start"], ["Bridge", "bridge"], ["Finish", "finish"]]:
 		var jb := Button.new(); jb.text = String(def[0]); jb.custom_minimum_size = Vector2(62.0, 26.0); _style_btn(jb, _sb_btn_n, _sb_btn_h, 9); var z: String = String(def[1]); jb.pressed.connect(func(): emit_signal("teleport_requested", z)); util_row.add_child(jb)
 	_gpu_info_lbl = _lbl("GPU: Detecting...", 9, COL_MUTED); qv.add_child(_gpu_info_lbl)
@@ -833,6 +836,9 @@ func _refresh_highlights() -> void:
 	if _fps_toggle_btn != null:
 		_fps_toggle_btn.text = "Live FPS: ON" if _show_fps else "Live FPS: OFF"
 		_fps_toggle_btn.add_theme_stylebox_override("normal", _sb_btn_active if _show_fps else _sb_btn_n)
+	if _drs_toggle_btn != null:
+		_drs_toggle_btn.text = "Dyn Res: ON" if _drs_on else "Dyn Res: OFF"
+		_drs_toggle_btn.add_theme_stylebox_override("normal", _sb_btn_active if _drs_on else _sb_btn_n)
 	if _pause_hint_lbl != null: _pause_hint_lbl.text = ControllerInputSetup.get_prompt_bar("pause")
 
 func set_graphics_state(qm: GraphicsQualityManager) -> void:
@@ -842,7 +848,9 @@ func set_graphics_state(qm: GraphicsQualityManager) -> void:
 	_active_quality_idx = clampi(qm.current_tier, 0, 3); _active_vsync_mode = clampi(qm.current_vsync_mode, 0, 2)
 	_sel_shadow_idx = clampi(qm.shadow_quality, 0, 4); _sel_aniso_idx = clampi(qm.anisotropic_level, 0, 4)
 	_sel_aa_idx = clampi(qm.aa_mode, 0, 3); _sel_wb_idx = clampi(qm.white_balance_mode, 0, 3)
-	_haptics_on = qm.haptics_enabled; _sel_cam_idx = clampi(qm.camera_style, 0, 3)
+	_haptics_on = qm.haptics_enabled; _drs_on = qm.dynamic_res_enabled; _sel_cam_idx = clampi(qm.camera_style, 0, 3)
+	if _gpu_info_lbl != null:
+		_gpu_info_lbl.text = "HW: " + qm.get_hardware_summary()
 	_sel_pom_idx = clampi(qm.pom_quality, 0, 2); _sel_cloud_idx = clampi(qm.cloud_quality, 0, 3)
 	_sel_bloom_idx = clampi(qm.bloom_level, 0, 3); _sel_mblur_idx = clampi(qm.motion_blur_level, 0, 2)
 	_show_fps = qm.show_fps

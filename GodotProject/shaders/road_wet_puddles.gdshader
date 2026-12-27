@@ -29,6 +29,7 @@ uniform vec3 puddle_sky_reflect : source_color = vec3(0.56, 0.68, 0.84);
 uniform float uv_tile = 2.8;
 uniform int pom_steps = 4;
 uniform float pom_height = 0.028;
+uniform int detail_level = 1;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -58,6 +59,12 @@ float fbm2(vec2 p) {
 		p = p * 2.04 + vec2(17.1, 31.7);
 		a *= 0.50;
 	}
+	return s;
+}
+
+float fbm2_fast(vec2 p) {
+	float s = 0.62 * value_noise(p);
+	s += 0.38 * value_noise(p * 2.04 + vec2(17.1, 31.7));
 	return s;
 }
 
@@ -115,19 +122,27 @@ void fragment() {
 	float cw_d = road_lat / 0.42;
 	float center_wear = exp(-(cw_d * cw_d));
 
+	bool use_fast_fbm = (detail_level <= 1 || cam_d > 32.0);
+	bool near_grain = cam_d < (detail_level == 0 ? 26.0 : 44.0);
+
 	// Edge-wear gravel breakup along track shoulders (abs_lat > 0.56)
-	float edge_noise = fbm2(v_world_pos.xz * 0.34);
+	float edge_noise = use_fast_fbm ? fbm2_fast(v_world_pos.xz * 0.34) : fbm2(v_world_pos.xz * 0.34);
 	float gravel_edge = smoothstep(0.50, 0.86, abs_lat + (edge_noise - 0.5) * 0.24);
 
-	// Procedural micro-grain normal relief + scattered fine pebbles
-	float g_c = value_noise(v_world_pos.xz * 4.8);
-	float g_dx = value_noise((v_world_pos.xz + vec2(0.10, 0.0)) * 4.8) - g_c;
-	float g_dz = value_noise((v_world_pos.xz + vec2(0.0, 0.10)) * 4.8) - g_c;
-	float pebble = smoothstep(0.74, 0.94, value_noise(v_world_pos.xz * 10.5)) * (0.35 + 0.65 * gravel_edge);
+	// Distance-gated procedural micro-grain normal relief + scattered fine pebbles
+	float g_c = near_grain ? value_noise(v_world_pos.xz * 4.8) : 0.5;
+	float g_dx = 0.0;
+	float g_dz = 0.0;
+	float pebble = 0.0;
+	if (near_grain) {
+		g_dx = value_noise((v_world_pos.xz + vec2(0.10, 0.0)) * 4.8) - g_c;
+		g_dz = value_noise((v_world_pos.xz + vec2(0.0, 0.10)) * 4.8) - g_c;
+		pebble = smoothstep(0.74, 0.94, value_noise(v_world_pos.xz * 10.5)) * (0.35 + 0.65 * gravel_edge);
+	}
 	vec3 micro_grain_n = vec3(-g_dx * 0.36 + rut_slope_x, -g_dz * 0.36, 0.0);
 
 	// Intermittent racing-line tire skid marks (subtle dark rubber streaks along braking/corner zones)
-	float skid_seg = smoothstep(0.58, 0.78, fbm2(vec2(UV.y * 0.42, road_lat * 1.4)));
+	float skid_seg = smoothstep(0.58, 0.78, use_fast_fbm ? fbm2_fast(vec2(UV.y * 0.42, road_lat * 1.4)) : fbm2(vec2(UV.y * 0.42, road_lat * 1.4)));
 	float skid_mask = clamp(rut_mask * skid_seg * (0.55 + 0.45 * center_wear), 0.0, 1.0);
 
 	// Base dry road/track albedo & tangent normal
@@ -168,12 +183,12 @@ void fragment() {
 
 		// Organic domain-warped FBM drainage depressions (smooth wide transitions — zero hard rings!)
 		vec2 warp = vec2(
-			fbm2(v_world_pos.xz * 0.085 + vec2(3.1, 7.4)),
-			fbm2(v_world_pos.xz * 0.085 + vec2(11.7, 2.3))
+			use_fast_fbm ? fbm2_fast(v_world_pos.xz * 0.085 + vec2(3.1, 7.4)) : fbm2(v_world_pos.xz * 0.085 + vec2(3.1, 7.4)),
+			use_fast_fbm ? fbm2_fast(v_world_pos.xz * 0.085 + vec2(11.7, 2.3)) : fbm2(v_world_pos.xz * 0.085 + vec2(11.7, 2.3))
 		) - 0.5;
 		vec2 warped_xz = v_world_pos.xz + warp * 5.0;
-		float p_noise = fbm2(warped_xz * 0.19);
-		float micro_noise = fbm2(warped_xz * 0.65);
+		float p_noise = use_fast_fbm ? fbm2_fast(warped_xz * 0.19) : fbm2(warped_xz * 0.19);
+		float micro_noise = use_fast_fbm ? value_noise(warped_xz * 0.65) : fbm2(warped_xz * 0.65);
 		float crown_d = road_lat / 0.12;
 		float crown_drop = exp(-(crown_d * crown_d)) * 0.16;
 		float basin = p_noise * 0.72 + micro_noise * 0.20 + rut_mask * 0.18 - crown_drop - abs_lat * 0.24;
@@ -198,13 +213,14 @@ void fragment() {
 		// Soft Fresnel grazing sky reflection + downhill dual-phase rainwater flow map in puddles
 		vec3 refl_d = reflect(-normalize(VIEW), normalize(NORMAL));
 		vec3 sky_grad_refl = mix(puddle_sky_reflect * 0.72, puddle_sky_reflect * 1.18, clamp(refl_d.y * 0.8 + 0.3, 0.0, 1.0));
-		float fres = pow(max(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 1e-4), 3.0);
+		float f1 = max(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 1e-4);
+		float fres = f1 * f1 * f1;
 		vec3 puddle_col = mix(surface_col * 0.76, sky_grad_refl, clamp(0.16 + fres * 0.56, 0.0, 0.68));
 		surface_col = mix(surface_col, puddle_col, puddle_mask * 0.88);
 
 		vec3 soil_n = normalize(mix(track_nrm, mud_nrm, mud_mask) + micro_grain_n * (1.0 - mud_mask * 0.42));
 		vec3 water_n = vec3(0.0, 0.0, 1.0);
-		if (puddle_mask > 0.01) {
+		if (puddle_mask > 0.01 && cam_d < 45.0) {
 			vec2 wind_dir = length(weather_wind_vec.xz) > 0.01 ? normalize(weather_wind_vec.xz) : vec2(1.0, 0.2);
 			// Dual-phase downhill rainwater flow advection
 			float fl_p0 = fract(TIME * 0.28);
@@ -213,8 +229,11 @@ void fragment() {
 			vec2 flow_uv0 = v_world_pos.xz + vec2(0.0, fl_p0 * 0.45) + wind_dir * TIME * 0.04;
 			vec2 flow_uv1 = v_world_pos.xz + vec2(0.0, fl_p1 * 0.45) + wind_dir * TIME * 0.04;
 			vec2 ripple_uv = mix(flow_uv0, flow_uv1, fl_w);
-			vec2 rip = (rain_ripples_layer(ripple_uv, 1.35, 1.65)
-				+ rain_ripples_layer(ripple_uv + vec2(3.7, 9.2), 1.62, 2.55) * 0.72) * (0.10 + rain_global * 0.55);
+			vec2 rip = rain_ripples_layer(ripple_uv, 1.35, 1.65);
+			if (detail_level >= 2) {
+				rip += rain_ripples_layer(ripple_uv + vec2(3.7, 9.2), 1.62, 2.55) * 0.72;
+			}
+			rip *= (0.10 + rain_global * 0.55);
 			float wind_shimmer = sin(v_world_pos.x * 6.0 + TIME * 2.8) * cos(v_world_pos.z * 5.2 - TIME * 2.1) * 0.024;
 			water_n = normalize(vec3(rip.x + wind_shimmer, rip.y - wind_shimmer * 0.7, 1.0));
 		}

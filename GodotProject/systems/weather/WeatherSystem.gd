@@ -44,6 +44,7 @@ var _valley_mat: FogMaterial
 var _mist_cards: Array[MeshInstance3D] = []
 var _mist_base_positions: Array[Vector3] = []
 var _mist_mat: ShaderMaterial
+var _mist_budget: int = 5
 var _refl_probe: ReflectionProbe
 var _elapsed: float = 0.0
 var _transition_speed: float = 1.6
@@ -239,13 +240,49 @@ func set_shadow_quality(level: int) -> void:
 		0:
 			sun_light.shadow_enabled = false
 		1:
-			sun_light.shadow_enabled = true; sun_light.directional_shadow_max_distance = 65.0; sun_light.shadow_blur = 0.8
+			sun_light.shadow_enabled = true
+			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			sun_light.directional_shadow_split_1 = 0.28
+			sun_light.directional_shadow_blend_splits = false
+			sun_light.directional_shadow_max_distance = 60.0
+			sun_light.shadow_blur = 0.65
 		2:
-			sun_light.shadow_enabled = true; sun_light.directional_shadow_max_distance = 105.0; sun_light.shadow_blur = 1.0
+			sun_light.shadow_enabled = true
+			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if _is_forward_plus else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			sun_light.directional_shadow_split_1 = 0.14 if _is_forward_plus else 0.28
+			sun_light.directional_shadow_blend_splits = _is_forward_plus
+			sun_light.directional_shadow_max_distance = 105.0
+			sun_light.shadow_blur = 0.95
 		3:
-			sun_light.shadow_enabled = true; sun_light.directional_shadow_max_distance = 165.0; sun_light.shadow_blur = 1.4
+			sun_light.shadow_enabled = true
+			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			sun_light.directional_shadow_split_1 = 0.06
+			sun_light.directional_shadow_blend_splits = true
+			sun_light.directional_shadow_max_distance = 165.0
+			sun_light.shadow_blur = 1.35
 		4:
-			sun_light.shadow_enabled = true; sun_light.directional_shadow_max_distance = 240.0; sun_light.shadow_blur = 1.8
+			sun_light.shadow_enabled = true
+			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			sun_light.directional_shadow_split_1 = 0.06
+			sun_light.directional_shadow_blend_splits = true
+			sun_light.directional_shadow_max_distance = 240.0
+			sun_light.shadow_blur = 1.75
+
+func set_particle_quality_scale(scale_01: float) -> void:
+	var r: float = clampf(scale_01, 0.25, 1.0)
+	if _rain_particles != null:
+		_rain_particles.amount_ratio = r
+	if _snow_particles != null:
+		_snow_particles.amount_ratio = r
+	if _splash_particles != null:
+		_splash_particles.amount_ratio = r
+
+func set_mist_card_budget(max_cards: int) -> void:
+	_mist_budget = clampi(max_cards, 0, _mist_cards.size())
+	var cur_op: float = float(_mist_mat.get_shader_parameter("mist_opacity")) if _mist_mat != null else 0.0
+	var show_mist: bool = cur_op > 0.015
+	for i in range(_mist_cards.size()):
+		_mist_cards[i].visible = show_mist and (i < _mist_budget)
 
 func set_cloud_quality(level: int) -> void:
 	if sky_material == null:
@@ -599,8 +636,9 @@ func _process(delta: float) -> void:
 		var drift := Vector3(_cur_wind.x, 0.0, _cur_wind.z) * sin(_elapsed * 0.08 + float(i) * 2.1) * 6.5
 		_valley_volumes[i].position = _valley_base_positions[i] + drift
 	for i in range(_mist_cards.size()):
-		var m_drift := Vector3(_cur_wind.x, 0.0, _cur_wind.z) * sin(_elapsed * 0.06 + float(i) * 1.7) * 5.0
-		_mist_cards[i].position = _mist_base_positions[i] + m_drift
+		if _mist_cards[i].visible:
+			var m_drift := Vector3(_cur_wind.x, 0.0, _cur_wind.z) * sin(_elapsed * 0.06 + float(i) * 1.7) * 5.0
+			_mist_cards[i].position = _mist_base_positions[i] + m_drift
 
 	if target_preset == null:
 		return
@@ -699,8 +737,8 @@ func _apply_env_and_sun(p: WeatherPreset, t: float) -> void:
 		var cur_col: Color = _mist_mat.get_shader_parameter("mist_color") as Color
 		_mist_mat.set_shader_parameter("mist_color", cur_col.lerp(p.vol_fog_albedo, t))
 		var show_mist: bool = new_op > 0.015
-		for mc in _mist_cards:
-			mc.visible = show_mist
+		for i in range(_mist_cards.size()):
+			_mist_cards[i].visible = show_mist and (i < _mist_budget)
 
 func get_surface_grip_profile(surface_name: String = "dirt") -> Dictionary:
 	var ckey: String = "%s_%d_%d_%d" % [surface_name, int(_cur_wetness * 20.0), int(_cur_puddle * 20.0), int(_cur_snow_cov * 20.0)]

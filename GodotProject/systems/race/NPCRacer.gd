@@ -9,6 +9,7 @@ signal finished(npc: NPCRacer, finish_time_sec: float)
 signal ai_struck_player(npc_name: String, side: float, heavy: bool)
 
 const R_WHEEL: float = 0.36
+static var ik_lod_scale: float = 1.0
 
 var display_name: String = "Rival"
 var char_slug: String = ""
@@ -47,6 +48,9 @@ var _air_y: float = 0.0
 var _air_vy: float = 0.0
 var _ground_y_smooth: float = 0.0
 var _has_ground_y: bool = false
+var _fin_cached: bool = false
+var _fin_arch_p: Vector3 = Vector3.ZERO
+var _fin_arch_f: Vector3 = Vector3.FORWARD
 var _ray_g: PhysicsRayQueryParameters3D
 
 func setup(c_idx: int, b_idx: int, d_name: String, lane_m: float, base_spd: float) -> void:
@@ -129,6 +133,7 @@ func place_at_waypoint(map_loader: MapLoader, wp_idx: int, lateral_m: float, bac
 	_air_vy = 0.0
 	_ground_y_smooth = wp_pos.y
 	_has_ground_y = true
+	_fin_cached = false
 	is_finished = false
 	finish_time_sec = 0.0
 	progress_01 = float(current_wp_idx) / maxf(1.0, float(wps.size() - 1))
@@ -338,18 +343,20 @@ func step_ai(delta: float, map_loader: MapLoader, player_bike: DownhillBikePhysi
 
 	progress_01 = float(current_wp_idx) / maxf(1.0, float(wps.size() - 1))
 	if not is_finished and current_wp_idx >= wps.size() - 24:
-		var fin_info: Dictionary = map_loader.get_finish_arena_info()
-		if not fin_info.is_empty():
-			var arch_p: Vector3 = fin_info.get("arch_pos", Vector3.ZERO) as Vector3
-			var arch_f: Vector3 = fin_info.get("fwd", Vector3.FORWARD) as Vector3
-			arch_f.y = 0.0
-			if arch_f.length_squared() > 0.001:
-				arch_f = arch_f.normalized()
-				var rel_f: Vector3 = Vector3(next_p.x - arch_p.x, 0.0, next_p.z - arch_p.z)
-				if rel_f.dot(arch_f) >= 1.5:
-					is_finished = true
-					finish_time_sec = race_elapsed_s
-					emit_signal("finished", self, finish_time_sec)
+		if not _fin_cached:
+			var fin_info: Dictionary = map_loader.get_finish_arena_info()
+			if not fin_info.is_empty():
+				_fin_arch_p = fin_info.get("arch_pos", Vector3.ZERO) as Vector3
+				var af: Vector3 = fin_info.get("fwd", Vector3.FORWARD) as Vector3
+				af.y = 0.0
+				_fin_arch_f = af.normalized() if af.length_squared() > 0.001 else Vector3.ZERO
+				_fin_cached = true
+		if _fin_cached and _fin_arch_f.length_squared() > 0.001:
+			var rel_f: Vector3 = Vector3(next_p.x - _fin_arch_p.x, 0.0, next_p.z - _fin_arch_p.z)
+			if rel_f.dot(_fin_arch_f) >= 1.5:
+				is_finished = true
+				finish_time_sec = race_elapsed_s
+				emit_signal("finished", self, finish_time_sec)
 		elif current_wp_idx >= wps.size() - 4:
 			is_finished = true
 			finish_time_sec = race_elapsed_s
@@ -389,8 +396,11 @@ func step_ai(delta: float, map_loader: MapLoader, player_bike: DownhillBikePhysi
 	if speed_mps > 3.0 and turn_ang < 0.38 and _air_y < 0.08:
 		crank_rad += clampf((6.5 if is_sprinting_ai else 5.0) + speed_mps * 0.28, 5.0, 11.5) * delta
 
-	# Distance-throttled skeletal IK & rig update (smooth near player, near-zero CPU when far!)
-	var do_pose: bool = (player_dist < 42.0) or (player_dist < 95.0 and _frame_tick % 2 == 0) or (player_dist < 180.0 and _frame_tick % 4 == 0)
+	# Distance-throttled skeletal IK & rig update scaled for CPU tier
+	var near_d: float = 42.0 / maxf(0.5, ik_lod_scale)
+	var mid_d: float = 95.0 / maxf(0.5, ik_lod_scale)
+	var far_d: float = 180.0 / maxf(0.5, ik_lod_scale)
+	var do_pose: bool = (player_dist < near_d) or (player_dist < mid_d and _frame_tick % 2 == 0) or (player_dist < far_d and _frame_tick % 4 == 0)
 	if do_pose and bike_driver != null and rider_anim != null:
 		bike_driver.apply_mechanical_state(clampf(dyaw * 0.5, -0.35, 0.35), 0.025, 0.14, wheel_rad, wheel_rad, crank_rad)
 		var is_ped: bool = (turn_ang < 0.38 and speed_mps > 2.5 and not is_finished and _air_y < 0.08)
@@ -406,7 +416,7 @@ func step_ai(delta: float, map_loader: MapLoader, player_bike: DownhillBikePhysi
 			rider_anim.set_state(RiderAnimationController.AnimState.SEATED_CRUISE)
 		else:
 			rider_anim.set_state(RiderAnimationController.AnimState.ATTACK_COAST)
-		var dt_scale: float = 1.0 if player_dist < 42.0 else (2.0 if player_dist < 95.0 else 4.0)
+		var dt_scale: float = 1.0 if player_dist < near_d else (2.0 if player_dist < mid_d else 4.0)
 		rider_anim.update_pose(delta * dt_scale, bike_driver, {
 			"speed_mps": speed_mps,
 			"lean_norm": clampf(visual_roll_rad / deg_to_rad(30.0), -1.0, 1.0),

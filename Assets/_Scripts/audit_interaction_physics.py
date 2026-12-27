@@ -186,7 +186,8 @@ def main() -> None:
         check("DominationPolish", "Anisotropic filtering active (4x default)", bool(ph.get("anisotropic_ok", False)))
         check("DominationPolish", "Anti-aliasing active (FXAA default)", bool(ph.get("aa_ok", False)))
         check("DominationPolish", "FPS counter hidden by default", bool(ph.get("fps_hidden_by_default", False)))
-        check("DominationPolish", "Sound engine loaded >= 20 WAV clips", bool(ph.get("audio_engine_ok", False)))
+        check("DominationPolish", "Sound engine loaded >= 30 clips (4 MP3 BGM + 9 voices)", bool(ph.get("audio_engine_ok", False)))
+        check("CustomAudio2026", "Custom audio suite live (BGM/SFX/Voices/Rain+Thunder)", bool(ph.get("custom_audio_suite_ok", False)))
         check("DominationPolish", "Controller haptics pulses fire on impacts", bool(ph.get("haptics_ok", False)))
         check("DominationPolish", "Stylized logo, crest & keyart loaded", bool(ph.get("stylized_art_ok", False)))
         mm_txt = (ROOT / "scenes/MainMenuUI.gd").read_text(encoding="utf-8")
@@ -196,7 +197,17 @@ def main() -> None:
         for sh_an in ["road_wet_puddles.gdshader", "terrain_splat_v3.gdshader", "bike_clearcoat_flake.gdshader", "rider_fabric_pbr.gdshader"]:
             sh_t = (ROOT / "shaders" / sh_an).read_text(encoding="utf-8")
             check("DominationPolish", f"Anisotropic sampler in {sh_an}", "filter_linear_mipmap_anisotropic" in sh_t)
-        for wav_nm in ["bgm_menu_anthem.wav", "bgm_race_adrenaline.wav", "bgm_race_summit_dnb.wav", "sfx_freewheel_hub_loop.wav", "sfx_tire_dirt_loop.wav", "sfx_combat_hit.wav", "sfx_landing_thud.wav", "sfx_finish_fanfare.wav"]:
+        for bgm_nm in ["bgm_track_01.mp3", "bgm_track_02.mp3", "bgm_track_03.mp3", "bgm_track_04.mp3"]:
+            bp = ROOT / "assets/audio" / bgm_nm
+            check("AudioAssets", f"BGM MP3 exists: {bgm_nm}", bp.exists() and bp.stat().st_size > 1_000_000, f"{bp.stat().st_size // 1024 if bp.exists() else 0} KB")
+        for wav_nm in [
+            "sfx_punch_hit.wav", "sfx_kick_hit.wav", "sfx_bike_collision.wav", "sfx_bike_bump.wav",
+            "sfx_bike_ride_loop.wav", "sfx_rain_loop.wav", "sfx_rain_thunder_loop.wav",
+            "sfx_bike_midair_launch.wav", "sfx_bike_midair_loop.wav", "sfx_thunder_crack.wav",
+            "sfx_voice_male_pass.wav", "sfx_voice_female_pass.wav", "sfx_voice_male_combat.wav", "sfx_voice_female_combat.wav",
+            "sfx_voice_you_win.wav", "sfx_voice_cd_3.wav", "sfx_voice_cd_2.wav", "sfx_voice_cd_1.wav", "sfx_voice_cd_go.wav",
+            "sfx_freewheel_hub_loop.wav", "sfx_tire_dirt_loop.wav", "sfx_landing_thud.wav", "sfx_finish_fanfare.wav",
+        ]:
             wp = ROOT / "assets/audio" / wav_nm
             check("AudioAssets", f"WAV exists: {wav_nm}", wp.exists() and wp.stat().st_size > 4000, f"{wp.stat().st_size // 1024 if wp.exists() else 0} KB")
         for art_nm in ["logo_downhill_2027.png", "emblem_world_tour.png", "keyart_hero_banner.png"]:
@@ -219,6 +230,15 @@ def main() -> None:
         check("ReferenceUIUX", "Reference palette #00E5FF & #DFFF00 in RaceQuickMenuUI", "#00E5FF" in pq_txt and "#DFFF00" in pq_txt)
         check("V101Polish", "Bloom tamed (threshold >= 1.30, bloom <= 0.08)", bool(ph.get("bloom_tamed_ok", False)))
         check("V101Polish", "Full multi-stage haptics suite verified", bool(ph.get("haptics_full_suite_ok", False)))
+        check("CrossDeviceV102", "Cross-device auto-tier, DRS & CPU IK LOD active", bool(ph.get("cross_device_opt_ok", False)))
+        terr_sh = (ROOT / "shaders/terrain_splat_v3.gdshader").read_text(encoding="utf-8")
+        road_sh = (ROOT / "shaders/road_wet_puddles.gdshader").read_text(encoding="utf-8")
+        sky_sh = (ROOT / "shaders/volumetric_cloud_sky.gdshader").read_text(encoding="utf-8")
+        aud_gd = (ROOT / "systems/audio/DownhillAudioEngine.gd").read_text(encoding="utf-8")
+        check("CrossDeviceV102", "Shader detail_level LOD in terrain & road shaders", "detail_level" in terr_sh and "detail_level" in road_sh)
+        check("CrossDeviceV102", "Fast 2D sky fallback when cloud_steps == 0", "cloud_steps > 0" in sky_sh)
+        check("CrossDeviceV102", "Silent audio loop CPU pausing (stream_paused)", "stream_paused" in aud_gd)
+        check("CrossDeviceV102", "Dynamic Res toggle in MainMenuUI & RaceQuickMenuUI", "Dynamic Res" in mm_txt and "Dyn Res" in pq_txt)
         rf_txt = (ROOT / "shaders/rider_fabric_pbr.gdshader").read_text(encoding="utf-8")
         check("SnowRiderVisibility", "Rider silhouette contrast on snow active", "weather_snow_cover" in rf_txt and "sil_rim" in rf_txt)
         vram_tot = 0

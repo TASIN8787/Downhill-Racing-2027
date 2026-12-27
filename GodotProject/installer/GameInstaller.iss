@@ -3,7 +3,7 @@
 ; Saves & settings remain safely in %APPDATA%\Godot\app_userdata\Downhill Racing 2027\
 
 #define MyAppName "Downhill Racing 2027"
-#define MyAppVersion "1.0.1"
+#define MyAppVersion "1.0.2"
 #define MyAppPublisher "Downhill Racing 2027 Studio"
 #define MyAppURL "https://github.com/TASIN8787/Downhill-Racing-2027"
 #define MyAppExeName "DownhillRacing2027.exe"
@@ -23,7 +23,7 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=..\build\windows\LICENSES.txt
 OutputDir=..\artifacts\release
-OutputBaseFilename=DownhillRacing2027-Setup-1.0.1-win64
+OutputBaseFilename=DownhillRacing2027-Setup-1.0.2-win64
 SetupIconFile=app_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 WizardImageFile=wizard_banner.bmp

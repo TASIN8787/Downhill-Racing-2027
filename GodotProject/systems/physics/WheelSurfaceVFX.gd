@@ -213,11 +213,11 @@ func _update_trail_ribbon(rear_p: Vector3, right_v: Vector3, active: bool, vfx_k
 		_trail_rgt.pop_front()
 	else:
 		return
+	if _trail_mi != null:
+		_trail_mi.visible = false
 	_trail_mesh.clear_surfaces()
 	var n: int = _trail_pts.size()
 	if n < 2:
-		if _trail_mi != null:
-			_trail_mi.visible = false
 		return
 	var base_c := Color(0.24, 0.17, 0.11, 0.42)
 	if vfx_kind == "snow":
@@ -225,7 +225,7 @@ func _update_trail_ribbon(rear_p: Vector3, right_v: Vector3, active: bool, vfx_k
 	elif vfx_kind == "wet_mud":
 		base_c = Color(0.14, 0.09, 0.06, 0.52)
 	_trail_mat.albedo_color = base_c
-	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, _trail_mat)
+	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for i in range(n):
 		var u: float = float(i) / float(n - 1)
 		_trail_mesh.surface_set_color(Color(1.0, 1.0, 1.0, u))

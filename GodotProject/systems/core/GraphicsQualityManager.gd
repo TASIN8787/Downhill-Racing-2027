@@ -1,10 +1,11 @@
 class_name GraphicsQualityManager
 extends RefCounted
 
-## Scalable Graphics Quality Tier Manager for Downhill Racing 2027.
-## Supports Anisotropic Filtering (Off..16x), Anti-Aliasing (Off/FXAA/MSAA 2x/4x),
-## calibrated White Balance (per-map cinematic color grading is automatic!),
-## Audio volumes, Controller Haptics, and FPS counter hidden by default.
+## Scalable Multi-Hardware Graphics Quality Tier Manager for Downhill Racing 2027.
+## Auto-detects Potato/Legacy GPUs (Intel UHD/HD, AMD Vega/R5/R7, NVIDIA GT/MX, <=4 threads),
+## Modern iGPUs (Intel Iris Xe, Radeon 660M/680M/760M/780M/890M), Entry/Mid dGPUs (GTX 1050-1660,
+## RTX 2050/2060/3050), Performance dGPUs (RTX 3060-4060, RX 6600-7700), and Enthusiast GPUs
+## (RTX 3080+/4070+/50xx, RX 6800+/7800+). Includes zero-allocation Adaptive Dynamic Resolution.
 
 enum QualityTier { LOW_IRIS_XE, MEDIUM, HIGH, ULTRA_RTX }
 
@@ -41,7 +42,7 @@ var aa_mode: int = 1 # 0=Off, 1=FXAA, 2=MSAA 2x, 3=MSAA 4x
 var white_balance_mode: int = 0 # 0=Auto Map, 1=Cool, 2=Warm, 3=Daylight
 var motion_blur_level: int = 1
 var motion_blur_enabled: bool = true
-var bloom_level: int = 2
+var bloom_level: int = 1
 var camera_style: int = 0 # 0=NFS Action, 1=NFS Close, 2=Bumper, 3=Cinematic Drift
 var camera_fov: float = 64.0
 var show_fps: bool = false # HIDDEN by default per user request!
@@ -49,28 +50,87 @@ var music_volume: float = 0.75
 var sfx_volume: float = 0.90
 var haptics_enabled: bool = true
 var detected_gpu_name: String = ""
+var detected_cpu_threads: int = 4
 var is_forward_plus: bool = false
+var is_potato_hardware: bool = false
+var dynamic_res_enabled: bool = true
+var shader_detail_level: int = 1 # 0=Low/Fast, 1=Balanced, 2=Full
+
+# Rolling Adaptive Dynamic Resolution state (zero per-frame heap allocations)
+var _drs_accum_t: float = 0.0
+var _drs_frames: int = 0
+var _drs_active_scale: float = 0.85
+var _drs_high_fps_streak: int = 0
 
 func _init() -> void:
 	detected_gpu_name = RenderingServer.get_video_adapter_name()
+	detected_cpu_threads = maxi(1, OS.get_processor_count())
 	is_forward_plus = (RenderingServer.get_current_rendering_method() == "forward_plus")
 	_load_or_detect()
 
 func _detect_default_tier() -> int:
 	var low_gpu: String = detected_gpu_name.to_lower()
+	is_potato_hardware = false
+
+	# Enthusiast GPUs
 	if (
 		low_gpu.contains("rtx 3080") or low_gpu.contains("rtx 3090")
 		or low_gpu.contains("rtx 4070") or low_gpu.contains("rtx 4080") or low_gpu.contains("rtx 4090")
 		or low_gpu.contains("rtx 50")
 		or low_gpu.contains("rx 7800") or low_gpu.contains("rx 7900")
 		or low_gpu.contains("rx 6800") or low_gpu.contains("rx 6900")
+		or low_gpu.contains("rx 9070")
 	):
 		return QualityTier.ULTRA_RTX
-	if low_gpu.contains("rtx") or low_gpu.contains("gtx 16") or low_gpu.contains("rx 7") or low_gpu.contains("rx 6") or low_gpu.contains("radeon rx") or low_gpu.contains("arc "):
+
+	# Performance Dedicated GPUs (RTX 3060/3070/4050/4060, RX 6600/6700/7600/7700, Arc dGPUs)
+	if (
+		low_gpu.contains("rtx 3060") or low_gpu.contains("rtx 3070")
+		or low_gpu.contains("rtx 4050") or low_gpu.contains("rtx 4060")
+		or low_gpu.contains("rx 6600") or low_gpu.contains("rx 6700")
+		or low_gpu.contains("rx 7600") or low_gpu.contains("rx 7700")
+		or low_gpu.contains("arc a750") or low_gpu.contains("arc a770") or low_gpu.contains("arc b580")
+	):
 		return QualityTier.HIGH
-	if low_gpu.contains("intel") or low_gpu.contains("iris") or low_gpu.contains("uhd") or low_gpu.contains("vega"):
+
+	# Entry / Mid Dedicated GPUs (GTX 1050-1660, RTX 2050/2060/3050, RX 570/580/5500/6500)
+	if (
+		low_gpu.contains("gtx 10") or low_gpu.contains("gtx 16")
+		or low_gpu.contains("rtx 20") or low_gpu.contains("rtx 3050")
+		or low_gpu.contains("rx 570") or low_gpu.contains("rx 580")
+		or low_gpu.contains("rx 5500") or low_gpu.contains("rx 6500")
+		or low_gpu.contains("radeon rx")
+	):
+		return QualityTier.MEDIUM
+
+	# Potato / Legacy integrated & low-power laptops (UHD/HD/Vega/GT/MX or <=4-thread iGPU)
+	var is_iris_or_modern_igpu: bool = (
+		low_gpu.contains("iris") or low_gpu.contains("arc")
+		or low_gpu.contains("660m") or low_gpu.contains("680m")
+		or low_gpu.contains("760m") or low_gpu.contains("780m") or low_gpu.contains("890m")
+	)
+	var is_legacy_igpu: bool = (
+		low_gpu.contains("uhd") or low_gpu.contains("intel(r) hd") or low_gpu.contains("hd graphics")
+		or low_gpu.contains("gma") or low_gpu.contains("pentium") or low_gpu.contains("celeron")
+		or low_gpu.contains("vega 3") or low_gpu.contains("vega 6") or low_gpu.contains("vega 8")
+		or low_gpu.contains("vega") or low_gpu.contains("radeon r5") or low_gpu.contains("radeon r7")
+		or low_gpu.contains("geforce gt") or low_gpu.contains("geforce mx")
+		or low_gpu.contains("gtx 750") or low_gpu.contains("gtx 850") or low_gpu.contains("gtx 860")
+		or low_gpu.contains("gtx 950") or low_gpu.contains("gtx 960")
+	)
+	if is_legacy_igpu or (low_gpu.contains("intel") and not is_iris_or_modern_igpu) or (not is_iris_or_modern_igpu and detected_cpu_threads <= 4):
+		is_potato_hardware = true
 		return QualityTier.LOW_IRIS_XE
+
+	if is_iris_or_modern_igpu or low_gpu.contains("intel"):
+		return QualityTier.LOW_IRIS_XE
+
 	return QualityTier.MEDIUM
+
+func get_hardware_summary() -> String:
+	var gpu_short: String = detected_gpu_name if not detected_gpu_name.is_empty() else "Unknown GPU"
+	var renderer_lbl: String = "Forward+" if is_forward_plus else "GL Compat"
+	return "%s • %d Threads • %s" % [gpu_short, detected_cpu_threads, renderer_lbl]
 
 func _load_or_detect() -> void:
 	var def_tier: int = _detect_default_tier()
@@ -81,39 +141,91 @@ func _load_or_detect() -> void:
 		prefer_forward_plus_rtx = bool(cfg.get_value("graphics", "prefer_forward_plus_rtx", false))
 		resolution_idx = clampi(int(cfg.get_value("display", "resolution_idx", 0)), 0, RESOLUTION_PRESETS.size() - 1)
 		display_mode = clampi(int(cfg.get_value("display", "display_mode", 0)), 0, 2)
-		render_scale = clampf(float(cfg.get_value("graphics", "render_scale", 0.85 if def_tier == 0 else 1.0)), 0.5, 1.0)
-		shadow_quality = clampi(int(cfg.get_value("graphics", "shadow_quality", 1 if def_tier == 0 else 3)), 0, 4)
-		vegetation_density = clampf(float(cfg.get_value("graphics", "vegetation_density", 0.80 if def_tier == 0 else 1.0)), 0.25, 1.0)
-		draw_distance_scale = clampf(float(cfg.get_value("graphics", "draw_distance_scale", 0.85 if def_tier == 0 else 1.0)), 0.55, 1.6)
-		pom_quality = clampi(int(cfg.get_value("graphics", "pom_quality", 0 if def_tier == 0 else 2)), 0, 2)
-		cloud_quality = clampi(int(cfg.get_value("graphics", "cloud_quality", 1 if def_tier == 0 else 3)), 0, 3)
-		anisotropic_level = clampi(int(cfg.get_value("graphics", "anisotropic_level", 2 if def_tier == 0 else 4)), 0, 4)
-		aa_mode = clampi(int(cfg.get_value("graphics", "aa_mode", 1 if def_tier <= 1 else 2)), 0, 3)
+		render_scale = clampf(float(cfg.get_value("graphics", "render_scale", 0.75 if is_potato_hardware else (0.85 if def_tier == 0 else 1.0))), 0.5, 1.0)
+		shadow_quality = clampi(int(cfg.get_value("graphics", "shadow_quality", 1 if def_tier == 0 else 2)), 0, 4)
+		vegetation_density = clampf(float(cfg.get_value("graphics", "vegetation_density", 0.55 if is_potato_hardware else (0.75 if def_tier == 0 else 0.90))), 0.25, 1.0)
+		draw_distance_scale = clampf(float(cfg.get_value("graphics", "draw_distance_scale", 0.75 if is_potato_hardware else (0.85 if def_tier == 0 else 1.05))), 0.55, 1.6)
+		pom_quality = clampi(int(cfg.get_value("graphics", "pom_quality", 0 if def_tier <= 1 else 1)), 0, 2)
+		cloud_quality = clampi(int(cfg.get_value("graphics", "cloud_quality", 0 if is_potato_hardware else (1 if def_tier <= 1 else 2))), 0, 3)
+		anisotropic_level = clampi(int(cfg.get_value("graphics", "anisotropic_level", 2 if def_tier == 0 else 3)), 0, 4)
+		aa_mode = clampi(int(cfg.get_value("graphics", "aa_mode", 0 if is_potato_hardware else 1)), 0, 3)
 		white_balance_mode = clampi(int(cfg.get_value("graphics", "white_balance_mode", 0)), 0, 3)
-		motion_blur_level = clampi(int(cfg.get_value("graphics", "motion_blur_level", 1)), 0, 2)
+		motion_blur_level = clampi(int(cfg.get_value("graphics", "motion_blur_level", 0 if is_potato_hardware else 1)), 0, 2)
 		motion_blur_enabled = (motion_blur_level > 0)
 		bloom_level = clampi(int(cfg.get_value("graphics", "bloom_level", 1)), 0, 3)
+		dynamic_res_enabled = bool(cfg.get_value("graphics", "dynamic_res_enabled", def_tier <= QualityTier.MEDIUM))
 		camera_style = clampi(int(cfg.get_value("graphics", "camera_style", 0)), 0, 3)
 		camera_fov = clampf(float(cfg.get_value("graphics", "camera_fov", 64.0)), 58.0, 78.0)
 		show_fps = bool(cfg.get_value("graphics", "show_fps", false))
 		music_volume = clampf(float(cfg.get_value("audio", "music_volume", 0.75)), 0.0, 1.0)
 		sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.90)), 0.0, 1.0)
 		haptics_enabled = bool(cfg.get_value("controls", "haptics_enabled", true))
+		shader_detail_level = 0 if (is_potato_hardware and current_tier == QualityTier.LOW_IRIS_XE) else (1 if current_tier <= QualityTier.MEDIUM else 2)
 	else:
 		current_tier = def_tier
 		_populate_defaults_for_tier(current_tier)
+	_drs_active_scale = render_scale
 
 func _populate_defaults_for_tier(t: int) -> void:
 	match clampi(t, 0, 3):
 		QualityTier.LOW_IRIS_XE:
-			render_scale = 0.85; shadow_quality = 1; vegetation_density = 0.78; draw_distance_scale = 0.85; pom_quality = 0; cloud_quality = 1; bloom_level = 1; motion_blur_level = 1; anisotropic_level = 2; aa_mode = 1
+			if is_potato_hardware:
+				render_scale = 0.75; shadow_quality = 1; vegetation_density = 0.55; draw_distance_scale = 0.75
+				pom_quality = 0; cloud_quality = 0; bloom_level = 1; motion_blur_level = 0
+				anisotropic_level = 2; aa_mode = 0; dynamic_res_enabled = true; shader_detail_level = 0
+			else:
+				render_scale = 0.85; shadow_quality = 1; vegetation_density = 0.75; draw_distance_scale = 0.85
+				pom_quality = 0; cloud_quality = 1; bloom_level = 1; motion_blur_level = 1
+				anisotropic_level = 2; aa_mode = 1; dynamic_res_enabled = true; shader_detail_level = 1
 		QualityTier.MEDIUM:
-			render_scale = 0.95; shadow_quality = 2; vegetation_density = 0.85; draw_distance_scale = 0.95; pom_quality = 0; cloud_quality = 1; bloom_level = 1; motion_blur_level = 1; anisotropic_level = 3; aa_mode = 1
+			render_scale = 0.95; shadow_quality = 2; vegetation_density = 0.85; draw_distance_scale = 0.95
+			pom_quality = 0; cloud_quality = 1; bloom_level = 1; motion_blur_level = 1
+			anisotropic_level = 3; aa_mode = 1; dynamic_res_enabled = true; shader_detail_level = 1
 		QualityTier.HIGH:
-			render_scale = 1.00; shadow_quality = 2; vegetation_density = 0.90; draw_distance_scale = 1.05; pom_quality = 1; cloud_quality = 2; bloom_level = 1; motion_blur_level = 1; anisotropic_level = 3; aa_mode = 1
+			render_scale = 1.00; shadow_quality = 2; vegetation_density = 0.90; draw_distance_scale = 1.05
+			pom_quality = 1; cloud_quality = 2; bloom_level = 1; motion_blur_level = 1
+			anisotropic_level = 3; aa_mode = 1; dynamic_res_enabled = false; shader_detail_level = 2
 		QualityTier.ULTRA_RTX:
-			render_scale = 1.00; shadow_quality = 3; vegetation_density = 1.00; draw_distance_scale = 1.20; pom_quality = 1; cloud_quality = 2; bloom_level = 1; motion_blur_level = 1; anisotropic_level = 4; aa_mode = 2
+			render_scale = 1.00; shadow_quality = 3; vegetation_density = 1.00; draw_distance_scale = 1.20
+			pom_quality = 1; cloud_quality = 2; bloom_level = 1; motion_blur_level = 1
+			anisotropic_level = 4; aa_mode = 2; dynamic_res_enabled = false; shader_detail_level = 2
 	motion_blur_enabled = (motion_blur_level > 0)
+	_drs_active_scale = render_scale
+	_drs_accum_t = 0.0
+	_drs_frames = 0
+	_drs_high_fps_streak = 0
+
+func update_dynamic_resolution(delta: float, viewport: Viewport, active: bool) -> void:
+	if viewport == null:
+		return
+	if not active or not dynamic_res_enabled:
+		_drs_accum_t = 0.0
+		_drs_frames = 0
+		_drs_high_fps_streak = 0
+		if absf(_drs_active_scale - render_scale) >= 0.01:
+			_drs_active_scale = render_scale
+			viewport.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
+		return
+	_drs_accum_t += delta
+	_drs_frames += 1
+	if _drs_accum_t < 0.55:
+		return
+	var avg_ms: float = (_drs_accum_t / float(maxi(1, _drs_frames))) * 1000.0
+	_drs_accum_t = 0.0
+	_drs_frames = 0
+	var prev_scale: float = _drs_active_scale
+	if avg_ms > 18.8: # < 53 FPS -> gently reduce internal 3D scale to hold smooth pacing
+		_drs_high_fps_streak = 0
+		_drs_active_scale = maxf(0.55, _drs_active_scale - 0.05)
+	elif avg_ms < 15.8: # > 63 FPS -> step back up toward target render_scale after 3 stable windows
+		_drs_high_fps_streak += 1
+		if _drs_high_fps_streak >= 3:
+			_drs_high_fps_streak = 0
+			_drs_active_scale = minf(render_scale, _drs_active_scale + 0.05)
+	else:
+		_drs_high_fps_streak = 0
+	if absf(_drs_active_scale - prev_scale) >= 0.04:
+		viewport.scaling_3d_scale = clampf(_drs_active_scale, 0.55, 1.0)
 
 func save_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -134,6 +246,7 @@ func save_settings() -> void:
 	cfg.set_value("graphics", "motion_blur_level", motion_blur_level)
 	cfg.set_value("graphics", "motion_blur_enabled", motion_blur_enabled)
 	cfg.set_value("graphics", "bloom_level", bloom_level)
+	cfg.set_value("graphics", "dynamic_res_enabled", dynamic_res_enabled)
 	cfg.set_value("graphics", "camera_style", camera_style)
 	cfg.set_value("graphics", "camera_fov", camera_fov)
 	cfg.set_value("graphics", "show_fps", show_fps)
@@ -193,29 +306,38 @@ func apply_tier(
 	map_loader: MapLoader,
 	wheel_vfx: WheelSurfaceVFX = null,
 	viewport: Viewport = null,
-	reset_subsettings: bool = false
+	reset_subsettings: bool = false,
+	cam_rig: RacerCameraRig = null
 ) -> void:
 	current_tier = clampi(tier, 0, 3)
 	if reset_subsettings:
 		_populate_defaults_for_tier(current_tier)
-	apply_all_settings(weather_sys, map_loader, wheel_vfx, viewport)
+	apply_all_settings(weather_sys, map_loader, wheel_vfx, viewport, cam_rig)
 
 func apply_all_settings(
 	weather_sys: WeatherSystem,
 	map_loader: MapLoader,
 	wheel_vfx: WheelSurfaceVFX = null,
-	viewport: Viewport = null
+	viewport: Viewport = null,
+	cam_rig: RacerCameraRig = null
 ) -> void:
 	motion_blur_enabled = (motion_blur_level > 0)
+	shader_detail_level = 0 if (is_potato_hardware and current_tier == QualityTier.LOW_IRIS_XE) else (1 if current_tier <= QualityTier.MEDIUM else 2)
 	var particle_budget: int = [96, 160, 260, 380][clampi(current_tier, 0, 3)]
 	var road_pom: int = [0, 4, 6][clampi(pom_quality, 0, 2)]
 	var terr_pom: int = 0 # Disable terrain POM on hillsides to prevent RTX & iGPU stutter
+	_drs_active_scale = render_scale
+
+	# CPU IK LOD scaling across dual-core laptops vs high-core desktops
+	NPCRacer.ik_lod_scale = 1.55 if (current_tier == QualityTier.LOW_IRIS_XE or detected_cpu_threads <= 4) else (1.20 if current_tier == QualityTier.MEDIUM else 1.0)
 
 	if weather_sys != null:
 		weather_sys.set_shadow_quality(shadow_quality)
 		weather_sys.set_cloud_quality(cloud_quality)
 		weather_sys.set_bloom_level(bloom_level)
 		weather_sys.set_white_balance_mode(white_balance_mode)
+		weather_sys.set_particle_quality_scale([0.35, 0.60, 0.85, 1.0][clampi(current_tier, 0, 3)])
+		weather_sys.set_mist_card_budget([2, 3, 5, 5][clampi(current_tier, 0, 3)])
 		if weather_sys.env_res != null and is_forward_plus:
 			var env := weather_sys.env_res
 			if current_tier >= QualityTier.HIGH:
@@ -249,8 +371,7 @@ func apply_all_settings(
 					viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 					viewport.msaa_3d = Viewport.MSAA_DISABLED
 				else:
-					# GL Compatibility does not implement screen-space FXAA; store FXAA intent
-					# and cleanly apply crisp lightweight MSAA 2x hardware AA fallback!
+					# GL Compatibility fallback: crisp lightweight MSAA 2x hardware AA
 					viewport.msaa_3d = Viewport.MSAA_2X
 			2:
 				if is_forward_plus:
@@ -266,10 +387,17 @@ func apply_all_settings(
 			map_loader.call("apply_lod_scale", draw_distance_scale)
 		if map_loader.has_method("apply_vegetation_density"):
 			map_loader.call("apply_vegetation_density", vegetation_density)
+		if map_loader.has_method("apply_shadow_tier"):
+			map_loader.call("apply_shadow_tier", shadow_quality)
 		if map_loader.road_material != null:
 			map_loader.road_material.set_shader_parameter("pom_steps", road_pom)
+			map_loader.road_material.set_shader_parameter("detail_level", shader_detail_level)
 		if map_loader.terrain_material != null:
 			map_loader.terrain_material.set_shader_parameter("pom_steps", terr_pom)
+			map_loader.terrain_material.set_shader_parameter("detail_level", shader_detail_level)
+
+	if cam_rig != null and cam_rig.camera != null:
+		cam_rig.camera.far = [9500.0, 9500.0, 10000.0, 10000.0][clampi(current_tier, 0, 3)]
 
 	if wheel_vfx != null and wheel_vfx.has_method("set_quality_particle_budget"):
 		wheel_vfx.call("set_quality_particle_budget", particle_budget)

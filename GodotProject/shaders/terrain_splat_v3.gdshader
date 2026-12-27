@@ -36,6 +36,7 @@ uniform float shoreline_y = 14.2;
 uniform vec3 mud_tint : source_color = vec3(0.54, 0.43, 0.33);
 uniform vec3 dry_straw_color : source_color = vec3(0.64, 0.56, 0.34);
 uniform int pom_steps = 0;
+uniform int detail_level = 1;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -108,23 +109,21 @@ void fragment() {
 
 	vec2 tiled_uv = UV * tile_scale;
 	vec3 wn = normalize(v_world_normal);
-	if (pom_steps > 0) {
-		float cam_d = length(CAMERA_POSITION_WORLD - v_world_pos);
-		if (cam_d < 24.0) {
-			float pf = 1.0 - smoothstep(10.0, 24.0, cam_d);
-			vec2 vt = normalize(VIEW.xy + vec2(1e-4, 1e-4));
-			float hs = 1.0 / float(pom_steps);
-			vec2 duv = -vt * (0.016 * pf * hs);
-			float cl = 0.0;
-			float ch = vnoise(tiled_uv * 2.2);
-			for (int pi = 0; pi < 10; pi++) {
-				if (pi >= pom_steps || cl >= ch) {
-					break;
-				}
-				tiled_uv += duv;
-				ch = vnoise(tiled_uv * 2.2);
-				cl += hs;
+	float cam_d = length(CAMERA_POSITION_WORLD - v_world_pos);
+	if (pom_steps > 0 && cam_d < 24.0) {
+		float pf = 1.0 - smoothstep(10.0, 24.0, cam_d);
+		vec2 vt = normalize(VIEW.xy + vec2(1e-4, 1e-4));
+		float hs = 1.0 / float(pom_steps);
+		vec2 duv = -vt * (0.016 * pf * hs);
+		float cl = 0.0;
+		float ch = vnoise(tiled_uv * 2.2);
+		for (int pi = 0; pi < 10; pi++) {
+			if (pi >= pom_steps || cl >= ch) {
+				break;
 			}
+			tiled_uv += duv;
+			ch = vnoise(tiled_uv * 2.2);
+			cl += hs;
 		}
 	}
 
@@ -132,25 +131,40 @@ void fragment() {
 	float rock_slope_mask = smoothstep(0.84, 0.75, wn.y);
 	float cliff_fac = clamp(max(rock_slope_mask, 1.0 - smoothstep(0.58, 0.82, wn.y)), 0.0, 1.0);
 	float slope_stretch = 1.0 - smoothstep(0.72, 0.92, wn.y);
+	bool near_micro = cam_d < (detail_level == 0 ? 45.0 : 85.0);
+	bool near_nrm = cam_d < (detail_level == 0 ? 80.0 : 140.0);
+	bool shore_zone = (v_world_pos.y > shoreline_y - 0.5 && v_world_pos.y < shoreline_y + 3.2);
 
-	vec3 c_track = texture(tex_track_albedo, tiled_uv).rgb;
-	vec3 c_rock_uv = texture(tex_rock_albedo, tiled_uv).rgb;
+	vec3 c_track = vec3(0.36, 0.28, 0.20);
+	if (s1.r > 0.01) {
+		c_track = texture(tex_track_albedo, tiled_uv).rgb;
+	}
+	vec3 c_rock_uv = vec3(0.40, 0.40, 0.39);
+	if (s1.g > 0.01 || (s1.r > 0.01 && cam_d < 70.0) || shore_zone) {
+		c_rock_uv = texture(tex_rock_albedo, tiled_uv).rgb;
+	}
 	vec3 c_rock_tri = c_rock_uv;
 	if (cliff_fac > 0.02 || s1.g > 0.08) {
 		c_rock_tri = sample_triplanar_rock(v_world_pos, wn);
 	}
 	vec3 c_rock = mix(c_rock_uv, c_rock_tri, max(cliff_fac, 0.55 * smoothstep(0.92, 0.76, wn.y)));
 
-	// Dual-frequency organic variation for alpine grass, dry straw patches & pebbles
-	float micro_n = vnoise(v_world_pos.xz * 2.8);
-	float mid_n = fbm2(v_world_pos.xz * 0.22);
-	float straw_patch = smoothstep(0.50, 0.78, fbm2(v_world_pos.xz * 0.075 + vec2(4.2, 8.7)));
-	float pebble_n = smoothstep(0.72, 0.92, vnoise(v_world_pos.xz * 7.5));
+	// Distance-LOD organic variation for alpine grass, dry straw patches & pebbles
+	float micro_n = near_micro ? vnoise(v_world_pos.xz * 2.8) : 0.5;
+	float mid_n = (detail_level == 0 && cam_d > 140.0) ? 0.5 : fbm2(v_world_pos.xz * 0.22);
+	float straw_patch = (detail_level == 0 && cam_d > 110.0) ? 0.0 : smoothstep(0.50, 0.78, fbm2(v_world_pos.xz * 0.075 + vec2(4.2, 8.7)));
+	float pebble_n = (near_micro && s1.r > 0.01) ? smoothstep(0.72, 0.92, vnoise(v_world_pos.xz * 7.5)) : 0.0;
 
-	vec3 c_forest = texture(tex_forest_albedo, mix(tiled_uv, v_world_pos.xz * 0.14, slope_stretch * 0.70)).rgb * mix(0.88, 1.12, mid_n);
-	vec3 c_meadow_raw = texture(tex_meadow_albedo, mix(tiled_uv, v_world_pos.xz * 0.16, slope_stretch * 0.70)).rgb;
-	vec3 c_lush_grass = c_meadow_raw * mix(0.88, 1.14, micro_n * 0.5 + mid_n * 0.5);
-	vec3 c_meadow = mix(c_lush_grass, mix(c_meadow_raw, dry_straw_color, 0.62), straw_patch * 0.58);
+	vec3 c_forest = vec3(0.20, 0.28, 0.16);
+	if (s1.b > 0.01) {
+		c_forest = texture(tex_forest_albedo, mix(tiled_uv, v_world_pos.xz * 0.14, slope_stretch * 0.70)).rgb * mix(0.88, 1.12, mid_n);
+	}
+	vec3 c_meadow = vec3(0.28, 0.36, 0.18);
+	if (s1.a > 0.01) {
+		vec3 c_meadow_raw = texture(tex_meadow_albedo, mix(tiled_uv, v_world_pos.xz * 0.16, slope_stretch * 0.70)).rgb;
+		vec3 c_lush_grass = c_meadow_raw * mix(0.88, 1.14, micro_n * 0.5 + mid_n * 0.5);
+		c_meadow = mix(c_lush_grass, mix(c_meadow_raw, dry_straw_color, 0.62), straw_patch * 0.58);
+	}
 
 	float wet_g = clamp(weather_wetness, 0.0, 1.0);
 	float pud_g = clamp(weather_puddle_level, 0.0, 1.0);
@@ -218,33 +232,40 @@ void fragment() {
 	float snow_w = clamp(max(s2.r, dyn_snow), 0.0, 1.0) * (1.0 - puddle_w * 0.75);
 	ALBEDO = mix(base_col, c_snow, snow_w);
 
-	// Tangent-space detail normals for flat/gentle slopes + micro-rut/pebble relief (branch-guarded!)
-	vec3 n_rock = texture(tex_rock_normal, tiled_uv).rgb * 2.0 - 1.0;
-	vec3 n_meadow = texture(tex_meadow_normal, tiled_uv).rgb * 2.0 - 1.0;
-	vec3 detail_n = mix(n_meadow, n_rock, max(s1.g, rock_slope_mask * 0.55));
-	if (mud_w > 0.01) {
-		vec3 n_mud = texture(tex_mud_normal, tiled_uv * 1.15).rgb * 2.0 - 1.0;
-		detail_n = mix(detail_n, n_mud, mud_w);
-	}
-	detail_n = normalize(mix(detail_n, n_rock, shore_mask * 0.48));
-	float eps_mb = 0.20;
-	float h_cx = vnoise((v_world_pos.xz + vec2(eps_mb, 0.0)) * 3.0) - vnoise((v_world_pos.xz - vec2(eps_mb, 0.0)) * 3.0);
-	float h_cz = vnoise((v_world_pos.xz + vec2(0.0, eps_mb)) * 3.0) - vnoise((v_world_pos.xz - vec2(0.0, eps_mb)) * 3.0);
-	detail_n = normalize(detail_n + vec3(-h_cx * 0.26, -h_cz * 0.26, 0.0));
-	if (puddle_w > 0.01) {
-		float rip = sin(v_world_pos.x * 5.0 + TIME * 4.5) * cos(v_world_pos.z * 5.5 - TIME * 3.8) * (0.04 + rain_g * 0.08);
-		vec3 water_n = normalize(vec3(rip, -rip * 0.8, 1.0));
-		detail_n = normalize(mix(detail_n, water_n, puddle_w));
-	}
-	if (snow_w > 0.01) {
-		vec3 n_snow = texture(tex_snow_normal, tiled_uv).rgb * 2.0 - 1.0;
-		detail_n = normalize(mix(detail_n, n_snow, snow_w));
+	// Distance-gated tangent-space detail normals for flat/gentle slopes + micro-rut/pebble relief
+	vec3 detail_n = vec3(0.0, 0.0, 1.0);
+	if (near_nrm) {
+		vec3 n_rock = texture(tex_rock_normal, tiled_uv).rgb * 2.0 - 1.0;
+		vec3 n_meadow = texture(tex_meadow_normal, tiled_uv).rgb * 2.0 - 1.0;
+		detail_n = mix(n_meadow, n_rock, max(s1.g, rock_slope_mask * 0.55));
+		if (mud_w > 0.01) {
+			vec3 n_mud = texture(tex_mud_normal, tiled_uv * 1.15).rgb * 2.0 - 1.0;
+			detail_n = mix(detail_n, n_mud, mud_w);
+		}
+		if (shore_mask > 0.01) {
+			detail_n = normalize(mix(detail_n, n_rock, shore_mask * 0.48));
+		}
+		if (detail_level >= 1 && cam_d < 75.0) {
+			float eps_mb = 0.20;
+			float h_cx = vnoise((v_world_pos.xz + vec2(eps_mb, 0.0)) * 3.0) - vnoise((v_world_pos.xz - vec2(eps_mb, 0.0)) * 3.0);
+			float h_cz = vnoise((v_world_pos.xz + vec2(0.0, eps_mb)) * 3.0) - vnoise((v_world_pos.xz - vec2(0.0, eps_mb)) * 3.0);
+			detail_n = normalize(detail_n + vec3(-h_cx * 0.26, -h_cz * 0.26, 0.0));
+		}
+		if (puddle_w > 0.01) {
+			float rip = sin(v_world_pos.x * 5.0 + TIME * 4.5) * cos(v_world_pos.z * 5.5 - TIME * 3.8) * (0.04 + rain_g * 0.08);
+			vec3 water_n = normalize(vec3(rip, -rip * 0.8, 1.0));
+			detail_n = normalize(mix(detail_n, water_n, puddle_w));
+		}
+		if (snow_w > 0.01) {
+			vec3 n_snow = texture(tex_snow_normal, tiled_uv).rgb * 2.0 - 1.0;
+			detail_n = normalize(mix(detail_n, n_snow, snow_w));
+		}
 	}
 	NORMAL_MAP = detail_n * 0.5 + 0.5;
-	NORMAL_MAP_DEPTH = mix(mix(0.76, 0.35, rock_slope_mask * (1.0 - snow_w)), 1.05, snow_w);
+	NORMAL_MAP_DEPTH = near_nrm ? mix(mix(0.76, 0.35, rock_slope_mask * (1.0 - snow_w)), 1.05, snow_w) : 0.0;
 
-	// Apply true triplanar rock normals in view space on steep rock cliffs (>35 deg)
-	if (rock_slope_mask > 0.04 && snow_w < 0.85) {
+	// Apply true triplanar rock normals in view space on steep rock cliffs (>35 deg), distance-gated
+	if (rock_slope_mask > 0.04 && snow_w < 0.85 && cam_d < (detail_level == 0 ? 95.0 : 165.0)) {
 		vec3 tri_wn = sample_triplanar_rock_normal(v_world_pos, wn, 0.92);
 		vec3 tri_vn = normalize((VIEW_MATRIX * vec4(tri_wn, 0.0)).xyz);
 		NORMAL = normalize(mix(NORMAL, tri_vn, rock_slope_mask * 0.85 * (1.0 - snow_w)));

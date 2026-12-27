@@ -247,6 +247,7 @@ var _sel_wb_idx: int = 0
 var _sel_mus_idx: int = 2
 var _sel_sfx_idx: int = 2
 var _haptics_on: bool = true
+var _drs_on: bool = true
 var _sel_cam_idx: int = 0
 var _sel_fov_idx: int = 1
 var _show_fps: bool = false
@@ -350,6 +351,8 @@ var _opt_cam_btns: Array[Button] = []
 var _opt_fov_btns: Array[Button] = []
 var _opt_vsync_btns: Array[Button] = []
 var _opt_fps_btn: Button
+var _opt_drs_btn: Button
+var _opt_hw_lbl: Label
 
 var _preview_cache: Dictionary = {}
 
@@ -1186,6 +1189,11 @@ func _build_options_view() -> void:
 	_style_btn(_opt_fps_btn, _sb_btn, _sb_btn_h, 10)
 	_opt_fps_btn.pressed.connect(func(): _show_fps = not _show_fps; _refresh_all_labels(); emit_signal("graphics_setting_changed", "show_fps", _show_fps))
 	tog_row.add_child(_opt_fps_btn)
+	_opt_drs_btn = Button.new(); _opt_drs_btn.text = "Dynamic Res: ON"; _opt_drs_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _opt_drs_btn.custom_minimum_size = Vector2(0.0, 26.0)
+	_style_btn(_opt_drs_btn, _sb_btn_act, _sb_btn_h, 10)
+	_opt_drs_btn.pressed.connect(func(): _drs_on = not _drs_on; _refresh_all_labels(); emit_signal("graphics_setting_changed", "dynamic_res_enabled", _drs_on))
+	tog_row.add_child(_opt_drs_btn)
+	_opt_hw_lbl = _lbl("HW: Detecting GPU & CPU...", 9, COL_MUTED); gv.add_child(_opt_hw_lbl)
 
 	# Right Card: Controls Sheet
 	var ccard := PanelContainer.new(); ccard.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ccard.add_theme_stylebox_override("panel", _sb_card); body.add_child(ccard)
@@ -1307,6 +1315,9 @@ func _refresh_all_labels() -> void:
 	if _opt_fps_btn != null:
 		_opt_fps_btn.text = "Show Live FPS Counter: ON" if _show_fps else "Show Live FPS Counter: OFF"
 		_opt_fps_btn.add_theme_stylebox_override("normal", _sb_btn_act if _show_fps else _sb_btn)
+	if _opt_drs_btn != null:
+		_opt_drs_btn.text = "Dynamic Res: ON" if _drs_on else "Dynamic Res: OFF"
+		_opt_drs_btn.add_theme_stylebox_override("normal", _sb_btn_act if _drs_on else _sb_btn)
 
 func _nearest_idx(val: float, arr: Array[float]) -> int:
 	var best_i: int = 0; var best_d: float = 1e9
@@ -1336,6 +1347,9 @@ func set_graphics_state(qm: GraphicsQualityManager) -> void:
 	_sel_mus_idx = _nearest_idx(qm.music_volume, MUS_VALS)
 	_sel_sfx_idx = _nearest_idx(qm.sfx_volume, SFX_VALS)
 	_haptics_on = qm.haptics_enabled
+	_drs_on = qm.dynamic_res_enabled
+	if _opt_hw_lbl != null:
+		_opt_hw_lbl.text = "HW: " + qm.get_hardware_summary()
 	_sel_cam_idx = clampi(qm.camera_style, 0, 3)
 	_sel_fov_idx = _nearest_idx(qm.camera_fov, FOV_VALUES)
 	_show_fps = qm.show_fps

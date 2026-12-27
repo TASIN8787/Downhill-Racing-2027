@@ -322,22 +322,35 @@ func apply_lod_scale(scale_val: float) -> void:
 	_lod_scale = clampf(scale_val, 0.75, 2.5)
 	if current_root == null:
 		return
-	for holder_nm in ["Trees_ChunkedMM", "Shrubs_ChunkedMM", "Rocks_ChunkedMM", "TrackEdgeUnderstory", "TrackGuardrails"]:
+	for holder_nm in ["Trees_ChunkedMM", "Shrubs_ChunkedMM", "Rocks_ChunkedMM", "TrackEdgeUnderstory", "TrackGuardrails", "BarriersBatchedMM", "RaceAudience", "Architecture", "Chairlifts"]:
 		var h: Node = current_root.get_node_or_null(holder_nm)
 		if h == null:
 			continue
 		for ch in h.get_children():
-			if ch is MultiMeshInstance3D:
-				var mmi := ch as MultiMeshInstance3D
-				if not mmi.has_meta("base_vis_end"):
-					mmi.set_meta("base_vis_end", mmi.visibility_range_end)
-					mmi.set_meta("base_vis_begin", mmi.visibility_range_begin)
-				var b_end: float = float(mmi.get_meta("base_vis_end", mmi.visibility_range_end))
-				var b_beg: float = float(mmi.get_meta("base_vis_begin", mmi.visibility_range_begin))
+			if ch is GeometryInstance3D:
+				var gi := ch as GeometryInstance3D
+				if not gi.has_meta("base_vis_end"):
+					gi.set_meta("base_vis_end", gi.visibility_range_end)
+					gi.set_meta("base_vis_begin", gi.visibility_range_begin)
+				var b_end: float = float(gi.get_meta("base_vis_end", gi.visibility_range_end))
+				var b_beg: float = float(gi.get_meta("base_vis_begin", gi.visibility_range_begin))
 				if b_end > 0.0:
-					mmi.visibility_range_end = b_end * _lod_scale
+					gi.visibility_range_end = b_end * _lod_scale
 				if b_beg > 0.0:
-					mmi.visibility_range_begin = b_beg * _lod_scale
+					gi.visibility_range_begin = b_beg * _lod_scale
+
+func apply_shadow_tier(shadow_q: int) -> void:
+	if current_root == null:
+		return
+	var h: Node = current_root.get_node_or_null("Trees_ChunkedMM")
+	if h == null:
+		return
+	var enable_sh: bool = shadow_q >= 1
+	for ch in h.get_children():
+		if ch is MultiMeshInstance3D and not bool(ch.get_meta("is_impostor", false)):
+			var mmi := ch as MultiMeshInstance3D
+			if int(mmi.get_meta("submesh_idx", -1)) == 0:
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if enable_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func resnap_audience_to_ground() -> int:
 	if current_root == null or not is_inside_tree():
@@ -838,6 +851,10 @@ func _place_bridge_and_props(entry: Dictionary) -> void:
 		b_led_mat.emission_enabled = true
 		b_led_mat.emission = Color(1.0, 0.88, 0.65)
 		b_led_mat.emission_energy_multiplier = 3.2
+		var b_post_mat := StandardMaterial3D.new()
+		b_post_mat.albedo_color = Color(0.16, 0.17, 0.19)
+		b_post_mat.metallic = 0.65
+		b_post_mat.roughness = 0.42
 		var b_post_mesh := CylinderMesh.new()
 		b_post_mesh.top_radius = 0.06
 		b_post_mesh.bottom_radius = 0.08
@@ -847,6 +864,7 @@ func _place_bridge_and_props(entry: Dictionary) -> void:
 		for b_side in [-2.6, 2.6]:
 			var bp_mi := MeshInstance3D.new()
 			bp_mi.mesh = b_post_mesh
+			bp_mi.material_override = b_post_mat
 			bp_mi.position = Vector3(float(b_side), 1.3, -4.5)
 			bp_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			b_inst.add_child(bp_mi)
@@ -1070,6 +1088,14 @@ func _place_bridge_and_props(entry: Dictionary) -> void:
 		_set_visibility_range_recursive(a_inst, 380.0)
 		if _is_within_wp_distance_xz(a_pos, 35.0):
 			_add_collision_recursive(a_inst, LAYER_OBSTACLES)
+		if not _is_within_wp_distance_xz(a_pos, 45.0):
+			var a_stack: Array[Node] = [a_inst]
+			while not a_stack.is_empty():
+				var an: Node = a_stack.pop_back()
+				if an is GeometryInstance3D:
+					(an as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				for ach in an.get_children():
+					a_stack.append(ach)
 		arch_holder.add_child(a_inst)
 		arch_count += 1
 
@@ -1089,6 +1115,13 @@ func _place_bridge_and_props(entry: Dictionary) -> void:
 		l_inst.position = l_pos
 		l_inst.basis = Basis(Vector3.UP, yaw_l).scaled(Vector3(sc_l, sc_l, sc_l))
 		_set_visibility_range_recursive(l_inst, 380.0)
+		var l_stack: Array[Node] = [l_inst]
+		while not l_stack.is_empty():
+			var ln: Node = l_stack.pop_back()
+			if ln is GeometryInstance3D:
+				(ln as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			for lch in ln.get_children():
+				l_stack.append(lch)
 		if _is_within_wp_distance_xz(l_pos, 18.0):
 			_add_collision_recursive(l_inst, LAYER_OBSTACLES)
 		lift_holder.add_child(l_inst)
@@ -1708,6 +1741,7 @@ func _spawn_chunked_multimesh_group(
 			mmi.multimesh = mm
 			mmi.visibility_range_end = vis_end + chunk_r
 			mmi.set_meta("local_xf", local_xf)
+			mmi.set_meta("submesh_idx", sm_idx)
 			if group_name == "Trees" or group_name == "Shrubs":
 				var patched_mesh: Mesh = _get_foliage_patched_mesh(res_p, sm_idx, mesh_res)
 				if patched_mesh != null:

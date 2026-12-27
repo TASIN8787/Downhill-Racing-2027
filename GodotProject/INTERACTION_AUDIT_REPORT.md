@@ -1,6 +1,6 @@
 # Downhill Racing 2027 — Character & Bike Interaction, Animations & Physics Audit
 
-**Score: 375/375 PASS** (ALL PASS)
+**Score: 400/400 PASS** (ALL PASS)
 
 | # | Category | Test | Status | Detail |
 |---|----------|------|--------|--------|
@@ -9,25 +9,25 @@
 | 3 | Scripts | Exists: systems/racer/RiderAnimationController.gd | **PASS** | 52164 B |
 | 4 | Scripts | Exists: systems/racer/RacerRigController.gd | **PASS** | 25030 B |
 | 5 | Scripts | Exists: systems/racer/RacerCameraRig.gd | **PASS** | 13969 B |
-| 6 | Scripts | Exists: systems/race/NPCRacer.gd | **PASS** | 18331 B |
+| 6 | Scripts | Exists: systems/race/NPCRacer.gd | **PASS** | 18751 B |
 | 7 | Scripts | Exists: systems/race/NPCRacerManager.gd | **PASS** | 6866 B |
 | 8 | Scripts | Exists: systems/physics/DownhillBikePhysics.gd | **PASS** | 47675 B |
 | 9 | Scripts | Exists: systems/physics/OffBikeCharacterController.gd | **PASS** | 5674 B |
 | 10 | Scripts | Exists: systems/physics/CrashPhysicsController.gd | **PASS** | 11549 B |
-| 11 | Scripts | Exists: systems/physics/WheelSurfaceVFX.gd | **PASS** | 8893 B |
-| 12 | Scripts | Exists: systems/core/GraphicsQualityManager.gd | **PASS** | 13265 B |
+| 11 | Scripts | Exists: systems/physics/WheelSurfaceVFX.gd | **PASS** | 8879 B |
+| 12 | Scripts | Exists: systems/core/GraphicsQualityManager.gd | **PASS** | 19411 B |
 | 13 | Scripts | Exists: systems/core/ControllerInputSetup.gd | **PASS** | 6697 B |
 | 14 | Scripts | Exists: systems/core/ControllerHaptics.gd | **PASS** | 8258 B |
-| 15 | Scripts | Exists: systems/audio/DownhillAudioEngine.gd | **PASS** | 11714 B |
+| 15 | Scripts | Exists: systems/audio/DownhillAudioEngine.gd | **PASS** | 26152 B |
 | 16 | Scripts | Exists: systems/net/SupabaseMultiplayerClient.gd | **PASS** | 8868 B |
 | 17 | Scripts | Exists: systems/net/MultiplayerManager.gd | **PASS** | 17054 B |
 | 18 | Scripts | Exists: systems/world/TrackGeoUtil.gd | **PASS** | 3132 B |
 | 19 | Scripts | Exists: systems/world/WorldContinuityBuilder.gd | **PASS** | 63540 B |
 | 20 | Scripts | Exists: systems/world/RaceAudienceSystem.gd | **PASS** | 47053 B |
-| 21 | Scripts | Exists: systems/world/MapLoader.gd | **PASS** | 90677 B |
-| 22 | Scripts | Exists: scenes/RaceQuickMenuUI.gd | **PASS** | 66803 B |
-| 23 | Scripts | Exists: scenes/MainMenuUI.gd | **PASS** | 75641 B |
-| 24 | Scripts | Exists: scenes/RiderBikeInteractionTest.gd | **PASS** | 114248 B |
+| 21 | Scripts | Exists: systems/world/MapLoader.gd | **PASS** | 92132 B |
+| 22 | Scripts | Exists: scenes/RaceQuickMenuUI.gd | **PASS** | 67623 B |
+| 23 | Scripts | Exists: scenes/MainMenuUI.gd | **PASS** | 76541 B |
+| 24 | Scripts | Exists: scenes/RiderBikeInteractionTest.gd | **PASS** | 120489 B |
 | 25 | Scene | RiderBikeInteractionTest.tscn exists | **PASS** |  |
 | 26 | Project | Main scene points to RiderBikeInteractionTest | **PASS** |  |
 | 27 | Project | Renderer is GL Compatibility (Iris Xe Safe) | **PASS** |  |
@@ -118,15 +118,15 @@
 | 112 | Physics | Bike achieved downhill speed (>15 km/h) | **PASS** | 62.72 km/h |
 | 113 | Physics | Front suspension compressed (>0.01 m) | **PASS** | 0.0201 m |
 | 114 | Physics | Rear suspension compressed (>0.01 m) | **PASS** | 0.0694 m |
-| 115 | Physics | Bunny-hop achieved airtime (>0.38 s) | **PASS** | 0.883 s |
+| 115 | Physics | Bunny-hop achieved airtime (>0.38 s) | **PASS** | 0.717 s |
 | 116 | Physics | Off-bike walk displaced (>0.5 m) | **PASS** | 1.893 m |
 | 117 | Physics | Off-bike jump lifted (>0.25 m) | **PASS** | 1.086 m |
-| 118 | Ragdoll | Ragdoll displaced (>0.4 m) | **PASS** | 3.27 m |
+| 118 | Ragdoll | Ragdoll displaced (>0.4 m) | **PASS** | 3.292 m |
 | 119 | Ragdoll | Ragdoll zero NaNs | **PASS** | nan=0 |
-| 120 | Ragdoll | Ragdoll pelvis world pos recorded | **PASS** | [-626.57, 696.85, 543.71] |
+| 120 | Ragdoll | Ragdoll pelvis world pos recorded | **PASS** | [-626.55, 696.91, 543.68] |
 | 121 | Grounding | Static bike both wheels grounded (Y/Y) | **PASS** |  |
 | 122 | Grounding | Zero wheel sink across all modes (<= 0.045m) | **PASS** | max=0.0308 m |
-| 123 | Grounding | Zero wheel sink during crash tumble (<= 0.045m) | **PASS** | max=0.0184 m |
+| 123 | Grounding | Zero wheel sink during crash tumble (<= 0.045m) | **PASS** | max=0.0098 m |
 | 124 | RoadFlush | Road flush with terrain (<= 0.15m) | **PASS** | delta=0.1149 m |
 | 125 | DrivePhysics | W-drive reaches >= 24 km/h | **PASS** | 54.6 km/h |
 | 126 | DrivePhysics | W-drive zero unwanted jumps | **PASS** | jumps=0 |
@@ -140,7 +140,7 @@
 | 134 | StateMachine | Load pair during crash safe (no dangling skel) | **PASS** |  |
 | 135 | Contact | Compressed-suspension tire gap <= 0.04m | **PASS** | gap=0.0045 m |
 | 136 | Contact | Boot sole contact error <= 0.04m | **PASS** | err=0.0082 m |
-| 137 | World | Camera far >= 9000m (no mountain clipping) | **PASS** | far=10000.0 m |
+| 137 | World | Camera far >= 9000m (no mountain clipping) | **PASS** | far=9500.0 m |
 | 138 | Biomechanics | Left turn leans LEFT (roll > +6 deg) | **PASS** | roll=23.2 deg |
 | 139 | Biomechanics | Left turn yaws LEFT (> +10 deg) | **PASS** | yaw=30.0 deg |
 | 140 | Biomechanics | Right turn leans RIGHT (roll < -6 deg) | **PASS** | roll=-22.4 deg |
@@ -151,22 +151,22 @@
 | 145 | Collisions | Podium blocks bike solidly | **PASS** |  |
 | 146 | Collisions | Podium blocks off-bike rider solidly | **PASS** |  |
 | 147 | Collisions | Boulder convex collider blocks/supports rider | **PASS** |  |
-| 148 | ProofShots | Valid PNG: 13_corner_lean_left.png | **PASS** | 623 KB |
-| 149 | ProofShots | Valid PNG: 14_offbike_walk_hands_feet.png | **PASS** | 855 KB |
-| 150 | ProofShots | Valid PNG: 15_3d_trees_shrubs_rocks_fences.png | **PASS** | 599 KB |
-| 151 | ProofShots | Valid PNG: 16_mega_obstacle_ramp.png | **PASS** | 793 KB |
-| 152 | ProofShots | Valid PNG: 17_pedaling_and_sprint_stamina.png | **PASS** | 802 KB |
-| 153 | ProofShots | Valid PNG: 18_pause_menu_aaa.png | **PASS** | 433 KB |
-| 154 | ProofShots | Valid PNG: 19_guardrails_soft_hard.png | **PASS** | 774 KB |
-| 155 | ProofShots | Valid PNG: 20_npc_race_start_countdown.png | **PASS** | 726 KB |
-| 156 | ProofShots | Valid PNG: 21_stunts_combat_wheelie_stoppie.png | **PASS** | 825 KB |
-| 157 | ProofShots | Valid PNG: 22_main_menu_home.png | **PASS** | 642 KB |
-| 158 | ProofShots | Valid PNG: 23_select_track_worldmap.png | **PASS** | 266 KB |
-| 159 | ProofShots | Valid PNG: 24_garage_bike_character.png | **PASS** | 460 KB |
-| 160 | ProofShots | Valid PNG: 25_ultra_graphics_vfx_blur.png | **PASS** | 771 KB |
-| 161 | ProofShots | Valid PNG: 26_multiplayer_lobby_menu.png | **PASS** | 369 KB |
-| 162 | ProofShots | Valid PNG: 27_indepth_graphics_options.png | **PASS** | 342 KB |
-| 163 | ProofShots | Valid PNG: 28_nfs_camera_ai_combat.png | **PASS** | 768 KB |
+| 148 | ProofShots | Valid PNG: 13_corner_lean_left.png | **PASS** | 1055 KB |
+| 149 | ProofShots | Valid PNG: 14_offbike_walk_hands_feet.png | **PASS** | 1493 KB |
+| 150 | ProofShots | Valid PNG: 15_3d_trees_shrubs_rocks_fences.png | **PASS** | 982 KB |
+| 151 | ProofShots | Valid PNG: 16_mega_obstacle_ramp.png | **PASS** | 1323 KB |
+| 152 | ProofShots | Valid PNG: 17_pedaling_and_sprint_stamina.png | **PASS** | 1289 KB |
+| 153 | ProofShots | Valid PNG: 18_pause_menu_aaa.png | **PASS** | 700 KB |
+| 154 | ProofShots | Valid PNG: 19_guardrails_soft_hard.png | **PASS** | 1284 KB |
+| 155 | ProofShots | Valid PNG: 20_npc_race_start_countdown.png | **PASS** | 1223 KB |
+| 156 | ProofShots | Valid PNG: 21_stunts_combat_wheelie_stoppie.png | **PASS** | 1412 KB |
+| 157 | ProofShots | Valid PNG: 22_main_menu_home.png | **PASS** | 1086 KB |
+| 158 | ProofShots | Valid PNG: 23_select_track_worldmap.png | **PASS** | 428 KB |
+| 159 | ProofShots | Valid PNG: 24_garage_bike_character.png | **PASS** | 781 KB |
+| 160 | ProofShots | Valid PNG: 25_ultra_graphics_vfx_blur.png | **PASS** | 1291 KB |
+| 161 | ProofShots | Valid PNG: 26_multiplayer_lobby_menu.png | **PASS** | 611 KB |
+| 162 | ProofShots | Valid PNG: 27_indepth_graphics_options.png | **PASS** | 547 KB |
+| 163 | ProofShots | Valid PNG: 28_nfs_camera_ai_combat.png | **PASS** | 1276 KB |
 | 164 | AAAUpgrade | AI combat hits player + camera shake | **PASS** |  |
 | 165 | AAAUpgrade | NFS Action Chase Camera tight framing (2.0–3.65m) | **PASS** |  |
 | 166 | AAAUpgrade | Color Grading 1D LUT active on Environment | **PASS** |  |
@@ -175,207 +175,232 @@
 | 169 | DominationPolish | Anisotropic filtering active (4x default) | **PASS** |  |
 | 170 | DominationPolish | Anti-aliasing active (FXAA default) | **PASS** |  |
 | 171 | DominationPolish | FPS counter hidden by default | **PASS** |  |
-| 172 | DominationPolish | Sound engine loaded >= 20 WAV clips | **PASS** |  |
-| 173 | DominationPolish | Controller haptics pulses fire on impacts | **PASS** |  |
-| 174 | DominationPolish | Stylized logo, crest & keyart loaded | **PASS** |  |
-| 175 | DominationPolish | COLOR GRADING LUT removed from MainMenuUI | **PASS** |  |
-| 176 | DominationPolish | COLOR GRADING LUT removed from RaceQuickMenuUI | **PASS** |  |
-| 177 | DominationPolish | Anisotropic sampler in road_wet_puddles.gdshader | **PASS** |  |
-| 178 | DominationPolish | Anisotropic sampler in terrain_splat_v3.gdshader | **PASS** |  |
-| 179 | DominationPolish | Anisotropic sampler in bike_clearcoat_flake.gdshader | **PASS** |  |
-| 180 | DominationPolish | Anisotropic sampler in rider_fabric_pbr.gdshader | **PASS** |  |
-| 181 | AudioAssets | WAV exists: bgm_menu_anthem.wav | **PASS** | 2575 KB |
-| 182 | AudioAssets | WAV exists: bgm_race_adrenaline.wav | **PASS** | 2227 KB |
-| 183 | AudioAssets | WAV exists: bgm_race_summit_dnb.wav | **PASS** | 1985 KB |
-| 184 | AudioAssets | WAV exists: sfx_freewheel_hub_loop.wav | **PASS** | 82 KB |
-| 185 | AudioAssets | WAV exists: sfx_tire_dirt_loop.wav | **PASS** | 196 KB |
-| 186 | AudioAssets | WAV exists: sfx_combat_hit.wav | **PASS** | 25 KB |
-| 187 | AudioAssets | WAV exists: sfx_landing_thud.wav | **PASS** | 38 KB |
-| 188 | AudioAssets | WAV exists: sfx_finish_fanfare.wav | **PASS** | 142 KB |
-| 189 | StylizedArt | Art PNG exists: logo_downhill_2027.png | **PASS** | 213 KB |
-| 190 | StylizedArt | Art PNG exists: emblem_world_tour.png | **PASS** | 115 KB |
-| 191 | StylizedArt | Art PNG exists: keyart_hero_banner.png | **PASS** | 1724 KB |
-| 192 | PerfOptimization | Decimated photo-scanned GLB exists: boulder_01_opt.glb | **PASS** | 2208 KB |
-| 193 | PerfOptimization | Decimated photo-scanned GLB exists: dead_tree_trunk_opt.glb | **PASS** | 1824 KB |
-| 194 | TreeArtifactsFixed | Shattered fir_sapling_opt removed from MapLoader | **PASS** |  |
-| 195 | TreeArtifactsFixed | Shattered fern_02_opt removed from MapLoader | **PASS** |  |
-| 196 | TreeArtifactsFixed | Zero shattered saplings/ferns on disk | **PASS** |  |
-| 197 | DisplaySettings | Resolution & Display Mode presets active | **PASS** |  |
-| 198 | DisplaySettings | RESOLUTION control in MainMenuUI | **PASS** |  |
-| 199 | DisplaySettings | RESOLUTION control in RaceQuickMenuUI | **PASS** |  |
-| 200 | CloudMultiplayer | Supabase 24/7 Cloud Multiplayer configured | **PASS** |  |
-| 201 | CloudMultiplayer | Zero service_role secret key in client | **PASS** |  |
-| 202 | ReferenceUIUX | Reference palette #00E5FF & #DFFF00 in MainMenuUI | **PASS** |  |
-| 203 | ReferenceUIUX | Reference palette #00E5FF & #DFFF00 in RaceQuickMenuUI | **PASS** |  |
-| 204 | V101Polish | Bloom tamed (threshold >= 1.30, bloom <= 0.08) | **PASS** |  |
-| 205 | V101Polish | Full multi-stage haptics suite verified | **PASS** |  |
-| 206 | SnowRiderVisibility | Rider silhouette contrast on snow active | **PASS** |  |
-| 207 | VRAMCompression | >= 90% 3D textures VRAM compressed (S3TC/BPTC) | **PASS** | 740/740 |
-| 208 | WorldTour2026 | TrackGuardrailBuilder.gd exists | **PASS** |  |
-| 209 | WorldTour2026 | GraphicsQualityManager.gd exists | **PASS** |  |
-| 210 | WorldTour2026 | Launch_Ultra_RTX_ForwardPlus.bat exists | **PASS** |  |
-| 211 | WorldTour2026 | ASSETS_LICENSES.md logs Poly Haven CC0 | **PASS** |  |
-| 212 | Obstacles | Mega kicker ramp launched airtime (>= 0.42s) | **PASS** | air=1.45 s |
-| 213 | Obstacles | Mega kicker ramp zero snag crash | **PASS** |  |
-| 214 | PedalSprint | High-speed pedaling spins crank (>= 2.0 rad) | **PASS** | d=5.95 rad |
-| 215 | PedalSprint | Sprint speed exceeds normal pedal (+3 km/h) | **PASS** | spr=90.81 vs nrm=78.16 |
-| 216 | PedalSprint | Standing SPRINT_PEDAL anim engaged | **PASS** |  |
-| 217 | Stamina | Sprint drains stamina (< 85%) | **PASS** | stam=78.0% |
-| 218 | Stamina | Coasting regenerates stamina (+6%) | **PASS** | regen=98.2% vs post=78.0% |
-| 219 | Stamina | Exhaustion locks sprint at 0% | **PASS** |  |
-| 220 | Stamina | HUD Sprint button activates sprint & drains | **PASS** |  |
-| 221 | NPCRacing | 5 randomized AI rival bikers spawned | **PASS** | npc_count=5 |
-| 222 | Combat | Punch/kick combat strike hits adjacent NPC | **PASS** |  |
-| 223 | Stunts | Wheelie pitches nose up (> +10 deg) | **PASS** |  |
-| 224 | Stunts | Stoppie pitches nose down (< -8 deg) | **PASS** |  |
-| 225 | Stunts | Handbrake drift slides tail (> 6 deg) | **PASS** |  |
-| 226 | Stunts | Mid-air spin accumulates yaw (> 45 deg) | **PASS** |  |
-| 227 | FinishLine | Does NOT trigger finish before arch (-15m) | **PASS** |  |
-| 228 | FinishLine | Triggers finish cleanly past arch (+2.5m) | **PASS** |  |
-| 229 | Graphics2026 | Shader exists: bike_clearcoat_flake.gdshader | **PASS** |  |
-| 230 | Graphics2026 | Shader exists: grass_instanced_wind.gdshader | **PASS** |  |
-| 231 | Graphics2026 | Shader exists: wheel_spin_blur.gdshader | **PASS** |  |
-| 232 | Graphics2026 | Shader exists: motion_blur_post.gdshader | **PASS** |  |
-| 233 | OpenAssetsCC0 | Logged in ASSETS_LICENSES.md: boulder_01 | **PASS** |  |
-| 234 | OpenAssetsCC0 | Logged in ASSETS_LICENSES.md: fern_02 | **PASS** |  |
-| 235 | OpenAssetsCC0 | Logged in ASSETS_LICENSES.md: aerial_grass_rock | **PASS** |  |
-| 236 | OpenAssetsCC0 | Logged in ASSETS_LICENSES.md: brown_mud_leaves_01 | **PASS** |  |
-| 237 | OpenAssetsCC0 | Logged in ASSETS_LICENSES.md: snow_02 | **PASS** |  |
-| 238 | MapsSweep | All 6 maps swept | **PASS** | count=6 |
-| 239 | MapsSweep | MAP-ARG-01: spawned on Layer-1 road (no void) | **PASS** | gap=0.1876 m |
-| 240 | MapsSweep | MAP-ARG-01: both wheels grounded at spawn | **PASS** | tire_gap=0.0025 m |
-| 241 | MapsSweep | MAP-ARG-01: trees loaded (>= 500) | **PASS** | trees=1993.0 |
-| 242 | MapsSweep | MAP-ARG-01: rocks loaded (>= 100) | **PASS** | rocks=155.0 |
-| 243 | MapsSweep | MAP-ARG-01: shrubs loaded (>= 200) | **PASS** | shrubs=666.0 |
-| 244 | MapsSweep | MAP-ARG-01: audience populated (>= 200) | **PASS** | aud=332.0 flags=38.0 tents=6.0 |
-| 245 | MapsSweep | MAP-ARG-01: finish arena grounded (zero void) | **PASS** |  |
-| 246 | MapsSweep | MAP-ARG-01: rocks resnapped onto terrain (> 0) | **PASS** | resnapped=155.0 |
-| 247 | MapsSweep | MAP-ARG-01: tree trunk colliders (>= 500) | **PASS** | tree_cols=930.0 |
-| 248 | MapsSweep | MAP-ARG-01: rock colliders == rocks | **PASS** | rock_cols=155.0 vs rocks=155.0 |
-| 249 | MapsSweep | MAP-ARG-01: big obstacles grounded (>= 6) | **PASS** | obs=17.0/17.0 |
-| 250 | MapsSweep | MAP-ARG-01: longer track (>= 5000m) | **PASS** | len=6128.5 m |
-| 251 | MapsSweep | MAP-ARG-01: rich curves (>= 800 deg) | **PASS** | turns=1128.5 deg |
-| 252 | MapsSweep | MAP-ARG-01: soft & hard guardrails populated | **PASS** | soft=961.0 hard=602.0 |
-| 253 | RoadClearance | MAP-ARG-01: zero trees/rocks/flora intruding on road | **PASS** | intrusions=0.0 |
-| 254 | MapsSweep | MAP-BGD-02: spawned on Layer-1 road (no void) | **PASS** | gap=0.2046 m |
-| 255 | MapsSweep | MAP-BGD-02: both wheels grounded at spawn | **PASS** | tire_gap=0.0021 m |
-| 256 | MapsSweep | MAP-BGD-02: trees loaded (>= 500) | **PASS** | trees=2258.0 |
-| 257 | MapsSweep | MAP-BGD-02: rocks loaded (>= 100) | **PASS** | rocks=145.0 |
-| 258 | MapsSweep | MAP-BGD-02: shrubs loaded (>= 200) | **PASS** | shrubs=661.0 |
-| 259 | MapsSweep | MAP-BGD-02: audience populated (>= 200) | **PASS** | aud=265.0 flags=32.0 tents=6.0 |
-| 260 | MapsSweep | MAP-BGD-02: finish arena grounded (zero void) | **PASS** |  |
-| 261 | MapsSweep | MAP-BGD-02: rocks resnapped onto terrain (> 0) | **PASS** | resnapped=145.0 |
-| 262 | MapsSweep | MAP-BGD-02: tree trunk colliders (>= 500) | **PASS** | tree_cols=818.0 |
-| 263 | MapsSweep | MAP-BGD-02: rock colliders == rocks | **PASS** | rock_cols=145.0 vs rocks=145.0 |
-| 264 | MapsSweep | MAP-BGD-02: big obstacles grounded (>= 6) | **PASS** | obs=16.0/16.0 |
-| 265 | MapsSweep | MAP-BGD-02: longer track (>= 5000m) | **PASS** | len=5271.6 m |
-| 266 | MapsSweep | MAP-BGD-02: rich curves (>= 800 deg) | **PASS** | turns=1077.9 deg |
-| 267 | MapsSweep | MAP-BGD-02: soft & hard guardrails populated | **PASS** | soft=1024.0 hard=327.0 |
-| 268 | RoadClearance | MAP-BGD-02: zero trees/rocks/flora intruding on road | **PASS** | intrusions=0.0 |
-| 269 | MapsSweep | MAP-BRA-03: spawned on Layer-1 road (no void) | **PASS** | gap=0.1852 m |
-| 270 | MapsSweep | MAP-BRA-03: both wheels grounded at spawn | **PASS** | tire_gap=0.0027 m |
-| 271 | MapsSweep | MAP-BRA-03: trees loaded (>= 500) | **PASS** | trees=2128.0 |
-| 272 | MapsSweep | MAP-BRA-03: rocks loaded (>= 100) | **PASS** | rocks=164.0 |
-| 273 | MapsSweep | MAP-BRA-03: shrubs loaded (>= 200) | **PASS** | shrubs=664.0 |
-| 274 | MapsSweep | MAP-BRA-03: audience populated (>= 200) | **PASS** | aud=360.0 flags=46.0 tents=8.0 |
-| 275 | MapsSweep | MAP-BRA-03: finish arena grounded (zero void) | **PASS** |  |
-| 276 | MapsSweep | MAP-BRA-03: rocks resnapped onto terrain (> 0) | **PASS** | resnapped=164.0 |
-| 277 | MapsSweep | MAP-BRA-03: tree trunk colliders (>= 500) | **PASS** | tree_cols=971.0 |
-| 278 | MapsSweep | MAP-BRA-03: rock colliders == rocks | **PASS** | rock_cols=164.0 vs rocks=164.0 |
-| 279 | MapsSweep | MAP-BRA-03: big obstacles grounded (>= 6) | **PASS** | obs=19.0/19.0 |
-| 280 | MapsSweep | MAP-BRA-03: longer track (>= 5000m) | **PASS** | len=6519.1 m |
-| 281 | MapsSweep | MAP-BRA-03: rich curves (>= 800 deg) | **PASS** | turns=839.1 deg |
-| 282 | MapsSweep | MAP-BRA-03: soft & hard guardrails populated | **PASS** | soft=996.0 hard=636.0 |
-| 283 | RoadClearance | MAP-BRA-03: zero trees/rocks/flora intruding on road | **PASS** | intrusions=0.0 |
-| 284 | MapsSweep | MAP-IND-04: spawned on Layer-1 road (no void) | **PASS** | gap=0.296 m |
-| 285 | MapsSweep | MAP-IND-04: both wheels grounded at spawn | **PASS** | tire_gap=0.0028 m |
-| 286 | MapsSweep | MAP-IND-04: trees loaded (>= 500) | **PASS** | trees=2066.0 |
-| 287 | MapsSweep | MAP-IND-04: rocks loaded (>= 100) | **PASS** | rocks=150.0 |
-| 288 | MapsSweep | MAP-IND-04: shrubs loaded (>= 200) | **PASS** | shrubs=673.0 |
-| 289 | MapsSweep | MAP-IND-04: audience populated (>= 200) | **PASS** | aud=250.0 flags=24.0 tents=4.0 |
-| 290 | MapsSweep | MAP-IND-04: finish arena grounded (zero void) | **PASS** |  |
-| 291 | MapsSweep | MAP-IND-04: rocks resnapped onto terrain (> 0) | **PASS** | resnapped=150.0 |
-| 292 | MapsSweep | MAP-IND-04: tree trunk colliders (>= 500) | **PASS** | tree_cols=860.0 |
-| 293 | MapsSweep | MAP-IND-04: rock colliders == rocks | **PASS** | rock_cols=150.0 vs rocks=150.0 |
-| 294 | MapsSweep | MAP-IND-04: big obstacles grounded (>= 6) | **PASS** | obs=19.0/19.0 |
-| 295 | MapsSweep | MAP-IND-04: longer track (>= 5000m) | **PASS** | len=7239.3 m |
-| 296 | MapsSweep | MAP-IND-04: rich curves (>= 800 deg) | **PASS** | turns=851.6 deg |
-| 297 | MapsSweep | MAP-IND-04: soft & hard guardrails populated | **PASS** | soft=1223.0 hard=549.0 |
-| 298 | RoadClearance | MAP-IND-04: zero trees/rocks/flora intruding on road | **PASS** | intrusions=0.0 |
-| 299 | MapsSweep | MAP-ITA-05: spawned on Layer-1 road (no void) | **PASS** | gap=0.1852 m |
-| 300 | MapsSweep | MAP-ITA-05: both wheels grounded at spawn | **PASS** | tire_gap=0.0025 m |
-| 301 | MapsSweep | MAP-ITA-05: trees loaded (>= 500) | **PASS** | trees=1929.0 |
-| 302 | MapsSweep | MAP-ITA-05: rocks loaded (>= 100) | **PASS** | rocks=185.0 |
-| 303 | MapsSweep | MAP-ITA-05: shrubs loaded (>= 200) | **PASS** | shrubs=670.0 |
-| 304 | MapsSweep | MAP-ITA-05: audience populated (>= 200) | **PASS** | aud=342.0 flags=38.0 tents=6.0 |
-| 305 | MapsSweep | MAP-ITA-05: finish arena grounded (zero void) | **PASS** |  |
-| 306 | MapsSweep | MAP-ITA-05: rocks resnapped onto terrain (> 0) | **PASS** | resnapped=185.0 |
-| 307 | MapsSweep | MAP-ITA-05: tree trunk colliders (>= 500) | **PASS** | tree_cols=818.0 |
-| 308 | MapsSweep | MAP-ITA-05: rock colliders == rocks | **PASS** | rock_cols=185.0 vs rocks=185.0 |
-| 309 | MapsSweep | MAP-ITA-05: big obstacles grounded (>= 6) | **PASS** | obs=17.0/17.0 |
-| 310 | MapsSweep | MAP-ITA-05: longer track (>= 5000m) | **PASS** | len=5833.2 m |
-| 311 | MapsSweep | MAP-ITA-05: rich curves (>= 800 deg) | **PASS** | turns=1232.0 deg |
-| 312 | MapsSweep | MAP-ITA-05: soft & hard guardrails populated | **PASS** | soft=789.0 hard=729.0 |
-| 313 | RoadClearance | MAP-ITA-05: zero trees/rocks/flora intruding on road | **PASS** | intrusions=0.0 |
-| 314 | MapsSweep | MAP-ENG-06: spawned on Layer-1 road (no void) | **PASS** | gap=0.1895 m |
-| 315 | MapsSweep | MAP-ENG-06: both wheels grounded at spawn | **PASS** | tire_gap=0.0024 m |
-| 316 | MapsSweep | MAP-ENG-06: trees loaded (>= 500) | **PASS** | trees=1925.0 |
-| 317 | MapsSweep | MAP-ENG-06: rocks loaded (>= 100) | **PASS** | rocks=174.0 |
-| 318 | MapsSweep | MAP-ENG-06: shrubs loaded (>= 200) | **PASS** | shrubs=673.0 |
-| 319 | MapsSweep | MAP-ENG-06: audience populated (>= 200) | **PASS** | aud=288.0 flags=34.0 tents=6.0 |
-| 320 | MapsSweep | MAP-ENG-06: finish arena grounded (zero void) | **PASS** |  |
-| 321 | MapsSweep | MAP-ENG-06: rocks resnapped onto terrain (> 0) | **PASS** | resnapped=174.0 |
-| 322 | MapsSweep | MAP-ENG-06: tree trunk colliders (>= 500) | **PASS** | tree_cols=922.0 |
-| 323 | MapsSweep | MAP-ENG-06: rock colliders == rocks | **PASS** | rock_cols=174.0 vs rocks=174.0 |
-| 324 | MapsSweep | MAP-ENG-06: big obstacles grounded (>= 6) | **PASS** | obs=16.0/16.0 |
-| 325 | MapsSweep | MAP-ENG-06: longer track (>= 5000m) | **PASS** | len=5519.7 m |
-| 326 | MapsSweep | MAP-ENG-06: rich curves (>= 800 deg) | **PASS** | turns=980.3 deg |
-| 327 | MapsSweep | MAP-ENG-06: soft & hard guardrails populated | **PASS** | soft=872.0 hard=576.0 |
-| 328 | RoadClearance | MAP-ENG-06: zero trees/rocks/flora intruding on road | **PASS** | intrusions=0.0 |
-| 329 | MapsSweep | Distinct track lengths across maps (>= 5) | **PASS** | lengths=[5270.0, 5520.0, 5830.0, 6130.0, 6520.0, 7240.0] |
-| 330 | MapsSweep | Distinct default weather across maps (>= 3) | **PASS** | weathers=['alpine_snow', 'clear', 'overcast', 'valley_fog', 'wet_mud'] |
-| 331 | MapsSweep | Organic varied audience counts per map (>= 4 distinct) | **PASS** | counts=[250.0, 265.0, 288.0, 332.0, 342.0, 360.0] |
-| 332 | DominationPolish | Distinct per-map cinematic color grades (6/6) | **PASS** | grades=['Cold Himalayan Summit Cinema', 'Dolomite Warm Limestone & Storm', 'Moody Lake District Wet Slate', 'Patagonian Golden Alpine', 'Tropical Emerald & Laterite Film', 'Vibrant Sun-Drenched Freeride'] |
-| 333 | DominationPolish | Distinct per-map White Balance Kelvin (>= 5) | **PASS** | wb_k=[5300.0, 5450.0, 5750.0, 5950.0, 6550.0, 6800.0] |
-| 334 | Graphics2026 | ACES Filmic tonemapping enabled | **PASS** |  |
-| 335 | Graphics2026 | Cool sky ambient bounce active | **PASS** |  |
-| 336 | Graphics2026 | Height valley fog & 3D mist active | **PASS** |  |
-| 337 | Graphics2026 | Volumetric cloud sky shader active | **PASS** |  |
-| 338 | Graphics2026 | Glow HDR threshold (>= 1.05) | **PASS** | thr=1.52 |
-| 339 | Graphics2026 | Sun shadows 4 parallel splits | **PASS** |  |
-| 340 | Graphics2026 | Structure lights (>= 6) | **PASS** | lights=23 |
-| 341 | Graphics2026 | Volumetric god-ray light beams (>= 3) | **PASS** | beams=9 |
-| 342 | Graphics2026 | Multi-layer PBR terrain & road shaders | **PASS** |  |
-| 343 | Graphics2026 | Towering trees max height (>= 18m) | **PASS** | max_h=38.9 m |
-| 344 | Graphics2026 | Rider PBR materials upgraded (>= 6) | **PASS** | count=11 |
-| 345 | Graphics2026 | Bike PBR materials upgraded (>= 8) | **PASS** | count=39 |
-| 346 | Screenshots | All 8 screenshots recorded | **PASS** | count=8 |
-| 347 | Screenshots | Valid PNG: 01_riding_side_ortho.png | **PASS** | 780 KB |
-| 348 | Screenshots | Valid PNG: 02_cockpit_grip_braking.png | **PASS** | 741 KB |
-| 349 | Screenshots | Valid PNG: 03_startline_straddle.png | **PASS** | 751 KB |
-| 350 | Screenshots | Valid PNG: 04_downhill_riding_mud_puddles.png | **PASS** | 580 KB |
-| 351 | Screenshots | Valid PNG: 05_airborne_whip_jump.png | **PASS** | 748 KB |
-| 352 | Screenshots | Valid PNG: 06_offbike_walk_push.png | **PASS** | 728 KB |
-| 353 | Screenshots | Valid PNG: 07_crash_ragdoll_tumble.png | **PASS** | 675 KB |
-| 354 | Screenshots | Valid PNG: 08_podium_victory_snow.png | **PASS** | 440 KB |
-| 355 | WorldShots | All 9 world/UI/contact shots recorded | **PASS** | count=9 |
-| 356 | WorldShots | Valid PNG: map_01_ARG.png | **PASS** | 628 KB |
-| 357 | WorldShots | Valid PNG: map_02_BGD.png | **PASS** | 786 KB |
-| 358 | WorldShots | Valid PNG: map_03_BRA.png | **PASS** | 743 KB |
-| 359 | WorldShots | Valid PNG: map_04_IND.png | **PASS** | 662 KB |
-| 360 | WorldShots | Valid PNG: map_05_ITA.png | **PASS** | 647 KB |
-| 361 | WorldShots | Valid PNG: map_06_ENG.png | **PASS** | 672 KB |
-| 362 | WorldShots | Valid PNG: 09_finish_arena_audience.png | **PASS** | 447 KB |
-| 363 | WorldShots | Valid PNG: 10_contact_closeup_tires_boots.png | **PASS** | 651 KB |
-| 364 | WorldShots | Valid PNG: 11_weather_ui_switch.png | **PASS** | 310 KB |
-| 365 | MidTrackShots | All 6 mid-track shots recorded | **PASS** | count=6 |
-| 366 | MidTrackShots | Valid PNG: mid_01_ARG.png | **PASS** | 786 KB |
-| 367 | MidTrackShots | Valid PNG: mid_02_BGD.png | **PASS** | 773 KB |
-| 368 | MidTrackShots | Valid PNG: mid_03_BRA.png | **PASS** | 714 KB |
-| 369 | MidTrackShots | Valid PNG: mid_04_IND.png | **PASS** | 521 KB |
-| 370 | MidTrackShots | Valid PNG: mid_05_ITA.png | **PASS** | 760 KB |
-| 371 | MidTrackShots | Valid PNG: mid_06_ENG.png | **PASS** | 651 KB |
-| 372 | Screenshots | INTERACTION_PHYSICS_SHOWCASE.png exists | **PASS** |  |
-| 373 | WorldShots | WORLD_BIOMES_AUDIENCE_SHOWCASE.png exists | **PASS** |  |
-| 374 | MidTrackShots | MIDTRACK_BIOMES_SHOWCASE.png exists | **PASS** |  |
-| 375 | CodeQuality | No deprecated API in DownhillBikePhysics.gd | **PASS** |  |
+| 172 | DominationPolish | Sound engine loaded >= 30 clips (4 MP3 BGM + 9 voices) | **PASS** |  |
+| 173 | CustomAudio2026 | Custom audio suite live (BGM/SFX/Voices/Rain+Thunder) | **PASS** |  |
+| 174 | DominationPolish | Controller haptics pulses fire on impacts | **PASS** |  |
+| 175 | DominationPolish | Stylized logo, crest & keyart loaded | **PASS** |  |
+| 176 | DominationPolish | COLOR GRADING LUT removed from MainMenuUI | **PASS** |  |
+| 177 | DominationPolish | COLOR GRADING LUT removed from RaceQuickMenuUI | **PASS** |  |
+| 178 | DominationPolish | Anisotropic sampler in road_wet_puddles.gdshader | **PASS** |  |
+| 179 | DominationPolish | Anisotropic sampler in terrain_splat_v3.gdshader | **PASS** |  |
+| 180 | DominationPolish | Anisotropic sampler in bike_clearcoat_flake.gdshader | **PASS** |  |
+| 181 | DominationPolish | Anisotropic sampler in rider_fabric_pbr.gdshader | **PASS** |  |
+| 182 | AudioAssets | BGM MP3 exists: bgm_track_01.mp3 | **PASS** | 4781 KB |
+| 183 | AudioAssets | BGM MP3 exists: bgm_track_02.mp3 | **PASS** | 4680 KB |
+| 184 | AudioAssets | BGM MP3 exists: bgm_track_03.mp3 | **PASS** | 4813 KB |
+| 185 | AudioAssets | BGM MP3 exists: bgm_track_04.mp3 | **PASS** | 4594 KB |
+| 186 | AudioAssets | WAV exists: sfx_punch_hit.wav | **PASS** | 97 KB |
+| 187 | AudioAssets | WAV exists: sfx_kick_hit.wav | **PASS** | 105 KB |
+| 188 | AudioAssets | WAV exists: sfx_bike_collision.wav | **PASS** | 158 KB |
+| 189 | AudioAssets | WAV exists: sfx_bike_bump.wav | **PASS** | 83 KB |
+| 190 | AudioAssets | WAV exists: sfx_bike_ride_loop.wav | **PASS** | 2308 KB |
+| 191 | AudioAssets | WAV exists: sfx_rain_loop.wav | **PASS** | 1636 KB |
+| 192 | AudioAssets | WAV exists: sfx_rain_thunder_loop.wav | **PASS** | 4754 KB |
+| 193 | AudioAssets | WAV exists: sfx_bike_midair_launch.wav | **PASS** | 236 KB |
+| 194 | AudioAssets | WAV exists: sfx_bike_midair_loop.wav | **PASS** | 144 KB |
+| 195 | AudioAssets | WAV exists: sfx_thunder_crack.wav | **PASS** | 1076 KB |
+| 196 | AudioAssets | WAV exists: sfx_voice_male_pass.wav | **PASS** | 304 KB |
+| 197 | AudioAssets | WAV exists: sfx_voice_female_pass.wav | **PASS** | 294 KB |
+| 198 | AudioAssets | WAV exists: sfx_voice_male_combat.wav | **PASS** | 270 KB |
+| 199 | AudioAssets | WAV exists: sfx_voice_female_combat.wav | **PASS** | 189 KB |
+| 200 | AudioAssets | WAV exists: sfx_voice_you_win.wav | **PASS** | 213 KB |
+| 201 | AudioAssets | WAV exists: sfx_voice_cd_3.wav | **PASS** | 120 KB |
+| 202 | AudioAssets | WAV exists: sfx_voice_cd_2.wav | **PASS** | 120 KB |
+| 203 | AudioAssets | WAV exists: sfx_voice_cd_1.wav | **PASS** | 137 KB |
+| 204 | AudioAssets | WAV exists: sfx_voice_cd_go.wav | **PASS** | 155 KB |
+| 205 | AudioAssets | WAV exists: sfx_freewheel_hub_loop.wav | **PASS** | 82 KB |
+| 206 | AudioAssets | WAV exists: sfx_tire_dirt_loop.wav | **PASS** | 196 KB |
+| 207 | AudioAssets | WAV exists: sfx_landing_thud.wav | **PASS** | 38 KB |
+| 208 | AudioAssets | WAV exists: sfx_finish_fanfare.wav | **PASS** | 142 KB |
+| 209 | StylizedArt | Art PNG exists: logo_downhill_2027.png | **PASS** | 213 KB |
+| 210 | StylizedArt | Art PNG exists: emblem_world_tour.png | **PASS** | 115 KB |
+| 211 | StylizedArt | Art PNG exists: keyart_hero_banner.png | **PASS** | 1724 KB |
+| 212 | PerfOptimization | Decimated photo-scanned GLB exists: boulder_01_opt.glb | **PASS** | 2208 KB |
+| 213 | PerfOptimization | Decimated photo-scanned GLB exists: dead_tree_trunk_opt.glb | **PASS** | 1824 KB |
+| 214 | TreeArtifactsFixed | Shattered fir_sapling_opt removed from MapLoader | **PASS** |  |
+| 215 | TreeArtifactsFixed | Shattered fern_02_opt removed from MapLoader | **PASS** |  |
+| 216 | TreeArtifactsFixed | Zero shattered saplings/ferns on disk | **PASS** |  |
+| 217 | DisplaySettings | Resolution & Display Mode presets active | **PASS** |  |
+| 218 | DisplaySettings | RESOLUTION control in MainMenuUI | **PASS** |  |
+| 219 | DisplaySettings | RESOLUTION control in RaceQuickMenuUI | **PASS** |  |
+| 220 | CloudMultiplayer | Supabase 24/7 Cloud Multiplayer configured | **PASS** |  |
+| 221 | CloudMultiplayer | Zero service_role secret key in client | **PASS** |  |
+| 222 | ReferenceUIUX | Reference palette #00E5FF & #DFFF00 in MainMenuUI | **PASS** |  |
+| 223 | ReferenceUIUX | Reference palette #00E5FF & #DFFF00 in RaceQuickMenuUI | **PASS** |  |
+| 224 | V101Polish | Bloom tamed (threshold >= 1.30, bloom <= 0.08) | **PASS** |  |
+| 225 | V101Polish | Full multi-stage haptics suite verified | **PASS** |  |
+| 226 | CrossDeviceV102 | Cross-device auto-tier, DRS & CPU IK LOD active | **PASS** |  |
+| 227 | CrossDeviceV102 | Shader detail_level LOD in terrain & road shaders | **PASS** |  |
+| 228 | CrossDeviceV102 | Fast 2D sky fallback when cloud_steps == 0 | **PASS** |  |
+| 229 | CrossDeviceV102 | Silent audio loop CPU pausing (stream_paused) | **PASS** |  |
+| 230 | CrossDeviceV102 | Dynamic Res toggle in MainMenuUI & RaceQuickMenuUI | **PASS** |  |
+| 231 | SnowRiderVisibility | Rider silhouette contrast on snow active | **PASS** |  |
+| 232 | VRAMCompression | >= 90% 3D textures VRAM compressed (S3TC/BPTC) | **PASS** | 740/740 |
+| 233 | WorldTour2026 | TrackGuardrailBuilder.gd exists | **PASS** |  |
+| 234 | WorldTour2026 | GraphicsQualityManager.gd exists | **PASS** |  |
+| 235 | WorldTour2026 | Launch_Ultra_RTX_ForwardPlus.bat exists | **PASS** |  |
+| 236 | WorldTour2026 | ASSETS_LICENSES.md logs Poly Haven CC0 | **PASS** |  |
+| 237 | Obstacles | Mega kicker ramp launched airtime (>= 0.42s) | **PASS** | air=1.45 s |
+| 238 | Obstacles | Mega kicker ramp zero snag crash | **PASS** |  |
+| 239 | PedalSprint | High-speed pedaling spins crank (>= 2.0 rad) | **PASS** | d=5.95 rad |
+| 240 | PedalSprint | Sprint speed exceeds normal pedal (+3 km/h) | **PASS** | spr=90.81 vs nrm=78.16 |
+| 241 | PedalSprint | Standing SPRINT_PEDAL anim engaged | **PASS** |  |
+| 242 | Stamina | Sprint drains stamina (< 85%) | **PASS** | stam=78.0% |
+| 243 | Stamina | Coasting regenerates stamina (+6%) | **PASS** | regen=98.2% vs post=78.0% |
+| 244 | Stamina | Exhaustion locks sprint at 0% | **PASS** |  |
+| 245 | Stamina | HUD Sprint button activates sprint & drains | **PASS** |  |
+| 246 | NPCRacing | 5 randomized AI rival bikers spawned | **PASS** | npc_count=5 |
+| 247 | Combat | Punch/kick combat strike hits adjacent NPC | **PASS** |  |
+| 248 | Stunts | Wheelie pitches nose up (> +10 deg) | **PASS** |  |
+| 249 | Stunts | Stoppie pitches nose down (< -8 deg) | **PASS** |  |
+| 250 | Stunts | Handbrake drift slides tail (> 6 deg) | **PASS** |  |
+| 251 | Stunts | Mid-air spin accumulates yaw (> 45 deg) | **PASS** |  |
+| 252 | FinishLine | Does NOT trigger finish before arch (-15m) | **PASS** |  |
+| 253 | FinishLine | Triggers finish cleanly past arch (+2.5m) | **PASS** |  |
+| 254 | Graphics2026 | Shader exists: bike_clearcoat_flake.gdshader | **PASS** |  |
+| 255 | Graphics2026 | Shader exists: grass_instanced_wind.gdshader | **PASS** |  |
+| 256 | Graphics2026 | Shader exists: wheel_spin_blur.gdshader | **PASS** |  |
+| 257 | Graphics2026 | Shader exists: motion_blur_post.gdshader | **PASS** |  |
+| 258 | OpenAssetsCC0 | Logged in ASSETS_LICENSES.md: boulder_01 | **PASS** |  |
+| 259 | OpenAssetsCC0 | Logged in ASSETS_LICENSES.md: fern_02 | **PASS** |  |
+| 260 | OpenAssetsCC0 | Logged in ASSETS_LICENSES.md: aerial_grass_rock | **PASS** |  |
+| 261 | OpenAssetsCC0 | Logged in ASSETS_LICENSES.md: brown_mud_leaves_01 | **PASS** |  |
+| 262 | OpenAssetsCC0 | Logged in ASSETS_LICENSES.md: snow_02 | **PASS** |  |
+| 263 | MapsSweep | All 6 maps swept | **PASS** | count=6 |
+| 264 | MapsSweep | MAP-ARG-01: spawned on Layer-1 road (no void) | **PASS** | gap=0.1876 m |
+| 265 | MapsSweep | MAP-ARG-01: both wheels grounded at spawn | **PASS** | tire_gap=0.0025 m |
+| 266 | MapsSweep | MAP-ARG-01: trees loaded (>= 500) | **PASS** | trees=1993.0 |
+| 267 | MapsSweep | MAP-ARG-01: rocks loaded (>= 100) | **PASS** | rocks=155.0 |
+| 268 | MapsSweep | MAP-ARG-01: shrubs loaded (>= 200) | **PASS** | shrubs=666.0 |
+| 269 | MapsSweep | MAP-ARG-01: audience populated (>= 200) | **PASS** | aud=332.0 flags=38.0 tents=6.0 |
+| 270 | MapsSweep | MAP-ARG-01: finish arena grounded (zero void) | **PASS** |  |
+| 271 | MapsSweep | MAP-ARG-01: rocks resnapped onto terrain (> 0) | **PASS** | resnapped=155.0 |
+| 272 | MapsSweep | MAP-ARG-01: tree trunk colliders (>= 500) | **PASS** | tree_cols=930.0 |
+| 273 | MapsSweep | MAP-ARG-01: rock colliders == rocks | **PASS** | rock_cols=155.0 vs rocks=155.0 |
+| 274 | MapsSweep | MAP-ARG-01: big obstacles grounded (>= 6) | **PASS** | obs=17.0/17.0 |
+| 275 | MapsSweep | MAP-ARG-01: longer track (>= 5000m) | **PASS** | len=6128.5 m |
+| 276 | MapsSweep | MAP-ARG-01: rich curves (>= 800 deg) | **PASS** | turns=1128.5 deg |
+| 277 | MapsSweep | MAP-ARG-01: soft & hard guardrails populated | **PASS** | soft=961.0 hard=602.0 |
+| 278 | RoadClearance | MAP-ARG-01: zero trees/rocks/flora intruding on road | **PASS** | intrusions=0.0 |
+| 279 | MapsSweep | MAP-BGD-02: spawned on Layer-1 road (no void) | **PASS** | gap=0.2046 m |
+| 280 | MapsSweep | MAP-BGD-02: both wheels grounded at spawn | **PASS** | tire_gap=0.0021 m |
+| 281 | MapsSweep | MAP-BGD-02: trees loaded (>= 500) | **PASS** | trees=2258.0 |
+| 282 | MapsSweep | MAP-BGD-02: rocks loaded (>= 100) | **PASS** | rocks=145.0 |
+| 283 | MapsSweep | MAP-BGD-02: shrubs loaded (>= 200) | **PASS** | shrubs=661.0 |
+| 284 | MapsSweep | MAP-BGD-02: audience populated (>= 200) | **PASS** | aud=265.0 flags=32.0 tents=6.0 |
+| 285 | MapsSweep | MAP-BGD-02: finish arena grounded (zero void) | **PASS** |  |
+| 286 | MapsSweep | MAP-BGD-02: rocks resnapped onto terrain (> 0) | **PASS** | resnapped=145.0 |
+| 287 | MapsSweep | MAP-BGD-02: tree trunk colliders (>= 500) | **PASS** | tree_cols=818.0 |
+| 288 | MapsSweep | MAP-BGD-02: rock colliders == rocks | **PASS** | rock_cols=145.0 vs rocks=145.0 |
+| 289 | MapsSweep | MAP-BGD-02: big obstacles grounded (>= 6) | **PASS** | obs=16.0/16.0 |
+| 290 | MapsSweep | MAP-BGD-02: longer track (>= 5000m) | **PASS** | len=5271.6 m |
+| 291 | MapsSweep | MAP-BGD-02: rich curves (>= 800 deg) | **PASS** | turns=1077.9 deg |
+| 292 | MapsSweep | MAP-BGD-02: soft & hard guardrails populated | **PASS** | soft=1024.0 hard=327.0 |
+| 293 | RoadClearance | MAP-BGD-02: zero trees/rocks/flora intruding on road | **PASS** | intrusions=0.0 |
+| 294 | MapsSweep | MAP-BRA-03: spawned on Layer-1 road (no void) | **PASS** | gap=0.1852 m |
+| 295 | MapsSweep | MAP-BRA-03: both wheels grounded at spawn | **PASS** | tire_gap=0.0027 m |
+| 296 | MapsSweep | MAP-BRA-03: trees loaded (>= 500) | **PASS** | trees=2128.0 |
+| 297 | MapsSweep | MAP-BRA-03: rocks loaded (>= 100) | **PASS** | rocks=164.0 |
+| 298 | MapsSweep | MAP-BRA-03: shrubs loaded (>= 200) | **PASS** | shrubs=664.0 |
+| 299 | MapsSweep | MAP-BRA-03: audience populated (>= 200) | **PASS** | aud=360.0 flags=46.0 tents=8.0 |
+| 300 | MapsSweep | MAP-BRA-03: finish arena grounded (zero void) | **PASS** |  |
+| 301 | MapsSweep | MAP-BRA-03: rocks resnapped onto terrain (> 0) | **PASS** | resnapped=164.0 |
+| 302 | MapsSweep | MAP-BRA-03: tree trunk colliders (>= 500) | **PASS** | tree_cols=971.0 |
+| 303 | MapsSweep | MAP-BRA-03: rock colliders == rocks | **PASS** | rock_cols=164.0 vs rocks=164.0 |
+| 304 | MapsSweep | MAP-BRA-03: big obstacles grounded (>= 6) | **PASS** | obs=19.0/19.0 |
+| 305 | MapsSweep | MAP-BRA-03: longer track (>= 5000m) | **PASS** | len=6519.1 m |
+| 306 | MapsSweep | MAP-BRA-03: rich curves (>= 800 deg) | **PASS** | turns=839.1 deg |
+| 307 | MapsSweep | MAP-BRA-03: soft & hard guardrails populated | **PASS** | soft=996.0 hard=636.0 |
+| 308 | RoadClearance | MAP-BRA-03: zero trees/rocks/flora intruding on road | **PASS** | intrusions=0.0 |
+| 309 | MapsSweep | MAP-IND-04: spawned on Layer-1 road (no void) | **PASS** | gap=0.296 m |
+| 310 | MapsSweep | MAP-IND-04: both wheels grounded at spawn | **PASS** | tire_gap=0.0028 m |
+| 311 | MapsSweep | MAP-IND-04: trees loaded (>= 500) | **PASS** | trees=2066.0 |
+| 312 | MapsSweep | MAP-IND-04: rocks loaded (>= 100) | **PASS** | rocks=150.0 |
+| 313 | MapsSweep | MAP-IND-04: shrubs loaded (>= 200) | **PASS** | shrubs=673.0 |
+| 314 | MapsSweep | MAP-IND-04: audience populated (>= 200) | **PASS** | aud=250.0 flags=24.0 tents=4.0 |
+| 315 | MapsSweep | MAP-IND-04: finish arena grounded (zero void) | **PASS** |  |
+| 316 | MapsSweep | MAP-IND-04: rocks resnapped onto terrain (> 0) | **PASS** | resnapped=150.0 |
+| 317 | MapsSweep | MAP-IND-04: tree trunk colliders (>= 500) | **PASS** | tree_cols=860.0 |
+| 318 | MapsSweep | MAP-IND-04: rock colliders == rocks | **PASS** | rock_cols=150.0 vs rocks=150.0 |
+| 319 | MapsSweep | MAP-IND-04: big obstacles grounded (>= 6) | **PASS** | obs=19.0/19.0 |
+| 320 | MapsSweep | MAP-IND-04: longer track (>= 5000m) | **PASS** | len=7239.3 m |
+| 321 | MapsSweep | MAP-IND-04: rich curves (>= 800 deg) | **PASS** | turns=851.6 deg |
+| 322 | MapsSweep | MAP-IND-04: soft & hard guardrails populated | **PASS** | soft=1223.0 hard=549.0 |
+| 323 | RoadClearance | MAP-IND-04: zero trees/rocks/flora intruding on road | **PASS** | intrusions=0.0 |
+| 324 | MapsSweep | MAP-ITA-05: spawned on Layer-1 road (no void) | **PASS** | gap=0.1852 m |
+| 325 | MapsSweep | MAP-ITA-05: both wheels grounded at spawn | **PASS** | tire_gap=0.0025 m |
+| 326 | MapsSweep | MAP-ITA-05: trees loaded (>= 500) | **PASS** | trees=1929.0 |
+| 327 | MapsSweep | MAP-ITA-05: rocks loaded (>= 100) | **PASS** | rocks=185.0 |
+| 328 | MapsSweep | MAP-ITA-05: shrubs loaded (>= 200) | **PASS** | shrubs=670.0 |
+| 329 | MapsSweep | MAP-ITA-05: audience populated (>= 200) | **PASS** | aud=342.0 flags=38.0 tents=6.0 |
+| 330 | MapsSweep | MAP-ITA-05: finish arena grounded (zero void) | **PASS** |  |
+| 331 | MapsSweep | MAP-ITA-05: rocks resnapped onto terrain (> 0) | **PASS** | resnapped=185.0 |
+| 332 | MapsSweep | MAP-ITA-05: tree trunk colliders (>= 500) | **PASS** | tree_cols=818.0 |
+| 333 | MapsSweep | MAP-ITA-05: rock colliders == rocks | **PASS** | rock_cols=185.0 vs rocks=185.0 |
+| 334 | MapsSweep | MAP-ITA-05: big obstacles grounded (>= 6) | **PASS** | obs=17.0/17.0 |
+| 335 | MapsSweep | MAP-ITA-05: longer track (>= 5000m) | **PASS** | len=5833.2 m |
+| 336 | MapsSweep | MAP-ITA-05: rich curves (>= 800 deg) | **PASS** | turns=1232.0 deg |
+| 337 | MapsSweep | MAP-ITA-05: soft & hard guardrails populated | **PASS** | soft=789.0 hard=729.0 |
+| 338 | RoadClearance | MAP-ITA-05: zero trees/rocks/flora intruding on road | **PASS** | intrusions=0.0 |
+| 339 | MapsSweep | MAP-ENG-06: spawned on Layer-1 road (no void) | **PASS** | gap=0.1895 m |
+| 340 | MapsSweep | MAP-ENG-06: both wheels grounded at spawn | **PASS** | tire_gap=0.0024 m |
+| 341 | MapsSweep | MAP-ENG-06: trees loaded (>= 500) | **PASS** | trees=1925.0 |
+| 342 | MapsSweep | MAP-ENG-06: rocks loaded (>= 100) | **PASS** | rocks=174.0 |
+| 343 | MapsSweep | MAP-ENG-06: shrubs loaded (>= 200) | **PASS** | shrubs=673.0 |
+| 344 | MapsSweep | MAP-ENG-06: audience populated (>= 200) | **PASS** | aud=288.0 flags=34.0 tents=6.0 |
+| 345 | MapsSweep | MAP-ENG-06: finish arena grounded (zero void) | **PASS** |  |
+| 346 | MapsSweep | MAP-ENG-06: rocks resnapped onto terrain (> 0) | **PASS** | resnapped=174.0 |
+| 347 | MapsSweep | MAP-ENG-06: tree trunk colliders (>= 500) | **PASS** | tree_cols=922.0 |
+| 348 | MapsSweep | MAP-ENG-06: rock colliders == rocks | **PASS** | rock_cols=174.0 vs rocks=174.0 |
+| 349 | MapsSweep | MAP-ENG-06: big obstacles grounded (>= 6) | **PASS** | obs=16.0/16.0 |
+| 350 | MapsSweep | MAP-ENG-06: longer track (>= 5000m) | **PASS** | len=5519.7 m |
+| 351 | MapsSweep | MAP-ENG-06: rich curves (>= 800 deg) | **PASS** | turns=980.3 deg |
+| 352 | MapsSweep | MAP-ENG-06: soft & hard guardrails populated | **PASS** | soft=872.0 hard=576.0 |
+| 353 | RoadClearance | MAP-ENG-06: zero trees/rocks/flora intruding on road | **PASS** | intrusions=0.0 |
+| 354 | MapsSweep | Distinct track lengths across maps (>= 5) | **PASS** | lengths=[5270.0, 5520.0, 5830.0, 6130.0, 6520.0, 7240.0] |
+| 355 | MapsSweep | Distinct default weather across maps (>= 3) | **PASS** | weathers=['alpine_snow', 'clear', 'overcast', 'valley_fog', 'wet_mud'] |
+| 356 | MapsSweep | Organic varied audience counts per map (>= 4 distinct) | **PASS** | counts=[250.0, 265.0, 288.0, 332.0, 342.0, 360.0] |
+| 357 | DominationPolish | Distinct per-map cinematic color grades (6/6) | **PASS** | grades=['Cold Himalayan Summit Cinema', 'Dolomite Warm Limestone & Storm', 'Moody Lake District Wet Slate', 'Patagonian Golden Alpine', 'Tropical Emerald & Laterite Film', 'Vibrant Sun-Drenched Freeride'] |
+| 358 | DominationPolish | Distinct per-map White Balance Kelvin (>= 5) | **PASS** | wb_k=[5300.0, 5450.0, 5750.0, 5950.0, 6550.0, 6800.0] |
+| 359 | Graphics2026 | ACES Filmic tonemapping enabled | **PASS** |  |
+| 360 | Graphics2026 | Cool sky ambient bounce active | **PASS** |  |
+| 361 | Graphics2026 | Height valley fog & 3D mist active | **PASS** |  |
+| 362 | Graphics2026 | Volumetric cloud sky shader active | **PASS** |  |
+| 363 | Graphics2026 | Glow HDR threshold (>= 1.05) | **PASS** | thr=1.52 |
+| 364 | Graphics2026 | Sun shadows 4 parallel splits | **PASS** |  |
+| 365 | Graphics2026 | Structure lights (>= 6) | **PASS** | lights=23 |
+| 366 | Graphics2026 | Volumetric god-ray light beams (>= 3) | **PASS** | beams=9 |
+| 367 | Graphics2026 | Multi-layer PBR terrain & road shaders | **PASS** |  |
+| 368 | Graphics2026 | Towering trees max height (>= 18m) | **PASS** | max_h=38.9 m |
+| 369 | Graphics2026 | Rider PBR materials upgraded (>= 6) | **PASS** | count=11 |
+| 370 | Graphics2026 | Bike PBR materials upgraded (>= 8) | **PASS** | count=39 |
+| 371 | Screenshots | All 8 screenshots recorded | **PASS** | count=8 |
+| 372 | Screenshots | Valid PNG: 01_riding_side_ortho.png | **PASS** | 1236 KB |
+| 373 | Screenshots | Valid PNG: 02_cockpit_grip_braking.png | **PASS** | 1251 KB |
+| 374 | Screenshots | Valid PNG: 03_startline_straddle.png | **PASS** | 1248 KB |
+| 375 | Screenshots | Valid PNG: 04_downhill_riding_mud_puddles.png | **PASS** | 912 KB |
+| 376 | Screenshots | Valid PNG: 05_airborne_whip_jump.png | **PASS** | 1162 KB |
+| 377 | Screenshots | Valid PNG: 06_offbike_walk_push.png | **PASS** | 1220 KB |
+| 378 | Screenshots | Valid PNG: 07_crash_ragdoll_tumble.png | **PASS** | 1164 KB |
+| 379 | Screenshots | Valid PNG: 08_podium_victory_snow.png | **PASS** | 684 KB |
+| 380 | WorldShots | All 9 world/UI/contact shots recorded | **PASS** | count=9 |
+| 381 | WorldShots | Valid PNG: map_01_ARG.png | **PASS** | 1028 KB |
+| 382 | WorldShots | Valid PNG: map_02_BGD.png | **PASS** | 1316 KB |
+| 383 | WorldShots | Valid PNG: map_03_BRA.png | **PASS** | 1254 KB |
+| 384 | WorldShots | Valid PNG: map_04_IND.png | **PASS** | 1050 KB |
+| 385 | WorldShots | Valid PNG: map_05_ITA.png | **PASS** | 1058 KB |
+| 386 | WorldShots | Valid PNG: map_06_ENG.png | **PASS** | 1077 KB |
+| 387 | WorldShots | Valid PNG: 09_finish_arena_audience.png | **PASS** | 748 KB |
+| 388 | WorldShots | Valid PNG: 10_contact_closeup_tires_boots.png | **PASS** | 1138 KB |
+| 389 | WorldShots | Valid PNG: 11_weather_ui_switch.png | **PASS** | 509 KB |
+| 390 | MidTrackShots | All 6 mid-track shots recorded | **PASS** | count=6 |
+| 391 | MidTrackShots | Valid PNG: mid_01_ARG.png | **PASS** | 1339 KB |
+| 392 | MidTrackShots | Valid PNG: mid_02_BGD.png | **PASS** | 1287 KB |
+| 393 | MidTrackShots | Valid PNG: mid_03_BRA.png | **PASS** | 1236 KB |
+| 394 | MidTrackShots | Valid PNG: mid_04_IND.png | **PASS** | 844 KB |
+| 395 | MidTrackShots | Valid PNG: mid_05_ITA.png | **PASS** | 1282 KB |
+| 396 | MidTrackShots | Valid PNG: mid_06_ENG.png | **PASS** | 1066 KB |
+| 397 | Screenshots | INTERACTION_PHYSICS_SHOWCASE.png exists | **PASS** |  |
+| 398 | WorldShots | WORLD_BIOMES_AUDIENCE_SHOWCASE.png exists | **PASS** |  |
+| 399 | MidTrackShots | MIDTRACK_BIOMES_SHOWCASE.png exists | **PASS** |  |
+| 400 | CodeQuality | No deprecated API in DownhillBikePhysics.gd | **PASS** |  |

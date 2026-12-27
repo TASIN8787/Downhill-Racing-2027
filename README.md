@@ -13,24 +13,24 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v1.0.1-DFFF00?style=for-the-badge&logoColor=0C0F14" alt="Release v1.0.1" />
+  <img src="https://img.shields.io/badge/Release-v1.0.2-DFFF00?style=for-the-badge&logoColor=0C0F14" alt="Release v1.0.2" />
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-00E5FF?style=for-the-badge" alt="Windows x64" />
   <img src="https://img.shields.io/badge/Engine-Godot%204.8%20%2B%20Jolt%203D-1A222D?style=for-the-badge" alt="Godot 4.8" />
-  <img src="https://img.shields.io/badge/Audit-375%2F375%20PASS-22C55E?style=for-the-badge" alt="375/375 Audit PASS" />
-  <img src="https://img.shields.io/badge/FPS-57--60%20%40%20720p%20%2F%20671%20MB%20Setup-00E5FF?style=for-the-badge" alt="57-60 FPS" />
+  <img src="https://img.shields.io/badge/Audit-400%2F400%20PASS-22C55E?style=for-the-badge" alt="400/400 Audit PASS" />
+  <img src="https://img.shields.io/badge/FPS-59.3--60.0%20%40%20720p%20%2F%20690%20MB%20Setup-00E5FF?style=for-the-badge" alt="59.3-60.0 FPS" />
 </p>
 
 ---
 
-## Download & Install (Release v1.0.1)
+## Download & Install (Release v1.0.2)
 
-1. Go to the **[Releases](https://github.com/TASIN8787/Downhill-Racing-2027/releases/tag/v1.0.1)** page.
+1. Go to the **[Releases](https://github.com/TASIN8787/Downhill-Racing-2027/releases/tag/v1.0.2)** page.
 2. Download the **single installer file**:
-   - **`DownhillRacing2027-Setup-1.0.1-win64.exe`** (**670.78 MB** — down 5× from v1.0.0 after VRAM texture compression!)
+   - **`DownhillRacing2027-Setup-1.0.2-win64.exe`** (**690.44 MB** — cross-device performance overhaul, Adaptive Dynamic Resolution & custom audio/voice engine!)
    *(Optional: verify integrity with `SHA256SUMS.txt`.)*
-3. Double-click **`DownhillRacing2027-Setup-1.0.1-win64.exe`** (per-user install, no administrator privileges required) and launch **Downhill Racing 2027** from the Start Menu or Desktop shortcut.
-   - **Default Mode (GL Compatibility):** Safe, smooth **56–60 FPS** on **Intel Iris Xe** and integrated GPUs.
-   - **Ultra RTX Mode (`Forward+`):** Launch via **Start Menu → Downhill Racing 2027 (Ultra RTX Forward+)** on dedicated NVIDIA RTX / AMD RX GPUs for SSAO, SSIL, SDFGI, and volumetric fog.
+3. Double-click **`DownhillRacing2027-Setup-1.0.2-win64.exe`** (per-user install, no administrator privileges required) and launch **Downhill Racing 2027** from the Start Menu or Desktop shortcut.
+   - **Default Mode (GL Compatibility):** Safe, smooth **59.3–60.0 avg FPS** at `1280×720` on **Intel Iris Xe** and integrated GPUs (with auto-tiering & Adaptive Dynamic Resolution across UHD/Vega/GTX/RTX laptops & PCs).
+   - **Ultra RTX Mode (`Forward+`):** Launch via **Start Menu → Downhill Racing 2027 (Ultra RTX Forward+)** on dedicated NVIDIA RTX / AMD RX GPUs for SSAO and light volumetric fog.
 
 > **SmartScreen Note:** This community build is currently **unsigned**, so Windows SmartScreen may show an *Unknown publisher* prompt. Verify the download using `SHA256SUMS.txt` on the release page before clicking *More info → Run anyway*.
 

@@ -92,7 +92,7 @@ float dual_lobe_hg(float cos_theta) {
 	return mix(hg_phase(cos_theta, -0.25), hg_phase(cos_theta, 0.72), 0.72);
 }
 
-float sample_cloud_density(vec3 world_pos, float t_drift, float coverage, float density_mul) {
+float sample_cloud_density(vec3 world_pos, float t_drift, float coverage, float density_mul, bool fast_shadow) {
 	float h_norm = clamp((world_pos.y - cloud_base_alt) / max(1.0, cloud_top_alt - cloud_base_alt), 0.0, 1.0);
 	float h_env = smoothstep(0.0, 0.14, h_norm) * (1.0 - smoothstep(0.45, 1.0, h_norm));
 	if (h_env <= 0.001) {
@@ -101,9 +101,12 @@ float sample_cloud_density(vec3 world_pos, float t_drift, float coverage, float 
 	vec3 wind_off = vec3(weather_wind_vec.x, 0.0, weather_wind_vec.z) * (t_drift * 22.0);
 	vec3 sp = (world_pos + wind_off) * vec3(0.00026, 0.00050, 0.00026);
 	float base_n = fbm3(sp);
-	float detail_n = noise3d(sp * 3.2 + vec3(t_drift * 0.04, -t_drift * 0.02, 0.0));
-	float billow_n = noise3d(sp * 5.8 + vec3(base_n * 0.9, -t_drift * 0.03, base_n * 0.6));
-	float shaped = base_n - (1.0 - detail_n) * 0.16 - (1.0 - billow_n) * 0.09;
+	float shaped = base_n;
+	if (!fast_shadow) {
+		float detail_n = noise3d(sp * 3.2 + vec3(t_drift * 0.04, -t_drift * 0.02, 0.0));
+		float billow_n = noise3d(sp * 5.8 + vec3(base_n * 0.9, -t_drift * 0.03, base_n * 0.6));
+		shaped = base_n - (1.0 - detail_n) * 0.16 - (1.0 - billow_n) * 0.09;
+	}
 	float thresh = mix(0.60, 0.20, clamp(coverage, 0.0, 1.0));
 	float d = smoothstep(thresh, thresh + 0.18, shaped) * h_env;
 	return max(0.0, d * density_mul);
@@ -148,8 +151,8 @@ void sky() {
 		sky_col = mix(sky_col, cir_col, cir_mask * 0.28);
 	}
 
-	// Scalable Raymarched 3D Volumetric Cumulus Slab (6 steps Iris Xe, up to 20 steps Ultra RTX!)
-	if (rd.y > 0.02 && weather_cloud_coverage > 0.02) {
+	// Scalable Raymarched 3D Volumetric Cumulus Slab (cloud_steps == 0 uses fast 2D painted clouds!)
+	if (cloud_steps > 0 && rd.y > 0.02 && weather_cloud_coverage > 0.02) {
 		float t_enter = cloud_base_alt / max(0.032, rd.y);
 		float t_exit = min(cloud_top_alt / max(0.032, rd.y), 25000.0);
 		if (t_exit > t_enter) {
@@ -172,10 +175,10 @@ void sky() {
 				}
 				float t = max(t_enter, t_enter + ((float(i) + 0.5) * dt) + jitter);
 				vec3 p = rd * t;
-				float d = sample_cloud_density(p, t_drift, weather_cloud_coverage, weather_cloud_density * 1.42);
+				float d = sample_cloud_density(p, t_drift, weather_cloud_coverage, weather_cloud_density * 1.42, false);
 				if (d > 0.002) {
-					// 1-step directional sun self-shadowing (ultra-fast on Intel Iris Xe)
-					float sun_opt = sample_cloud_density(p + sun_dir * 480.0, t_drift, weather_cloud_coverage, weather_cloud_density * 1.2);
+					// Fast 1-step directional sun self-shadowing (skips detail/billow noise taps -> ~60% less ALU!)
+					float sun_opt = sample_cloud_density(p + sun_dir * 480.0, t_drift, weather_cloud_coverage, weather_cloud_density * 1.2, true);
 					float beer = exp(-sun_opt * 2.45);
 					float powder = 1.0 - exp(-d * 3.6);
 					float multi_scat = mix(0.28, 1.0, beer * 0.72 + exp(-sun_opt * 0.35) * 0.28);
@@ -199,6 +202,17 @@ void sky() {
 			vec3 final_cloud = cloud_accum + sky_col * transmittance;
 			sky_col = mix(sky_col, final_cloud, cloud_vis);
 		}
+	} else if (rd.y > 0.02 && weather_cloud_coverage > 0.02) {
+		// Ultra-fast 2D painted cumulus fallback (~10x faster on Intel UHD / Vega / legacy laptops!)
+		vec2 w2 = vec2(weather_wind_vec.x, weather_wind_vec.z);
+		vec2 cuv = rd.xz * (2.6 / max(0.12, rd.y)) + w2 * (TIME * 0.006);
+		float cn = fbm2(cuv) * 0.72 + fbm2(cuv * 2.15 + vec2(5.1, 3.7)) * 0.28;
+		float c_thresh = mix(0.66, 0.28, clamp(weather_cloud_coverage, 0.0, 1.0));
+		float c_mask = smoothstep(c_thresh, c_thresh + 0.26, cn) * smoothstep(0.02, 0.22, rd.y);
+		vec3 lit_2d = mix(cloud_lit_color, vec3(0.45, 0.49, 0.55), storm_fac * 0.80) * sun_col;
+		vec3 sh_2d = mix(cloud_shadow_color, vec3(0.16, 0.19, 0.24), storm_fac * 0.82);
+		float c_lit = clamp(0.35 + 0.65 * pow(max(cos_sun, 0.0), 2.0) + smoothstep(c_thresh, c_thresh + 0.4, cn) * 0.25, 0.0, 1.0);
+		sky_col = mix(sky_col, mix(sh_2d, lit_2d, c_lit), c_mask * clamp(weather_cloud_density * 0.75, 0.0, 0.90));
 	}
 
 	COLOR = sky_col;

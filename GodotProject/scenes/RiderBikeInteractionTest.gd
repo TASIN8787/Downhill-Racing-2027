@@ -35,8 +35,12 @@ var _mblur_layer: CanvasLayer
 var _mblur_mat: ShaderMaterial
 var _remote_racers: Dictionary = {} # peer_id -> NPCRacer
 var _bench_solo_mode: bool = false
+var _bench_frames_target: int = 0
+var _bench_warmup_left: int = 60
+var _bench_deltas: PackedFloat64Array = PackedFloat64Array()
 var _controller_bindings_count: int = 0
 var _last_ai_hit_ok: bool = false
+var _npc_was_ahead: Dictionary = {}
 
 var _in_main_menu: bool = false
 var _map_idx: int = 0
@@ -229,7 +233,7 @@ func _ready() -> void:
 	cam_rig.base_chase_fov = quality_mgr.camera_fov
 	cam_rig.camera_style = quality_mgr.camera_style
 
-	quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport())
+	quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport(), cam_rig)
 
 	if is_instance_valid(racer.bike_physics):
 		racer.bike_physics.out_of_bounds_recovered.connect(_on_oob_recovered)
@@ -262,6 +266,8 @@ func _parse_cmdline() -> void:
 			_verify_part = int(args[i + 1])
 		elif args[i] == "--bench-solo":
 			_bench_solo_mode = true
+		elif args[i] == "--bench-frames" and i + 1 < args.size():
+			_bench_frames_target = maxi(30, int(args[i + 1]))
 
 func _on_oob_recovered(_reason: String) -> void:
 	if quick_ui != null:
@@ -359,7 +365,9 @@ func _boot_bench_solo() -> void:
 		npc_mgr.spawn_grid(racer.char_index, map_loader, 42)
 		npc_mgr.start_race()
 	cam_rig.snap_to_mode(RacerCameraRig.CamMode.CHASE)
-	print("[BENCH SOLO] Live 6-rider active downhill race running on MAP-ARG-01!")
+	_bench_warmup_left = 60
+	_bench_deltas.clear()
+	print("[BENCH SOLO] Live 6-rider active downhill race running on MAP-ARG-01! target_frames=%d" % _bench_frames_target)
 
 func _clear_remote_racers() -> void:
 	for pid in _remote_racers.keys():
@@ -477,6 +485,7 @@ func _on_ui_sound_requested(kind: String) -> void:
 
 func _on_player_bike_crashed(_spd: float, _pos: Vector3) -> void:
 	if audio_engine != null:
+		audio_engine.play_bike_collision(12.0, false)
 		audio_engine.play_crash()
 	if haptics != null:
 		haptics.pulse_crash()
@@ -488,7 +497,12 @@ func _on_ai_struck_player(npc_name: String, side: float, heavy: bool) -> void:
 	if cam_rig != null:
 		cam_rig.trigger_camera_shake(0.65 if heavy else 0.42)
 	if audio_engine != null:
-		audio_engine.play_combat_hit(heavy)
+		var atk_idx: int = NPCRacerManager.RIDER_NAMES.find(npc_name)
+		var atk_female: bool = DownhillAudioEngine.is_char_female(atk_idx) if atk_idx >= 0 else false
+		if heavy:
+			audio_engine.play_kick(true, atk_female, true)
+		else:
+			audio_engine.play_punch(true, atk_female, true)
 	if haptics != null:
 		haptics.pulse_got_hit(heavy)
 	if quick_ui != null and not _verify_mode:
@@ -508,16 +522,21 @@ func _on_player_obstacle_collided(impact_v: float, is_soft: bool, _side: float) 
 		haptics.pulse_collision(impact_v, is_soft)
 	if cam_rig != null and impact_v > 2.5:
 		cam_rig.trigger_camera_shake(clampf(impact_v / (24.0 if is_soft else 14.0), 0.10, 0.48))
-	if audio_engine != null and not is_soft and impact_v > 2.2:
-		audio_engine.play_landing(impact_v * 0.75)
+	if audio_engine != null and impact_v > 1.4:
+		audio_engine.play_bike_collision(impact_v, is_soft)
 
 func _on_player_bike_bumped(intensity: float, _side: float) -> void:
+	if audio_engine != null:
+		audio_engine.play_bike_bump(intensity)
 	if haptics != null:
 		haptics.pulse_bike_bump(intensity)
 	if cam_rig != null:
 		cam_rig.trigger_camera_shake(clampf(intensity * 0.28, 0.08, 0.28))
 
 func _on_player_bike_hopped() -> void:
+	if audio_engine != null:
+		audio_engine.play_hop()
+		audio_engine.play_midair_launch()
 	if haptics != null:
 		haptics.pulse_hop()
 
@@ -532,45 +551,48 @@ func _on_graphics_setting_changed(key: String, value: Variant) -> void:
 			quality_mgr.display_mode = clampi(int(value), 0, 2)
 			quality_mgr.apply_display_settings(_verify_mode or _bench_solo_mode)
 		"quality_tier":
-			quality_mgr.apply_tier(int(value), weather_sys, map_loader, racer.wheel_vfx, get_viewport(), true)
+			quality_mgr.apply_tier(int(value), weather_sys, map_loader, racer.wheel_vfx, get_viewport(), true, cam_rig)
 		"render_scale":
 			quality_mgr.render_scale = float(value)
-			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport())
+			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport(), cam_rig)
 		"shadow_quality":
 			quality_mgr.shadow_quality = int(value)
-			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport())
+			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport(), cam_rig)
 		"vegetation_density":
 			quality_mgr.vegetation_density = float(value)
-			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport())
+			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport(), cam_rig)
 		"draw_distance_scale":
 			quality_mgr.draw_distance_scale = float(value)
-			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport())
+			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport(), cam_rig)
 		"pom_quality":
 			quality_mgr.pom_quality = int(value)
-			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport())
+			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport(), cam_rig)
 		"cloud_quality":
 			quality_mgr.cloud_quality = int(value)
-			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport())
+			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport(), cam_rig)
 		"bloom_level":
 			quality_mgr.bloom_level = int(value)
-			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport())
+			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport(), cam_rig)
 		"motion_blur_level":
 			quality_mgr.motion_blur_level = int(value)
 			quality_mgr.motion_blur_enabled = (int(value) > 0)
 			if not quality_mgr.motion_blur_enabled and _mblur_layer != null:
 				_mblur_layer.visible = false
-			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport())
+			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport(), cam_rig)
 		"anisotropic_level":
 			quality_mgr.anisotropic_level = clampi(int(value), 0, 4)
-			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport())
+			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport(), cam_rig)
 		"aa_mode":
 			quality_mgr.aa_mode = clampi(int(value), 0, 3)
-			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport())
+			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport(), cam_rig)
 		"white_balance_mode":
 			quality_mgr.white_balance_mode = clampi(int(value), 0, 3)
-			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport())
+			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport(), cam_rig)
 			if main_menu != null and weather_sys != null:
 				main_menu.set_active_grade_label(weather_sys.active_grade_name, weather_sys.active_wb_temp_k)
+		"dynamic_res_enabled":
+			quality_mgr.dynamic_res_enabled = bool(value)
+			quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport(), cam_rig)
 		"music_volume":
 			quality_mgr.music_volume = clampf(float(value), 0.0, 1.0)
 			if audio_engine != null:
@@ -746,18 +768,22 @@ func _on_stunt_completed(stunt_name: String, pts: int) -> void:
 		quick_ui.show_action_popup("%s  +%d PTS" % [stunt_name, pts], Color("#38BDF8"))
 
 func _on_combat_strike(side: float, kind: String, _world_pos: Vector3) -> void:
-	if audio_engine != null:
-		audio_engine.play_combat_whoosh()
+	var is_kick: bool = kind.begins_with("kick")
+	var is_female: bool = DownhillAudioEngine.is_char_female(racer.char_index)
 	if haptics != null:
-		haptics.pulse_combat_swing(kind.begins_with("kick"))
-	if npc_mgr == null:
-		return
-	var res: Dictionary = npc_mgr.handle_player_combat_strike(side, kind, racer.bike_physics.global_transform)
-	if bool(res.get("hit", false)):
+		haptics.pulse_combat_swing(is_kick)
+	var res: Dictionary = {"hit": false, "name": "", "heavy": is_kick}
+	if npc_mgr != null:
+		res = npc_mgr.handle_player_combat_strike(side, kind, racer.bike_physics.global_transform)
+	var did_hit: bool = bool(res.get("hit", false))
+	if audio_engine != null:
+		if is_kick:
+			audio_engine.play_kick(did_hit, is_female, false)
+		else:
+			audio_engine.play_punch(did_hit, is_female, false)
+	if did_hit:
 		_takedowns += 1
 		_trick_score += 500
-		if audio_engine != null:
-			audio_engine.play_combat_hit(bool(res.get("heavy", false)))
 		if haptics != null:
 			haptics.pulse_combat_hit(bool(res.get("heavy", false)))
 		if quick_ui != null and not _verify_mode:
@@ -766,11 +792,12 @@ func _on_combat_strike(side: float, kind: String, _world_pos: Vector3) -> void:
 
 func _start_race_countdown() -> void:
 	_countdown_active = true
-	_countdown_timer = 3.2
+	_countdown_timer = 3.0
 	_countdown_last_lbl = ""
 	_go_flash_timer = 0.0
 	_player_finished = false
 	_player_finish_time = 0.0
+	_npc_was_ahead.clear()
 	if is_instance_valid(racer.bike_physics):
 		racer.bike_physics.controls_enabled = false
 	if npc_mgr != null:
@@ -805,6 +832,7 @@ func _reset_run_stats() -> void:
 	_player_finished = false
 	_player_finish_time = 0.0
 	_finish_delay_timer = 0.0
+	_npc_was_ahead.clear()
 
 func _on_pause_toggled(paused: bool) -> void:
 	if _verify_mode or _loading_map:
@@ -1043,7 +1071,7 @@ func _physics_process(delta: float) -> void:
 				_countdown_last_lbl = disp
 				quick_ui.show_countdown(disp, Color("#FACC15"))
 				if audio_engine != null:
-					audio_engine.play_countdown(false)
+					audio_engine.play_countdown_step(disp)
 				if haptics != null:
 					haptics.pulse_countdown(false)
 		else:
@@ -1051,7 +1079,7 @@ func _physics_process(delta: float) -> void:
 			_go_flash_timer = 0.85
 			quick_ui.show_countdown("GO!", Color("#22C55E"))
 			if audio_engine != null:
-				audio_engine.play_countdown(true)
+				audio_engine.play_countdown_step("GO!")
 			if haptics != null:
 				haptics.pulse_countdown(true)
 			racer.bike_physics.controls_enabled = true
@@ -1064,6 +1092,26 @@ func _physics_process(delta: float) -> void:
 	if npc_mgr != null and not map_loader.current_map_id.is_empty():
 		var p_prog_live: float = map_loader.get_track_progress_01(racer.bike_physics.global_position)
 		npc_mgr.step_all(delta, map_loader, racer.bike_physics, _run_time_sec, p_prog_live)
+		if audio_engine != null and not _countdown_active and _run_time_sec > 2.0 and not _player_finished:
+			var p_pos_ov: Vector3 = racer.bike_physics.global_position
+			var p_spd_ov: float = racer.bike_physics.speed_mps
+			var p_female_ov: bool = DownhillAudioEngine.is_char_female(racer.char_index)
+			for npc_ov in npc_mgr.npcs:
+				if not is_instance_valid(npc_ov) or npc_ov.is_finished:
+					continue
+				var nid: int = npc_ov.get_instance_id()
+				var is_ahead: bool = npc_ov.progress_01 > p_prog_live
+				if _npc_was_ahead.has(nid):
+					var was_ahead: bool = bool(_npc_was_ahead[nid])
+					var dist_m: float = p_pos_ov.distance_to(npc_ov.global_position)
+					if was_ahead and (p_prog_live > npc_ov.progress_01 + 0.0004) and dist_m < 24.0 and p_spd_ov > 5.0:
+						audio_engine.play_overtake_voice(p_female_ov, false)
+						_npc_was_ahead[nid] = false
+					elif (not was_ahead) and (npc_ov.progress_01 > p_prog_live + 0.0004) and dist_m < 20.0 and npc_ov.speed_mps > 5.0:
+						audio_engine.play_overtake_voice(DownhillAudioEngine.is_char_female(npc_ov.char_idx), true)
+						_npc_was_ahead[nid] = true
+				else:
+					_npc_was_ahead[nid] = is_ahead
 	if mp_mgr != null and mp_mgr.is_active:
 		var bp_m := racer.bike_physics
 		var p_prog_m: float = map_loader.get_track_progress_01(bp_m.global_position)
@@ -1072,6 +1120,40 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if quick_ui == null or racer == null or map_loader == null or map_loader.current_map_id.is_empty():
 		return
+	if quality_mgr != null:
+		quality_mgr.update_dynamic_resolution(delta, get_viewport(), (not _in_main_menu) and (not _is_paused) and (not _verify_mode) and (not _loading_map))
+	if _bench_solo_mode and _bench_frames_target > 0:
+		if _bench_warmup_left > 0:
+			_bench_warmup_left -= 1
+		else:
+			_bench_deltas.append(delta)
+			if _bench_deltas.size() >= _bench_frames_target:
+				var sum_d: float = 0.0
+				var sorted_d: Array[float] = []
+				for dv in _bench_deltas:
+					sum_d += dv
+					sorted_d.append(dv)
+				sorted_d.sort()
+				var avg_d: float = sum_d / maxf(1.0, float(sorted_d.size()))
+				var p1_idx: int = clampi(int(float(sorted_d.size()) * 0.99), 0, sorted_d.size() - 1)
+				var p1_d: float = maxf(0.0001, sorted_d[p1_idx])
+				var vp_rid: RID = get_viewport().get_viewport_rid()
+				var draws: int = RenderingServer.viewport_get_render_info(vp_rid, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
+				var prims: int = RenderingServer.viewport_get_render_info(vp_rid, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)
+				var vram_mb: float = float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)) / (1024.0 * 1024.0)
+				print("[BENCH RESULT] avg_fps=%.1f p1_low_fps=%.1f avg_mspf=%.2f draw_calls=%d primitives=%d vram_mb=%.1f scale=%.2f tier=%s hw=\"%s\"" % [
+					1.0 / maxf(0.0001, avg_d),
+					1.0 / p1_d,
+					avg_d * 1000.0,
+					draws,
+					prims,
+					vram_mb,
+					get_viewport().scaling_3d_scale,
+					quality_mgr.get_tier_display_name(),
+					quality_mgr.get_hardware_summary(),
+				])
+				get_tree().quit(0)
+				return
 	# Drive full-screen speed peripheral Motion Blur — hide CanvasLayer completely when idle so OpenGL skips backbuffer blit!
 	if _mblur_mat != null and _mblur_layer != null:
 		var mb_active: bool = (not _in_main_menu) and (not _is_paused) and (not _photo_mode) and (quality_mgr != null and quality_mgr.motion_blur_enabled)
@@ -1090,7 +1172,9 @@ func _process(delta: float) -> void:
 		var prog_aud: float = map_loader.get_track_progress_01(racer.bike_physics.global_position)
 		var crowd_prox: float = clampf((0.06 - prog_aud) / 0.06, 0.0, 1.0)
 		crowd_prox = maxf(crowd_prox, clampf((prog_aud - 0.91) / 0.07, 0.0, 1.0))
-		audio_engine.update_physics_audio(delta, racer.bike_physics, _in_main_menu, _is_paused, crowd_prox)
+		var wx_rain_01: float = weather_sys._cur_rain if weather_sys != null else 0.0
+		var wx_id_aud: String = weather_sys.current_preset.id if (weather_sys != null and weather_sys.current_preset != null) else "clear"
+		audio_engine.update_physics_audio(delta, racer.bike_physics, _in_main_menu, _is_paused, crowd_prox, wx_rain_01, wx_id_aud)
 	if haptics != null:
 		haptics.update_continuous(delta, racer.bike_physics, (not _in_main_menu) and (not _is_paused) and (not _photo_mode))
 	if _in_main_menu:
@@ -1158,11 +1242,11 @@ func _process(delta: float) -> void:
 				_player_finished = true
 				_player_finish_time = _run_time_sec
 				_finish_delay_timer = 0.75
-				if audio_engine != null:
-					audio_engine.play_finish_fanfare()
 				var pl_nm_f: String = NPCRacerManager.RIDER_NAMES[posmod(racer.char_index, NPCRacerManager.RIDER_NAMES.size())]
 				var st_f: Array = npc_mgr.get_live_standings(pl_nm_f, prog_01, true, _player_finish_time) if npc_mgr != null else []
 				var rk_f: int = npc_mgr.get_player_rank(st_f) if npc_mgr != null else 1
+				if audio_engine != null:
+					audio_engine.play_victory_voice(rk_f == 1)
 				if quick_ui != null:
 					quick_ui.show_action_popup("FINISH!  %s PLACE" % _fmt_ordinal(rk_f), Color("#FACC15"))
 			if _finish_delay_timer > 0.0:
@@ -1545,6 +1629,8 @@ func _run_automated_verification() -> void:
 	var aa_ok: bool = bool(prev_phys.get("aa_ok", false))
 	var fps_hidden_by_default: bool = bool(prev_phys.get("fps_hidden_by_default", false))
 	var audio_engine_ok: bool = bool(prev_phys.get("audio_engine_ok", false))
+	var custom_audio_suite_ok: bool = bool(prev_phys.get("custom_audio_suite_ok", false))
+	var cross_device_opt_ok: bool = bool(prev_phys.get("cross_device_opt_ok", false))
 	var haptics_ok: bool = bool(prev_phys.get("haptics_ok", false))
 	var stylized_art_ok: bool = bool(prev_phys.get("stylized_art_ok", false))
 	var resolution_settings_ok: bool = bool(prev_phys.get("resolution_settings_ok", false))
@@ -1925,7 +2011,30 @@ func _run_automated_verification() -> void:
 		anisotropic_ok = (vp_t != null and vp_t.anisotropic_filtering_level == Viewport.ANISOTROPY_4X)
 		aa_ok = (vp_t != null and ((vp_t.screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA) if quality_mgr.is_forward_plus else (vp_t.msaa_3d == Viewport.MSAA_2X)))
 		fps_hidden_by_default = (not quality_mgr.show_fps) and (not quick_ui._hud_fps_panel.visible)
-		audio_engine_ok = (audio_engine != null and audio_engine.loaded_clip_count >= 20)
+		audio_engine_ok = (audio_engine != null and audio_engine.loaded_clip_count >= 30 and audio_engine.bgm_track_count == 4 and audio_engine.voice_clip_count == 9)
+		if audio_engine != null:
+			audio_engine.play_menu_music()
+			var bgm_menu_live: bool = audio_engine.is_bgm_playing()
+			audio_engine.play_race_music(0)
+			var bgm_race_live: bool = audio_engine.is_bgm_playing()
+			audio_engine.play_punch(true, false, false)
+			audio_engine.play_kick(true, true, false)
+			audio_engine.play_bike_collision(9.0, false)
+			audio_engine.play_midair_launch()
+			audio_engine.play_overtake_voice(false, false)
+			audio_engine.play_overtake_voice(true, false)
+			audio_engine.play_countdown_step("3")
+			audio_engine.play_countdown_step("GO!")
+			audio_engine.play_victory_voice(true)
+			audio_engine.update_physics_audio(0.016, racer.bike_physics, false, false, 0.2, 1.0, "heavy_rain")
+			custom_audio_suite_ok = bgm_menu_live and bgm_race_live and audio_engine.is_bgm_playing() and audio_engine.loaded_clip_count >= 30
+		cross_device_opt_ok = (
+			quality_mgr != null
+			and quality_mgr.get_hardware_summary().length() > 8
+			and weather_sys != null and weather_sys.has_method("set_particle_quality_scale")
+			and map_loader != null and map_loader.has_method("apply_shadow_tier")
+			and NPCRacer.ik_lod_scale >= 1.0
+		)
 		stylized_art_ok = (main_menu != null and main_menu._tex_logo != null and main_menu._tex_emblem != null and main_menu._tex_keyart != null)
 		resolution_settings_ok = (GraphicsQualityManager.RESOLUTION_PRESETS.size() >= 5 and GraphicsQualityManager.DISPLAY_MODE_NAMES.size() == 3)
 		supabase_mp_configured_ok = (mp_mgr != null and mp_mgr.is_cloud_configured())
@@ -2050,6 +2159,8 @@ func _run_automated_verification() -> void:
 		p2_phys["aa_ok"] = aa_ok
 		p2_phys["fps_hidden_by_default"] = fps_hidden_by_default
 		p2_phys["audio_engine_ok"] = audio_engine_ok
+		p2_phys["custom_audio_suite_ok"] = custom_audio_suite_ok
+		p2_phys["cross_device_opt_ok"] = cross_device_opt_ok
 		p2_phys["haptics_ok"] = haptics_ok
 		p2_phys["stylized_art_ok"] = stylized_art_ok
 		p2_phys["resolution_settings_ok"] = resolution_settings_ok
@@ -2503,6 +2614,8 @@ func _run_automated_verification() -> void:
 		"aa_ok": aa_ok,
 		"fps_hidden_by_default": fps_hidden_by_default,
 		"audio_engine_ok": audio_engine_ok,
+		"custom_audio_suite_ok": custom_audio_suite_ok,
+		"cross_device_opt_ok": cross_device_opt_ok,
 		"haptics_ok": haptics_ok,
 		"stylized_art_ok": stylized_art_ok,
 		"resolution_settings_ok": resolution_settings_ok,
@@ -2514,6 +2627,10 @@ func _run_automated_verification() -> void:
 	var env_g: Environment = weather_sys.env_res
 	var gfx_counts: Dictionary = _count_lights_and_fog(map_loader.current_root)
 	var wx_counts: Dictionary = _count_lights_and_fog(weather_sys)
+	var prev_sh_q: int = quality_mgr.shadow_quality if quality_mgr != null else 1
+	weather_sys.set_shadow_quality(3)
+	var sun_4_splits_ok: bool = weather_sys.sun_light != null and weather_sys.sun_light.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	weather_sys.set_shadow_quality(prev_sh_q)
 	report["graphics"] = {
 		"tonemap_aces": env_g != null and env_g.tonemap_mode == Environment.TONE_MAPPER_ACES,
 		"sky_ambient_bounce": env_g != null and env_g.ambient_light_source == Environment.AMBIENT_SOURCE_SKY,
@@ -2521,7 +2638,7 @@ func _run_automated_verification() -> void:
 		"volumetric_cloud_sky": weather_sys.sky_material != null and weather_sys.sky_material.shader != null,
 		"glow_enabled": env_g != null and env_g.glow_enabled,
 		"glow_hdr_threshold": snappedf(env_g.glow_hdr_threshold if env_g != null else 0.0, 0.01),
-		"sun_shadow_4_splits": weather_sys.sun_light != null and weather_sys.sun_light.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS,
+		"sun_shadow_4_splits": sun_4_splits_ok,
 		"structure_lights_count": int(gfx_counts["lights"]),
 		"godray_beams_count": int(gfx_counts["godray_beams"]),
 		"fog_volumes_count": int(gfx_counts["fog_volumes"]) + int(wx_counts["fog_volumes"]),
