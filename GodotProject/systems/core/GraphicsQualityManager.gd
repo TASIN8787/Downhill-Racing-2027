@@ -49,6 +49,7 @@ var show_fps: bool = false # HIDDEN by default per user request!
 var music_volume: float = 0.75
 var sfx_volume: float = 0.90
 var haptics_enabled: bool = true
+var practice_admin_mode: bool = false # Locked OFF by default; unlock only in Main Menu Options!
 var detected_gpu_name: String = ""
 var detected_cpu_threads: int = 4
 var is_forward_plus: bool = false
@@ -150,16 +151,17 @@ func _load_or_detect() -> void:
 		anisotropic_level = clampi(int(cfg.get_value("graphics", "anisotropic_level", 2 if def_tier == 0 else 3)), 0, 4)
 		aa_mode = clampi(int(cfg.get_value("graphics", "aa_mode", 0 if is_potato_hardware else 1)), 0, 3)
 		white_balance_mode = clampi(int(cfg.get_value("graphics", "white_balance_mode", 0)), 0, 3)
-		motion_blur_level = clampi(int(cfg.get_value("graphics", "motion_blur_level", 0 if is_potato_hardware else 1)), 0, 2)
+		motion_blur_level = clampi(int(cfg.get_value("graphics", "motion_blur_level", 0 if def_tier <= 1 else 1)), 0, 2)
 		motion_blur_enabled = (motion_blur_level > 0)
 		bloom_level = clampi(int(cfg.get_value("graphics", "bloom_level", 1)), 0, 3)
-		dynamic_res_enabled = bool(cfg.get_value("graphics", "dynamic_res_enabled", def_tier <= QualityTier.MEDIUM))
+		dynamic_res_enabled = bool(cfg.get_value("graphics", "dynamic_res_enabled", is_forward_plus and def_tier <= QualityTier.MEDIUM))
 		camera_style = clampi(int(cfg.get_value("graphics", "camera_style", 0)), 0, 3)
 		camera_fov = clampf(float(cfg.get_value("graphics", "camera_fov", 64.0)), 58.0, 78.0)
 		show_fps = bool(cfg.get_value("graphics", "show_fps", false))
 		music_volume = clampf(float(cfg.get_value("audio", "music_volume", 0.75)), 0.0, 1.0)
 		sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.90)), 0.0, 1.0)
 		haptics_enabled = bool(cfg.get_value("controls", "haptics_enabled", true))
+		practice_admin_mode = bool(cfg.get_value("gameplay", "practice_admin_mode", false))
 		shader_detail_level = 0 if (is_potato_hardware and current_tier == QualityTier.LOW_IRIS_XE) else (1 if current_tier <= QualityTier.MEDIUM else 2)
 	else:
 		current_tier = def_tier
@@ -172,15 +174,15 @@ func _populate_defaults_for_tier(t: int) -> void:
 			if is_potato_hardware:
 				render_scale = 0.75; shadow_quality = 1; vegetation_density = 0.55; draw_distance_scale = 0.75
 				pom_quality = 0; cloud_quality = 0; bloom_level = 1; motion_blur_level = 0
-				anisotropic_level = 2; aa_mode = 0; dynamic_res_enabled = true; shader_detail_level = 0
+				anisotropic_level = 2; aa_mode = 0; dynamic_res_enabled = is_forward_plus; shader_detail_level = 0
 			else:
 				render_scale = 0.85; shadow_quality = 1; vegetation_density = 0.75; draw_distance_scale = 0.85
-				pom_quality = 0; cloud_quality = 1; bloom_level = 1; motion_blur_level = 1
-				anisotropic_level = 2; aa_mode = 1; dynamic_res_enabled = true; shader_detail_level = 1
+				pom_quality = 0; cloud_quality = 1; bloom_level = 1; motion_blur_level = 0
+				anisotropic_level = 2; aa_mode = 1; dynamic_res_enabled = is_forward_plus; shader_detail_level = 1
 		QualityTier.MEDIUM:
-			render_scale = 0.95; shadow_quality = 2; vegetation_density = 0.85; draw_distance_scale = 0.95
-			pom_quality = 0; cloud_quality = 1; bloom_level = 1; motion_blur_level = 1
-			anisotropic_level = 3; aa_mode = 1; dynamic_res_enabled = true; shader_detail_level = 1
+			render_scale = 1.00; shadow_quality = 2; vegetation_density = 0.85; draw_distance_scale = 0.92
+			pom_quality = 0; cloud_quality = 1; bloom_level = 1; motion_blur_level = 0
+			anisotropic_level = 3; aa_mode = 1; dynamic_res_enabled = false; shader_detail_level = 1
 		QualityTier.HIGH:
 			render_scale = 1.00; shadow_quality = 2; vegetation_density = 0.90; draw_distance_scale = 1.05
 			pom_quality = 1; cloud_quality = 2; bloom_level = 1; motion_blur_level = 1
@@ -197,6 +199,10 @@ func _populate_defaults_for_tier(t: int) -> void:
 
 func update_dynamic_resolution(delta: float, viewport: Viewport, active: bool) -> void:
 	if viewport == null:
+		return
+	# OpenGL 3.3 GL Compatibility stalls 125-145ms reallocating MSAA FBOs on live scale changes;
+	# reserve dynamic resolution strictly for Vulkan Forward+!
+	if not is_forward_plus:
 		return
 	if not active or not dynamic_res_enabled:
 		_drs_accum_t = 0.0
@@ -253,6 +259,7 @@ func save_settings() -> void:
 	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
 	cfg.set_value("controls", "haptics_enabled", haptics_enabled)
+	cfg.set_value("gameplay", "practice_admin_mode", practice_admin_mode)
 	cfg.save(SETTINGS_PATH)
 
 func get_motion_blur_taps() -> int:

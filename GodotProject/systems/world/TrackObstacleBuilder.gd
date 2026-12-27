@@ -339,7 +339,7 @@ static func _build_single_obstacle(
 	deck_mi.name = "Deck"
 	deck_mi.mesh = deck_mesh
 	deck_mi.material_override = mat_deck
-	deck_mi.visibility_range_end = 280.0
+	deck_mi.visibility_range_end = 220.0
 	deck_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	obs_root.add_child(deck_mi)
 
@@ -396,8 +396,8 @@ static func _build_single_obstacle(
 	skirt_mi.name = "Skirt"
 	skirt_mi.mesh = sst.commit()
 	skirt_mi.material_override = mat_side
-	skirt_mi.visibility_range_end = 280.0
-	skirt_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	skirt_mi.visibility_range_end = 220.0
+	skirt_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	obs_root.add_child(skirt_mi)
 
 	# 3. Structural timber support piers plunging -3.8 m into slope (batched into 1 MultiMesh!)
@@ -459,7 +459,7 @@ static func _build_single_obstacle(
 	cleat_mmi.name = "GripCleats"
 	cleat_mmi.multimesh = cleat_mm
 	cleat_mmi.material_override = mat_dark
-	cleat_mmi.visibility_range_end = 180.0
+	cleat_mmi.visibility_range_end = 120.0
 	cleat_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	obs_root.add_child(cleat_mmi)
 
@@ -548,12 +548,12 @@ static func _build_single_obstacle(
 		obs_root.add_child(fsb)
 
 	# Emit batched obstacle detail MultiMeshes (collapses ~75 meshes/obstacle -> 5 draw calls!)
-	_emit_mm(obs_root, "ObsDarkMM", unit_box, mat_dark, dark_xfs, 260.0)
-	_emit_mm(obs_root, "ObsAccentMM", unit_box, mats["accent"] as Material, accent_xfs, 260.0)
-	_emit_mm(obs_root, "ObsWhiteMM", unit_box, mats["white"] as Material, white_xfs, 260.0)
-	_emit_mm(obs_root, "ObsLedMM", unit_box, mats["led"] as Material, led_xfs, 220.0)
-	_emit_mm(obs_root, "ObsYellowMM", unit_box, mats["yellow"] as Material, yellow_xfs, 260.0)
-	_emit_mm(obs_root, "ObsPolesMM", pole_m, mats["pole"] as Material, pole_xfs, 240.0)
+	_emit_mm(obs_root, "ObsDarkMM", unit_box, mat_dark, dark_xfs, 180.0)
+	_emit_mm(obs_root, "ObsAccentMM", unit_box, mats["accent"] as Material, accent_xfs, 180.0)
+	_emit_mm(obs_root, "ObsWhiteMM", unit_box, mats["white"] as Material, white_xfs, 150.0)
+	_emit_mm(obs_root, "ObsLedMM", unit_box, mats["led"] as Material, led_xfs, 135.0)
+	_emit_mm(obs_root, "ObsYellowMM", unit_box, mats["yellow"] as Material, yellow_xfs, 150.0)
+	_emit_mm(obs_root, "ObsPolesMM", pole_m, mats["pole"] as Material, pole_xfs, 180.0)
 
 	# 7. Takeoff beacon OmniLight3D + subtle god-ray FogVolume on major air/bridge obstacles
 	if kind == "MEGA_KICKER" or kind == "STEP_DOWN_DROP" or kind == "NORTH_SHORE_ARCH_BRIDGE":

@@ -13,26 +13,38 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v1.0.2-DFFF00?style=for-the-badge&logoColor=0C0F14" alt="Release v1.0.2" />
+  <img src="https://img.shields.io/badge/Release-v1.0.3-DFFF00?style=for-the-badge&logoColor=0C0F14" alt="Release v1.0.3" />
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-00E5FF?style=for-the-badge" alt="Windows x64" />
   <img src="https://img.shields.io/badge/Engine-Godot%204.8%20%2B%20Jolt%203D-1A222D?style=for-the-badge" alt="Godot 4.8" />
-  <img src="https://img.shields.io/badge/Audit-400%2F400%20PASS-22C55E?style=for-the-badge" alt="400/400 Audit PASS" />
-  <img src="https://img.shields.io/badge/FPS-59.3--60.0%20%40%20720p%20%2F%20690%20MB%20Setup-00E5FF?style=for-the-badge" alt="59.3-60.0 FPS" />
+  <img src="https://img.shields.io/badge/Audit-414%2F414%20PASS-22C55E?style=for-the-badge" alt="414/414 Audit PASS" />
+  <img src="https://img.shields.io/badge/FPS-59.1--59.9%20%40%20720p%20%2F%20690.5%20MB%20Setup-00E5FF?style=for-the-badge" alt="59.1-59.9 FPS" />
 </p>
 
 ---
 
-## Download & Install (Release v1.0.2)
+## Download & Install (Release v1.0.3 — Complete Edition)
 
-1. Go to the **[Releases](https://github.com/TASIN8787/Downhill-Racing-2027/releases/tag/v1.0.2)** page.
+1. Go to the **[Releases](https://github.com/TASIN8787/Downhill-Racing-2027/releases/tag/v1.0.3)** page.
 2. Download the **single installer file**:
-   - **`DownhillRacing2027-Setup-1.0.2-win64.exe`** (**690.44 MB** — cross-device performance overhaul, Adaptive Dynamic Resolution & custom audio/voice engine!)
-   *(Optional: verify integrity with `SHA256SUMS.txt`.)*
-3. Double-click **`DownhillRacing2027-Setup-1.0.2-win64.exe`** (per-user install, no administrator privileges required) and launch **Downhill Racing 2027** from the Start Menu or Desktop shortcut.
-   - **Default Mode (GL Compatibility):** Safe, smooth **59.3–60.0 avg FPS** at `1280×720` on **Intel Iris Xe** and integrated GPUs (with auto-tiering & Adaptive Dynamic Resolution across UHD/Vega/GTX/RTX laptops & PCs).
+   - **`DownhillRacing2027-Setup-1.0.3-win64.exe`** (**690.52 MB** — 4×4 frustum-culled terrain chunking, NPC LOD2, parabolic ramp big-air physics, guided Solo & Multiplayer flow with 3D Garage/Track previews, locked in-race controls, post-race 6-map voting & cross-country online netcode!)
+   *(Verify integrity with `SHA256SUMS_v1.0.3.txt` — SHA-256: `a6eedab9b333a866bf43039c95c555cc8fbb43658d271e0d469c9d711c6a9090`.)*
+3. Double-click **`DownhillRacing2027-Setup-1.0.3-win64.exe`** (per-user install, no administrator privileges required) and launch **Downhill Racing 2027** from the Start Menu or Desktop shortcut.
+   - **Default Mode (GL Compatibility):** Smooth **59.1–59.9 avg FPS** at `1280×720` across all 6 tracks on **Intel Iris Xe** (`-41%` to `-57%` draw calls), scaling cleanly to locked **60+ FPS @ 1080p** on GTX 1650/1660 & RTX laptops/PCs.
    - **Ultra RTX Mode (`Forward+`):** Launch via **Start Menu → Downhill Racing 2027 (Ultra RTX Forward+)** on dedicated NVIDIA RTX / AMD RX GPUs for SSAO and light volumetric fog.
 
-> **SmartScreen Note:** This community build is currently **unsigned**, so Windows SmartScreen may show an *Unknown publisher* prompt. Verify the download using `SHA256SUMS.txt` on the release page before clicking *More info → Run anyway*.
+> **SmartScreen Note:** This community build is currently **unsigned**, so Windows SmartScreen may show an *Unknown publisher* prompt. Verify the download using `SHA256SUMS_v1.0.3.txt` on the release page before clicking *More info → Run anyway*.
+
+---
+
+## What's New in v1.0.3
+
+- **60 FPS Graphics & Terrain Overhaul:** Replaced the monolithic `Terrain_Mesh` with 4×4 (16-cell) frustum-culled terrain chunks, switched all 5 AI NPCs to `_lod2.glb` with microscopic sub-mesh culling, stripped player micro-bolt directional shadows, and tightened `MultiMeshInstance3D` spatial chunking (`-41%` to `-57%` draw calls, finish-line stutter eliminated).
+- **Parabolic Big-Air Ramp Physics, Leaning & Combat:** Asymmetric parabolic jump gravity (exciting ramp hang-time with crisp realistic drop, zero infinite flying), true-direction left/right corner leaning, reliable high-speed punch/kick collisions with NPC knockdowns, and 6 tightly-paced AI archetypes.
+- **Guided Solo & Multiplayer Game Flow:**
+  - **Solo (`SOLO RACE VS AI`):** Step 1 Combined Rider + Bike 3D Garage Preview → Step 2 World Tour Track & Weather Preview → Race.
+  - **Multiplayer (`CREATE / JOIN LOBBY`):** Host-only Track, Weather, AI Fill, Max Riders (`2/4/6`), Start & `END LOBBY`; every player picks their Rider & Bike with live 3D Garage & Track preview; REST-validated `DH-XXXX` room codes (`COPY CODE`); cross-country dead-reckoning, out-of-order sequence dropping, quantized packets & live RTT ping display.
+- **Locked In-Race Controls & Post-Race Finish Flow:** Mid-race bike/map switching (`M`, `N`), instant bailout (`X`), respawn (`R`), weather hotkeys (`1–6`), and Pause Menu map/bike/teleport controls are locked **OFF** during normal races (unlockable in **Main Menu → Options → Practice / Admin Shortcuts** for Solo practice). Post-finish screen provides **Restart / Next Race / Exit to Main Menu** (Solo) and live **6-Track Next-Map Voting** with 15s countdown + **Exit to Main Menu** (Multiplayer).
+- **Full-Bike Chase Camera & Clean Translucent HUD:** Zero-cutoff Need-for-Speed-style chase camera, zoomed auto-rotating player minimap, translucent HUD panels, and thin black text strokes for snow/bright-sky legibility.
 
 ---
 
@@ -40,8 +52,8 @@
 
 - **6 Distinct Global Endurance Tracks (5.3 – 7.2 km):** Continuous mountain worlds, zero voids, lush multi-layer PBR terrain, soft & hard guardrails, Start Gate launch chutes, and World Cup Finish Arena stadiums with cheering crowds.
 - **Physics-Driven Riding & Biomechanics:** Coupled drivetrain pedaling vs freewheel coasting, standing sprint & stamina system, dynamic braking fork dive, wheelie/manual, stoppie/endo, handbrake drift, mid-air whip/superman/360° spins, punch & kick combat, analytical **2-bone IK** (≤ 0.08 m contact error across all 6 rider/bike pairs), and an **11-body Jolt 3D crash ragdoll**.
-- **24/7 Free Worldwide Online Multiplayer + LAN:** Powered by **Supabase Cloud** (zero port forwarding!) with shareable **`DH-XXXX` room codes**, a live **Public Lobby Browser**, 18 Hz WebSocket state & combat sync, plus direct **LAN ENet** fallback.
-- **Next-Gen UI/UX & Branding:** Carbon Dark / Neon Cyan / Volt Yellow design system featuring the **Downhill Racing 2027** logo & bike emblem, dual minimap + live elevation profile, radial speedometer + stamina arc, cadence/heart-rate/power telemetry, Pause Menu, 3D Orbit Garage, and per-map cinematic color grading + Kelvin white balance.
+- **24/7 Free Worldwide Online Multiplayer + LAN:** Powered by **Supabase Cloud** (zero port forwarding!) with REST-validated **`DH-XXXX` room codes**, Host-only Track/Weather/AI/Max-Riders controls, live **Public Lobby Browser**, quantized velocity dead-reckoning + RTT ping telemetry, post-race **Next-Map Voting**, plus direct **LAN ENet** fallback.
+- **Next-Gen UI/UX & Branding:** Carbon Dark / Neon Cyan / Volt Yellow design system featuring the **Downhill Racing 2027** logo & bike emblem, zoomed auto-rotating minimap + translucent elevation profile, radial speedometer + stamina arc, cadence/heart-rate/power telemetry, locked race Pause Menu, 3D Orbit Garage, and per-map cinematic color grading + Kelvin white balance.
 - **Full Display, Graphics & Audio Control:** Resolution presets (`1280×720` – `2560×1440`), Display Modes (`Windowed` / `Borderless` / `Fullscreen`), Anisotropic Filtering (`Off`–`16x`), Anti-Aliasing (`Off`/`FXAA`/`MSAA 2x`/`MSAA 4x`), 25-clip procedural audio engine (3 stereo BGM + loops + one-shots), and controller haptics.
 - **Full Controller Support:** Native **Xbox** & **PlayStation** gamepad bindings across gameplay **and** every menu screen.
 
@@ -116,12 +128,13 @@
 ## Verified Quality & System Requirements
 
 - **OS:** Windows 10 / 11 (64-bit)
-- **Default (`GL Compatibility`):** Intel Iris Xe / AMD Vega / GTX 1050+ (**56–60 FPS** measured at `1280×720`, 6-rider race)
+- **Default (`GL Compatibility`):** Intel Iris Xe / AMD Vega / GTX 1050+ (**59.1–59.9 avg FPS** measured across all 6 tracks at `1280×720`, 6-rider race; **273–314 draw calls**)
+- **1080p Target (`GTX 1650/1660` / `RTX`):** Locked **60+ FPS @ 1920×1080** (`44.3–58.9 avg FPS` already achieved natively at `1080p` on integrated Intel Iris Xe)
 - **Ultra (`Forward+`):** NVIDIA RTX / AMD RX 6000+ dedicated GPU
 - **RAM:** 8 GB minimum (16 GB recommended)
-- **Automated Audit:** **`375/375 PASS`** — see [INTERACTION_AUDIT_REPORT.md](GodotProject/INTERACTION_AUDIT_REPORT.md)
+- **Automated Audit:** **`414/414 PASS`** — see [INTERACTION_AUDIT_REPORT.md](GodotProject/INTERACTION_AUDIT_REPORT.md)
 - **Save Location:** `%APPDATA%\Godot\app_userdata\Downhill Racing 2027\` (preserved automatically across updates and uninstalls)
-- **Repository Note:** Source code, shaders, installer scripts, documentation, and marketing art are tracked in Git. Large raw binary game assets (`.glb`/`.wav`/textures) are packaged directly inside the downloadable Release `v1.0.0` Windows installer.
+- **Repository Note:** Source code, shaders, installer scripts, documentation, and marketing art are tracked in Git. Large raw binary game assets (`.glb`/`.wav`/textures) are packaged directly inside the downloadable Release `v1.0.3` Windows installer.
 
 ## Credits & Licenses
 

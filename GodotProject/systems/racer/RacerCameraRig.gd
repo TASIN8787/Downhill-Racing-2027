@@ -190,30 +190,32 @@ func _update_cam(blend: float) -> void:
 				_drift_swing_yaw = lerpf(_drift_swing_yaw, want_swing, clampf(blend * 0.65, 0.0, 1.0))
 				_chase_yaw = lerp_angle(_chase_yaw, tgt_yaw, clampf(blend * 0.90, 0.0, 1.0))
 
-				var roll_gain: float = 0.18 if camera_style == 3 else 0.13
-				var tgt_roll: float = clampf(bike.visual_roll_rad * roll_gain, deg_to_rad(-4.5), deg_to_rad(4.5))
+				var roll_gain: float = 0.06 if camera_style == 3 else 0.04
+				var tgt_roll: float = clampf(bike.visual_roll_rad * roll_gain, deg_to_rad(-1.6), deg_to_rad(1.6))
 				_chase_roll = lerpf(_chase_roll, tgt_roll, clampf(blend * 0.72, 0.0, 1.0))
 
 				# Elastic acceleration pull-back & heavy-braking forward surge!
-				var surge_tgt: float = clampf(bike.long_accel_mps2 * 0.026, -0.24, 0.26) + (0.16 if bike.is_sprinting else 0.0)
+				var surge_tgt: float = clampf(bike.long_accel_mps2 * 0.014, -0.16, 0.16) + (0.10 if bike.is_sprinting else 0.0)
 				_surge_dist = lerpf(_surge_dist, surge_tgt, clampf(blend * 0.55, 0.0, 1.0))
 
-				var d_min: float = 2.15 if camera_style == 1 else (3.12 if camera_style == 3 else 2.62)
-				var d_max: float = 2.62 if camera_style == 1 else (3.72 if camera_style == 3 else 3.12)
-				var h_off: float = 1.16 if camera_style == 1 else (1.36 if camera_style == 3 else 1.26)
-				var pitch_deg: float = -7.5 if camera_style == 1 else (-9.5 if camera_style == 3 else -8.5)
-				var dist_cap: float = 4.05 if camera_style == 3 else 3.52
-				var dist: float = clampf(lerpf(d_min, d_max, spd_fac) + _surge_dist, 1.90, dist_cap)
+				var d_min: float = 2.52 if camera_style == 1 else (3.15 if camera_style == 3 else 2.85)
+				var d_max: float = 2.85 if camera_style == 1 else (3.55 if camera_style == 3 else 3.22)
+				var h_off: float = 0.86 if camera_style == 1 else (1.02 if camera_style == 3 else 0.90)
+				var pitch_deg: float = -13.0 if camera_style == 1 else (-12.0 if camera_style == 3 else -12.5)
+				var dist_cap: float = 3.05 if camera_style == 1 else (3.78 if camera_style == 3 else 3.45)
+				var dist: float = clampf(lerpf(d_min, d_max, spd_fac) + _surge_dist, 2.35, dist_cap)
 
-				var sprint_fov: float = 6.0 if bike.is_sprinting else 0.0
-				var tgt_fov: float = lerpf(base_chase_fov, base_chase_fov + 11.5, spd_fac) + sprint_fov
+				var sprint_fov: float = 4.5 if bike.is_sprinting else 0.0
+				var tgt_fov: float = lerpf(base_chase_fov, base_chase_fov + 8.5, spd_fac) + sprint_fov
 
 				# High-speed micro chatter + landing/combat shake
 				var shake_amt: float = (_shake_trauma * _shake_trauma) * 0.14 + (spd_fac * spd_fac * 0.012 if not bike.is_airborne else 0.0)
 				var shake_v := Vector3(sin(_shake_time * 1.37) * shake_amt, cos(_shake_time * 1.91) * shake_amt * 0.75, 0.0)
 
-				var pivot_pos: Vector3 = tgt_pos + Vector3(0.0, h_off, 0.0) + b_fwd * 0.18 + shake_v
-				spring_arm.global_position = spring_arm.global_position.lerp(pivot_pos, clampf(blend * 1.65, 0.0, 1.0))
+				var pivot_pos: Vector3 = tgt_pos + Vector3(0.0, h_off, 0.0) - b_fwd * 0.15 + shake_v
+				var cur_y: float = spring_arm.global_position.y
+				var next_y: float = pivot_pos.y if absf(cur_y - pivot_pos.y) > 2.5 else lerpf(cur_y, pivot_pos.y, clampf(blend * 2.4, 0.0, 1.0))
+				spring_arm.global_position = Vector3(pivot_pos.x, next_y, pivot_pos.z)
 				spring_arm.global_transform.basis = Basis(Vector3.UP, _chase_yaw + _drift_swing_yaw) * Basis(Vector3.RIGHT, deg_to_rad(pitch_deg)) * Basis(Vector3.BACK, _chase_roll)
 				spring_arm.spring_length = dist
 				camera.fov = lerpf(camera.fov, tgt_fov, blend)

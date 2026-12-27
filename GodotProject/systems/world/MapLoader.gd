@@ -42,10 +42,13 @@ var _fallback_white: ImageTexture
 var _fallback_normal: ImageTexture
 var _fallback_gray: ImageTexture
 var _wp_positions_godot: Array[Vector3] = []
+var _wp_poses_cached: Array[Dictionary] = []
+var _last_prog_wp_idx: int = 0
 var _foliage_shader: Shader = null
 var _impostor_shader: Shader = null
 var _foliage_mat_cache: Dictionary = {}
 var _impostor_mesh_cache: Dictionary = {}
+static var _terrain_chunk_cache: Dictionary = {} # map_id -> Array[ArrayMesh]
 var _rock_convex_cache: Dictionary = {}
 var _bark_normal_tex: Texture2D = null
 var _spawned_rock_positions: Array[Vector3] = []
@@ -156,6 +159,8 @@ func load_map(map_id: String) -> bool:
 	unload_current_map()
 
 	_wp_positions_godot.clear()
+	_wp_poses_cached.clear()
+	_last_prog_wp_idx = 0
 	_finish_arena_info = {}
 	last_load_stats = {}
 
@@ -171,10 +176,11 @@ func load_map(map_id: String) -> bool:
 
 	var min_wp_y: float = 1e9
 	var wps: Array = current_track_data.get("waypoints", []) as Array
-	for wp_v in wps:
-		var wp: Dictionary = wp_v as Dictionary
+	for wi_c in range(wps.size()):
+		var wp: Dictionary = wps[wi_c] as Dictionary
 		var gpos: Vector3 = TGU.blender_to_godot(wp["pos"] as Array)
 		_wp_positions_godot.append(gpos)
+		_wp_poses_cached.append(TGU.get_waypoint_pose(current_track_data, wi_c))
 		if gpos.y < min_wp_y:
 			min_wp_y = gpos.y
 	if wps.is_empty():
@@ -316,7 +322,7 @@ func apply_vegetation_density(density_01: float) -> void:
 				var mmi := ch as MultiMeshInstance3D
 				var mm := mmi.multimesh
 				if mm != null and mm.instance_count > 0:
-					mm.visible_instance_count = maxi(1, int(round(float(mm.instance_count) * _veg_density)))
+					mm.visible_instance_count = -1 if _veg_density >= 0.99 else maxi(1, int(round(float(mm.instance_count) * _veg_density)))
 
 func apply_lod_scale(scale_val: float) -> void:
 	_lod_scale = clampf(scale_val, 0.75, 2.5)
@@ -717,11 +723,13 @@ func _upgrade_meshes_recursive(
 			water_meshes.append(mi)
 		elif nm.contains("horizon"):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		elif nm.contains("terrain") and not nm.contains("horizon"):
+		elif nm.contains("terrain") and not nm.contains("horizon") and not nm.contains("chunk"):
 			mi.material_override = terrain_mat
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_add_trimesh_collision(mi, LAYER_TERRAIN)
 			_build_terrain_occluder(mi)
+			_build_chunked_terrain_visuals(mi, terrain_mat)
+			return min_ribbon_y
 	for ch in node.get_children():
 		min_ribbon_y = _upgrade_meshes_recursive(ch, terrain_mat, road_mat, water_mat, water_meshes, min_ribbon_y)
 	return min_ribbon_y
@@ -922,12 +930,12 @@ func _place_bridge_and_props(entry: Dictionary) -> void:
 		current_root.add_child(b_inst)
 		bridge_count = 1
 
-	# 2. Super High Vegetation chunked MultiMeshInstance3D scatter (10x10 Trees LOD0 3D / LOD1 Impostors to 740m+)
+	# 2. Super High Vegetation chunked MultiMeshInstance3D scatter (8x8 Trees LOD0 3D / LOD1 Impostors to 680m+)
 	_last_max_tree_h = 0.0
-	var trees_spawned: int = _spawn_chunked_multimesh_group("Trees", tree_recs, 2800, 135.0, true, 10)
-	var shrubs_spawned: int = _spawn_chunked_multimesh_group("Shrubs", shrub_recs, 720, 125.0, false, 6)
-	var rocks_spawned: int = _spawn_chunked_multimesh_group("Rocks", rock_recs, 240, 300.0, false, 5, -0.45)
-	var walls_spawned: int = _spawn_chunked_multimesh_group("Walls", wall_recs, 140, 260.0, false, 4)
+	var trees_spawned: int = _spawn_chunked_multimesh_group("Trees", tree_recs, 2100, 96.0, true, 8)
+	var shrubs_spawned: int = _spawn_chunked_multimesh_group("Shrubs", shrub_recs, 720, 96.0, false, 6)
+	var rocks_spawned: int = _spawn_chunked_multimesh_group("Rocks", rock_recs, 240, 220.0, false, 5, -0.45)
+	var walls_spawned: int = _spawn_chunked_multimesh_group("Walls", wall_recs, 140, 200.0, false, 4)
 
 	# 2b. Solid chunked TreeColliders (LAYER_OBSTACLES = 4) with tree-shaking corridor prune (>180 m)!
 	var tree_col_holder := Node3D.new()
@@ -1276,22 +1284,23 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 		if ResourceLoader.exists(fp):
 			valid_flora.append(fp)
 
+	const UNDERSTORY_SEGS: int = 12
 	var tree_chunks: Dictionary = {}
 	for tp in valid_trees:
 		var seg_arr: Array = []
-		for _s in range(10):
+		for _s in range(UNDERSTORY_SEGS):
 			seg_arr.append([])
 		tree_chunks[tp] = seg_arr
 	var flora_chunks: Dictionary = {}
 	for fp in valid_flora:
 		var seg_arr_f: Array = []
-		for _s in range(10):
+		for _s in range(UNDERSTORY_SEGS):
 			seg_arr_f.append([])
 		flora_chunks[fp] = seg_arr_f
 	var grass_chunks: Array = []
 	var log_chunks: Array = []
 	var boulder_chunks: Array = []
-	for _s in range(10):
+	for _s in range(UNDERSTORY_SEGS):
 		grass_chunks.append([])
 		log_chunks.append([])
 		boulder_chunks.append([])
@@ -1302,7 +1311,7 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 		var wi: int = rng.randi_range(10, wi_max)
 		if abs(wi - bridge_idx) < 9:
 			continue
-		var seg: int = clampi(wi * 10 / wps.size(), 0, 9)
+		var seg: int = clampi(wi * UNDERSTORY_SEGS / wps.size(), 0, UNDERSTORY_SEGS - 1)
 		var pose: Dictionary = get_waypoint_pose(wi)
 		var wpos: Vector3 = pose["pos"] as Vector3
 		var rgt: Vector3 = pose["right"] as Vector3
@@ -1325,7 +1334,7 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 			var wi_s: int = rng.randi_range(8, wi_max)
 			if abs(wi_s - bridge_idx) < 7:
 				continue
-			var seg_s: int = clampi(wi_s * 10 / wps.size(), 0, 9)
+			var seg_s: int = clampi(wi_s * UNDERSTORY_SEGS / wps.size(), 0, UNDERSTORY_SEGS - 1)
 			var pose_s: Dictionary = get_waypoint_pose(wi_s)
 			var wpos_s: Vector3 = pose_s["pos"] as Vector3
 			var rgt_s: Vector3 = pose_s["right"] as Vector3
@@ -1348,7 +1357,7 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 			var wi: int = rng.randi_range(8, wi_max)
 			if abs(wi - bridge_idx) < 6:
 				continue
-			var seg: int = clampi(wi * 10 / wps.size(), 0, 9)
+			var seg: int = clampi(wi * UNDERSTORY_SEGS / wps.size(), 0, UNDERSTORY_SEGS - 1)
 			var pose: Dictionary = get_waypoint_pose(wi)
 			var wpos: Vector3 = pose["pos"] as Vector3
 			var rgt: Vector3 = pose["right"] as Vector3
@@ -1365,12 +1374,12 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 			var b := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc, sc))
 			((flora_chunks[fp] as Array)[seg] as Array).append(Transform3D(b, cand_f))
 
-	# 2b. Dense 3D Verge Botanical Grass-Tuft Carpet (+2,400 road-cleared alpha-masked tufts!)
-	for gi in range(2400):
+	# 2b. Dense 3D Verge Botanical Grass-Tuft Carpet (+1,800 fuller road-cleared alpha-masked tufts!)
+	for gi in range(1800):
 		var wi: int = rng.randi_range(6, wi_max)
 		if abs(wi - bridge_idx) < 5:
 			continue
-		var seg: int = clampi(wi * 10 / wps.size(), 0, 9)
+		var seg: int = clampi(wi * UNDERSTORY_SEGS / wps.size(), 0, UNDERSTORY_SEGS - 1)
 		var pose: Dictionary = get_waypoint_pose(wi)
 		var wpos: Vector3 = pose["pos"] as Vector3
 		var rgt: Vector3 = pose["right"] as Vector3
@@ -1382,7 +1391,7 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 		var cand_g: Vector3 = wpos + rgt * (side_s * dist_lat)
 		if not _is_clear_of_road(cand_g.x, cand_g.z, 0.70):
 			continue
-		var sc_g: float = rng.randf_range(0.75, 1.50)
+		var sc_g: float = rng.randf_range(0.85, 1.65)
 		var b_g := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc_g, sc_g * rng.randf_range(0.85, 1.35), sc_g))
 		(grass_chunks[seg] as Array).append(Transform3D(b_g, cand_g))
 
@@ -1391,7 +1400,7 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 		var wi: int = rng.randi_range(12, wi_max)
 		if abs(wi - bridge_idx) < 8:
 			continue
-		var seg: int = clampi(wi * 10 / wps.size(), 0, 9)
+		var seg: int = clampi(wi * UNDERSTORY_SEGS / wps.size(), 0, UNDERSTORY_SEGS - 1)
 		var pose: Dictionary = get_waypoint_pose(wi)
 		var wpos: Vector3 = pose["pos"] as Vector3
 		var rgt: Vector3 = pose["right"] as Vector3
@@ -1412,7 +1421,7 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 		var wi: int = rng.randi_range(10, wi_max)
 		if abs(wi - bridge_idx) < 7:
 			continue
-		var seg: int = clampi(wi * 10 / wps.size(), 0, 9)
+		var seg: int = clampi(wi * UNDERSTORY_SEGS / wps.size(), 0, UNDERSTORY_SEGS - 1)
 		var pose: Dictionary = get_waypoint_pose(wi)
 		var wpos: Vector3 = pose["pos"] as Vector3
 		var rgt: Vector3 = pose["right"] as Vector3
@@ -1428,15 +1437,15 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 		var b_b := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(sc_b)
 		(boulder_chunks[seg] as Array).append(Transform3D(b_b, cand_b))
 
-	# Emit chunk-centered MultiMeshInstance3Ds (full 3D corridor trees up to 185m, zero impostors near trail!)
+	# Emit chunk-centered MultiMeshInstance3Ds (full 3D corridor trees up to 100m + seamless impostors beyond!)
 	for tp in valid_trees:
 		var seg_arr: Array = tree_chunks[tp] as Array
-		for seg in range(10):
-			_emit_edge_glb_multimesh(holder, tp, seg_arr[seg] as Array, 185.0, false, -0.35, false)
+		for seg in range(UNDERSTORY_SEGS):
+			_emit_edge_glb_multimesh(holder, tp, seg_arr[seg] as Array, 100.0, false, -0.35, true)
 	for fp in valid_flora:
 		var seg_arr_f: Array = flora_chunks[fp] as Array
-		for seg in range(10):
-			_emit_edge_glb_multimesh(holder, fp, seg_arr_f[seg] as Array, 115.0, false, -0.14, false)
+		for seg in range(UNDERSTORY_SEGS):
+			_emit_edge_glb_multimesh(holder, fp, seg_arr_f[seg] as Array, 74.0, false, -0.14, false)
 
 	# Build shared 3-crossed-blade curved 3D grass tuft mesh (18 tris/clump)
 	var g_st := SurfaceTool.new()
@@ -1473,7 +1482,7 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 		gm_fb.roughness = 0.86
 		gm_fb.cull_mode = BaseMaterial3D.CULL_DISABLED
 		grass_mat = gm_fb
-	for seg in range(10):
+	for seg in range(UNDERSTORY_SEGS):
 		var gxfs: Array = grass_chunks[seg] as Array
 		if gxfs.is_empty():
 			continue
@@ -1496,15 +1505,15 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 		gmmi.position = g_avg
 		gmmi.multimesh = gmm
 		gmmi.material_override = grass_mat
-		gmmi.visibility_range_end = 68.0 + g_rad
+		gmmi.visibility_range_end = 46.0 + g_rad
 		gmmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		gmmi.set_meta("y_sink", -0.06)
 		holder.add_child(gmmi)
 
 	var log_gltf := "res://assets/open_assets/optimized/dead_tree_trunk_opt.glb"
 	if ResourceLoader.exists(log_gltf):
-		for seg in range(10):
-			_emit_edge_glb_multimesh(holder, log_gltf, log_chunks[seg] as Array, 100.0, false, 0.08, false)
+		for seg in range(UNDERSTORY_SEGS):
+			_emit_edge_glb_multimesh(holder, log_gltf, log_chunks[seg] as Array, 72.0, false, 0.08, false)
 	else:
 		var log_mesh := CylinderMesh.new()
 		log_mesh.top_radius = 0.24
@@ -1516,7 +1525,7 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 		log_mat.roughness = 0.90
 		if ResourceLoader.exists("res://assets/textures/pbr_2026/bark_brown_02/bark_brown_02_1K_Color.png"):
 			log_mat.albedo_texture = load("res://assets/textures/pbr_2026/bark_brown_02/bark_brown_02_1K_Color.png") as Texture2D
-		for seg in range(10):
+		for seg in range(UNDERSTORY_SEGS):
 			var lxfs: Array = log_chunks[seg] as Array
 			if lxfs.is_empty():
 				continue
@@ -1539,15 +1548,15 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 			lmmi.position = l_avg
 			lmmi.multimesh = lmm
 			lmmi.material_override = log_mat
-			lmmi.visibility_range_end = 105.0 + l_rad
+			lmmi.visibility_range_end = 72.0 + l_rad
 			lmmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			lmmi.set_meta("y_sink", 0.08)
 			holder.add_child(lmmi)
 
 	var boulder_gltf := "res://assets/open_assets/optimized/boulder_01_opt.glb"
 	if ResourceLoader.exists(boulder_gltf):
-		for seg in range(10):
-			_emit_edge_glb_multimesh(holder, boulder_gltf, boulder_chunks[seg] as Array, 110.0, false, -0.18, false)
+		for seg in range(UNDERSTORY_SEGS):
+			_emit_edge_glb_multimesh(holder, boulder_gltf, boulder_chunks[seg] as Array, 80.0, false, -0.18, false)
 	else:
 		var b_mesh := SphereMesh.new()
 		b_mesh.radius = 0.55
@@ -1558,7 +1567,7 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 		b_mat.albedo_color = Color(0.32, 0.31, 0.29)
 		b_mat.roughness = 0.90
 		b_mat.metallic_specular = 0.22
-		for seg in range(10):
+		for seg in range(UNDERSTORY_SEGS):
 			var bxfs: Array = boulder_chunks[seg] as Array
 			if bxfs.is_empty():
 				continue
@@ -1581,7 +1590,7 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 			bmmi.position = b_avg
 			bmmi.multimesh = bmm
 			bmmi.material_override = b_mat
-			bmmi.visibility_range_end = 115.0 + b_rad
+			bmmi.visibility_range_end = 80.0 + b_rad
 			bmmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			bmmi.set_meta("y_sink", -0.18)
 			holder.add_child(bmmi)
@@ -1644,7 +1653,7 @@ func _emit_edge_glb_multimesh(holder: Node3D, res_p: String, xforms: Array, vis_
 			immi.multimesh = imm
 			immi.visibility_range_begin = maxf(95.0, vis_end - 8.0) + chunk_r
 			immi.visibility_range_begin_margin = 10.0
-			immi.visibility_range_end = 740.0 + chunk_r
+			immi.visibility_range_end = 680.0 + chunk_r
 			immi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			immi.set_meta("is_impostor", true)
 			immi.set_meta("lod0_node", first_lod0)
@@ -1771,12 +1780,154 @@ func _spawn_chunked_multimesh_group(
 				immi.multimesh = imm
 				immi.visibility_range_begin = maxf(95.0, vis_end - 8.0) + chunk_r
 				immi.visibility_range_begin_margin = 10.0
-				immi.visibility_range_end = 740.0 + chunk_r
+				immi.visibility_range_end = 680.0 + chunk_r
 				immi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				immi.set_meta("is_impostor", true)
 				immi.set_meta("lod0_node", first_lod0_t)
 				holder.add_child(immi)
 	return total_spawned
+
+func _build_chunked_terrain_visuals(mi: MeshInstance3D, terrain_mat: ShaderMaterial) -> void:
+	if mi == null or mi.mesh == null:
+		return
+	var chunk_meshes: Array[ArrayMesh] = []
+	if _terrain_chunk_cache.has(current_map_id):
+		chunk_meshes = _terrain_chunk_cache[current_map_id] as Array[ArrayMesh]
+	else:
+		if mi.mesh.get_surface_count() < 1:
+			return
+		var arrs: Array = mi.mesh.surface_get_arrays(0)
+		if arrs.size() <= Mesh.ARRAY_INDEX:
+			return
+		var verts: PackedVector3Array = arrs[Mesh.ARRAY_VERTEX] as PackedVector3Array
+		var indices: PackedInt32Array = arrs[Mesh.ARRAY_INDEX] as PackedInt32Array
+		if verts.is_empty() or indices.size() < 3:
+			return
+		var norms: PackedVector3Array = arrs[Mesh.ARRAY_NORMAL] if (arrs[Mesh.ARRAY_NORMAL] is PackedVector3Array) else PackedVector3Array()
+		var uvs: PackedVector2Array = arrs[Mesh.ARRAY_TEX_UV] if (arrs[Mesh.ARRAY_TEX_UV] is PackedVector2Array) else PackedVector2Array()
+		var uv2s: PackedVector2Array = arrs[Mesh.ARRAY_TEX_UV2] if (arrs[Mesh.ARRAY_TEX_UV2] is PackedVector2Array) else PackedVector2Array()
+		var cols: PackedColorArray = arrs[Mesh.ARRAY_COLOR] if (arrs[Mesh.ARRAY_COLOR] is PackedColorArray) else PackedColorArray()
+		var tans: PackedFloat32Array = arrs[Mesh.ARRAY_TANGENT] if (arrs[Mesh.ARRAY_TANGENT] is PackedFloat32Array) else PackedFloat32Array()
+		var has_n: bool = norms.size() == verts.size()
+		var has_uv: bool = uvs.size() == verts.size()
+		var has_uv2: bool = uv2s.size() == verts.size()
+		var has_col: bool = cols.size() == verts.size()
+		var has_tan: bool = tans.size() == verts.size() * 4
+
+		var ab: AABB = mi.mesh.get_aabb()
+		var x0: float = ab.position.x
+		var z0: float = ab.position.z
+		var inv_sx: float = 1.0 / maxf(1.0, ab.size.x)
+		var inv_sz: float = 1.0 / maxf(1.0, ab.size.z)
+		const TGRID: int = 4
+		const NUM_BUCKETS: int = TGRID * TGRID
+		var tri_count: int = indices.size() / 3
+		var tri_bucket := PackedByteArray()
+		tri_bucket.resize(tri_count)
+		var counts := PackedInt32Array()
+		counts.resize(NUM_BUCKETS)
+		counts.fill(0)
+		for ti in range(tri_count):
+			var base_i: int = ti * 3
+			var v0: Vector3 = verts[indices[base_i]]
+			var v1: Vector3 = verts[indices[base_i + 1]]
+			var v2: Vector3 = verts[indices[base_i + 2]]
+			var cx: float = (v0.x + v1.x + v2.x) * 0.3333333
+			var cz: float = (v0.z + v1.z + v2.z) * 0.3333333
+			var gx: int = clampi(int(((cx - x0) * inv_sx) * float(TGRID)), 0, TGRID - 1)
+			var gz: int = clampi(int(((cz - z0) * inv_sz) * float(TGRID)), 0, TGRID - 1)
+			var bi: int = gz * TGRID + gx
+			tri_bucket[ti] = bi
+			counts[bi] += 1
+
+		var offsets := PackedInt32Array()
+		offsets.resize(NUM_BUCKETS)
+		var cursors := PackedInt32Array()
+		cursors.resize(NUM_BUCKETS)
+		var run_off: int = 0
+		for bi in range(NUM_BUCKETS):
+			offsets[bi] = run_off
+			cursors[bi] = run_off
+			run_off += counts[bi] * 3
+
+		var sorted_ind := PackedInt32Array()
+		sorted_ind.resize(tri_count * 3)
+		for ti in range(tri_count):
+			var bi: int = tri_bucket[ti]
+			var dst: int = cursors[bi]
+			var src: int = ti * 3
+			sorted_ind[dst] = indices[src]
+			sorted_ind[dst + 1] = indices[src + 1]
+			sorted_ind[dst + 2] = indices[src + 2]
+			cursors[bi] = dst + 3
+
+		var remap := PackedInt32Array()
+		remap.resize(verts.size())
+		remap.fill(-1)
+		var touched := PackedInt32Array()
+		for bi in range(NUM_BUCKETS):
+			var ind_cnt: int = counts[bi] * 3
+			if ind_cnt < 3:
+				continue
+			var start_off: int = offsets[bi]
+			var cv := PackedVector3Array()
+			var cn := PackedVector3Array()
+			var cuv := PackedVector2Array()
+			var cuv2 := PackedVector2Array()
+			var ccol := PackedColorArray()
+			var ctan := PackedFloat32Array()
+			var cind := PackedInt32Array()
+			cind.resize(ind_cnt)
+			touched.clear()
+			for k in range(ind_cnt):
+				var old_i: int = sorted_ind[start_off + k]
+				var ni: int = remap[old_i]
+				if ni < 0:
+					ni = cv.size()
+					remap[old_i] = ni
+					touched.append(old_i)
+					cv.append(verts[old_i])
+					if has_n: cn.append(norms[old_i])
+					if has_uv: cuv.append(uvs[old_i])
+					if has_uv2: cuv2.append(uv2s[old_i])
+					if has_col: ccol.append(cols[old_i])
+					if has_tan:
+						var t4: int = old_i * 4
+						ctan.append(tans[t4]); ctan.append(tans[t4 + 1]); ctan.append(tans[t4 + 2]); ctan.append(tans[t4 + 3])
+				cind[k] = ni
+			for old_i in touched:
+				remap[old_i] = -1
+			var c_arrs: Array = []
+			c_arrs.resize(Mesh.ARRAY_MAX)
+			c_arrs[Mesh.ARRAY_VERTEX] = cv
+			if has_n: c_arrs[Mesh.ARRAY_NORMAL] = cn
+			if has_uv: c_arrs[Mesh.ARRAY_TEX_UV] = cuv
+			if has_uv2: c_arrs[Mesh.ARRAY_TEX_UV2] = cuv2
+			if has_col: c_arrs[Mesh.ARRAY_COLOR] = ccol
+			if has_tan: c_arrs[Mesh.ARRAY_TANGENT] = ctan
+			c_arrs[Mesh.ARRAY_INDEX] = cind
+			var am := ArrayMesh.new()
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, c_arrs)
+			chunk_meshes.append(am)
+		if chunk_meshes.is_empty():
+			return
+		_terrain_chunk_cache[current_map_id] = chunk_meshes
+
+	var old_tc := mi.get_node_or_null("TerrainChunks")
+	if old_tc != null:
+		mi.remove_child(old_tc)
+		old_tc.queue_free()
+	var tc_holder := Node3D.new()
+	tc_holder.name = "TerrainChunks"
+	mi.add_child(tc_holder)
+	for ci in range(chunk_meshes.size()):
+		var cmi := MeshInstance3D.new()
+		cmi.name = "TerrainChunk_%02d" % ci
+		cmi.mesh = chunk_meshes[ci]
+		cmi.material_override = terrain_mat
+		cmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tc_holder.add_child(cmi)
+	mi.mesh = null
 
 func _build_terrain_occluder(mi: MeshInstance3D) -> void:
 	if mi == null or mi.mesh == null:
@@ -1839,19 +1990,22 @@ func _build_terrain_occluder(mi: MeshInstance3D) -> void:
 func _batch_barriers_to_multimesh(barrier_holder: Node) -> void:
 	if barrier_holder == null or current_root == null:
 		return
+	var wps_n: int = maxi(1, (current_track_data.get("waypoints", []) as Array).size())
 	var groups: Dictionary = {}
 	for ch in barrier_holder.get_children():
 		if not (ch is Node3D) or not (ch as Node3D).visible:
 			continue
 		var b_root := ch as Node3D
 		var b_inv: Transform3D = b_root.global_transform.affine_inverse()
+		var wi_b: int = find_nearest_waypoint_idx(b_root.global_position)
+		var seg_b: int = clampi(wi_b * 8 / wps_n, 0, 7)
 		var stack: Array[Node] = [b_root]
 		while not stack.is_empty():
 			var n: Node = stack.pop_back()
 			if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
 				var mi := n as MeshInstance3D
 				var m: Mesh = mi.mesh
-				var key: String = str(m.get_rid().get_id())
+				var key: String = "%s|%d" % [str(m.get_rid().get_id()), seg_b]
 				if not groups.has(key):
 					groups[key] = {"mesh": m, "xforms": []}
 				var rel: Transform3D = b_inv * mi.global_transform
@@ -1884,7 +2038,7 @@ func _batch_barriers_to_multimesh(barrier_holder: Node) -> void:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.position = avg_pos
 		mmi.multimesh = mm
-		mmi.visibility_range_end = 220.0 + chunk_r
+		mmi.visibility_range_end = 165.0 + chunk_r
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		out_holder.add_child(mmi)
 
@@ -2073,6 +2227,8 @@ func _fix_barrier_net_material_recursive(node: Node) -> void:
 		_fix_barrier_net_material_recursive(ch)
 
 func get_waypoint_pose(idx: int) -> Dictionary:
+	if not _wp_poses_cached.is_empty():
+		return _wp_poses_cached[clampi(idx, 0, _wp_poses_cached.size() - 1)]
 	return TGU.get_waypoint_pose(current_track_data, idx)
 
 func get_start_spawn(slot: int = 1) -> Transform3D:
@@ -2117,7 +2273,8 @@ func get_default_weather(map_id: String = "") -> String:
 func get_track_progress_01(world_pos: Vector3) -> float:
 	if _wp_positions_godot.size() < 2:
 		return 0.0
-	var idx: int = find_nearest_waypoint_idx(world_pos)
+	var idx: int = find_nearest_waypoint_idx_hint(world_pos, _last_prog_wp_idx)
+	_last_prog_wp_idx = idx
 	return clampf(float(idx) / float(_wp_positions_godot.size() - 1), 0.0, 1.0)
 
 func get_finish_arena_info() -> Dictionary:

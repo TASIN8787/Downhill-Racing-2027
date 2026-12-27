@@ -77,7 +77,7 @@ static func _get_packed(res_path: String) -> PackedScene:
 static func _blender_to_bike_local(arr: Array) -> Vector3:
 	return Vector3(float(arr[0]), float(arr[2]), -float(arr[1]))
 
-func load_bike(slug: String, use_lod1: bool = false) -> bool:
+func load_bike(slug: String, use_lod1: bool = false, lod_level: int = -1) -> bool:
 	bike_slug = slug
 	for ch in get_children():
 		remove_child(ch)
@@ -94,8 +94,11 @@ func load_bike(slug: String, use_lod1: bool = false) -> bool:
 		if parsed is Dictionary:
 			manifest = parsed
 
-	var glb_path: String = base_dir + slug + ("_lod1.glb" if use_lod1 else ".glb")
-	if use_lod1 and not ResourceLoader.exists(glb_path):
+	var eff_lod: int = lod_level if lod_level >= 0 else (1 if use_lod1 else 0)
+	var glb_path: String = base_dir + slug + (".glb" if eff_lod == 0 else ("_lod2.glb" if eff_lod == 2 else "_lod1.glb"))
+	if not ResourceLoader.exists(glb_path) and eff_lod == 2:
+		glb_path = base_dir + slug + "_lod1.glb"
+	if not ResourceLoader.exists(glb_path):
 		glb_path = base_dir + slug + ".glb"
 	var ps := _get_packed(glb_path)
 	if ps == null:
@@ -106,6 +109,20 @@ func load_bike(slug: String, use_lod1: bool = false) -> bool:
 	add_child(model_root)
 	var upg_b := RacerMaterialUpgrader.upgrade_bike_materials(model_root)
 	set_meta("materials_upgraded", upg_b)
+	set_meta("lod_level", eff_lod)
+	if eff_lod == 0:
+		const NO_SH := ["caliper", "chainguide", "cockpitcnc", "lockring", "hardware", "pivothw", "swingarmhw", "shockdials", "saddleaccent", "derailleur", "cassette", "mudguard", "hub", "rotor", "grips"]
+		var s_stack: Array[Node] = [model_root]
+		while not s_stack.is_empty():
+			var sn: Node = s_stack.pop_back()
+			if sn is MeshInstance3D:
+				var low_nm: String = sn.name.to_lower()
+				for tok in NO_SH:
+					if low_nm.contains(tok):
+						(sn as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						break
+			for ch in sn.get_children():
+				s_stack.append(ch)
 
 	skeleton = _find_skeleton(model_root)
 	if skeleton == null:

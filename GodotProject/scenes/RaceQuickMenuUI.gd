@@ -32,6 +32,8 @@ signal next_track_requested()
 signal return_to_main_menu_requested()
 signal graphics_setting_changed(key: String, value: Variant)
 signal ui_sound_requested(kind: String)
+signal mp_map_vote_cast(map_idx: int)
+signal mp_launch_voted_requested()
 
 const WEATHER_LABELS: Array[String] = ["Clear", "Overcast", "Wet Mud", "Heavy Rain", "Snow", "Fog"]
 const WEATHER_IDS: Array[String] = ["clear", "overcast", "wet_mud", "heavy_rain", "alpine_snow", "valley_fog"]
@@ -59,73 +61,121 @@ const COL_CYAN := Color("#00E5FF")
 const COL_VOLT := Color("#DFFF00")
 const COL_ORANGE := Color("#FF5500")
 const COL_WHITE := Color("#FFFFFF")
-const COL_GLASS := Color(0.047, 0.059, 0.078, 0.82)
-const COL_GLASS_HEAVY := Color(0.047, 0.059, 0.078, 0.92)
+const COL_GLASS := Color(0.047, 0.059, 0.078, 0.36)
+const COL_GLASS_HEAVY := Color(0.047, 0.059, 0.078, 0.72)
+const COL_HUD_BORDER := Color(0.24, 0.36, 0.46, 0.45)
+const COL_TEXT_STROKE := Color(0.0, 0.0, 0.0, 0.92)
 const COL_MUTED := Color(0.70, 0.78, 0.86, 0.90)
 
 # ---------------------------------------------------------------------------
-# Custom-drawn Dynamic Vector Minimap
+# Custom-drawn Zoomed, Player-Centered, Heading-Up Auto-Rotating Minimap
 # ---------------------------------------------------------------------------
 class MinimapControl extends Control:
 	var points_2d: PackedVector2Array = PackedVector2Array()
 	var cp_fracs: PackedFloat32Array = PackedFloat32Array([0.18, 0.36, 0.54, 0.72, 0.90])
 	var npc_fracs: PackedFloat32Array = PackedFloat32Array()
+	var npc_xz: PackedVector2Array = PackedVector2Array()
+	var player_xz: Vector2 = Vector2.ZERO
+	var player_yaw: float = 0.0
+	var _smooth_yaw: float = 0.0
+	var _has_live_pose: bool = false
+	var view_radius_m: float = 115.0
 	var progress_01: float = 0.0
 	var accent: Color = Color("#00E5FF")
-	var _norm_pts: PackedVector2Array = PackedVector2Array()
 
 	func set_track_points(pts: PackedVector2Array, cps: PackedFloat32Array, acc: Color) -> void:
-		points_2d = pts; cp_fracs = cps; accent = acc; _norm_pts.clear()
-		if pts.size() < 2:
-			queue_redraw(); return
-		var mn := pts[0]; var mx := pts[0]
-		for p in pts:
-			mn.x = minf(mn.x, p.x); mn.y = minf(mn.y, p.y)
-			mx.x = maxf(mx.x, p.x); mx.y = maxf(mx.y, p.y)
-		var span := Vector2(maxf(1.0, mx.x - mn.x), maxf(1.0, mx.y - mn.y))
-		var m_dim: float = maxf(span.x, span.y)
-		var off := Vector2((m_dim - span.x) * 0.5, (m_dim - span.y) * 0.5)
-		for p in pts:
-			_norm_pts.append((p - mn + off) / m_dim)
+		points_2d = pts; cp_fracs = cps; accent = acc
+		_has_live_pose = false
+		queue_redraw()
+
+	func set_live_pose(p_xz: Vector2, p_yaw: float, n_xz: PackedVector2Array, prog: float) -> void:
+		if not _has_live_pose:
+			_smooth_yaw = p_yaw
+			_has_live_pose = true
+		else:
+			_smooth_yaw = lerp_angle(_smooth_yaw, p_yaw, 0.28)
+		player_xz = p_xz
+		player_yaw = p_yaw
+		npc_xz = n_xz
+		progress_01 = prog
 		queue_redraw()
 
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.047, 0.059, 0.078, 0.80), true)
-		draw_rect(Rect2(Vector2.ZERO, size), Color("#1A222D"), false, 1.5)
-		if _norm_pts.size() < 2:
-			return
-		var pad := 10.0
-		var draw_sz: float = minf(size.x, size.y) - pad * 2.0
-		var origin := Vector2((size.x - draw_sz) * 0.5, (size.y - draw_sz) * 0.5)
-		var scr_pts := PackedVector2Array(); scr_pts.resize(_norm_pts.size())
-		for i in range(_norm_pts.size()):
-			scr_pts[i] = origin + _norm_pts[i] * draw_sz
-		draw_polyline(scr_pts, Color(0.0, 0.0, 0.0, 0.65), 4.5, true)
-		draw_polyline(scr_pts, Color(1.0, 1.0, 1.0, 0.45), 2.2, true)
-		var split_i: int = clampi(int(round(progress_01 * float(scr_pts.size() - 1))), 1, scr_pts.size() - 1)
-		if split_i >= 1:
-			var done_pts := scr_pts.slice(0, split_i + 1)
-			if done_pts.size() >= 2:
-				draw_polyline(done_pts, Color("#00E5FF"), 2.8, true)
-		for cf in cp_fracs:
-			var ci: int = clampi(int(round(cf * float(scr_pts.size() - 1))), 0, scr_pts.size() - 1)
-			draw_circle(scr_pts[ci], 2.8, Color.WHITE)
-		var fin_p: Vector2 = scr_pts[scr_pts.size() - 1]
-		draw_circle(fin_p, 4.0, Color("#0C0F14"))
-		draw_circle(fin_p, 2.7, Color("#DFFF00"))
-		for nf in npc_fracs:
-			var ni: int = clampi(int(round(nf * float(scr_pts.size() - 1))), 0, scr_pts.size() - 1)
-			draw_circle(scr_pts[ni], 3.8, Color("#0C0F14"))
-			draw_circle(scr_pts[ni], 2.5, Color("#FF5500"))
-		var rp: Vector2 = scr_pts[split_i]
-		var fwd_i: int = mini(split_i + 1, scr_pts.size() - 1)
-		var prev_i: int = maxi(split_i - 1, 0)
-		var dir2: Vector2 = (scr_pts[fwd_i] - scr_pts[prev_i]).normalized()
-		if dir2.length_squared() < 0.01: dir2 = Vector2.UP
-		var perp2 := Vector2(-dir2.y, dir2.x)
-		var tri := PackedVector2Array([rp + dir2 * 7.5, rp - dir2 * 4.5 + perp2 * 4.8, rp - dir2 * 2.0, rp - dir2 * 4.5 - perp2 * 4.8])
-		draw_colored_polygon(tri, Color("#DFFF00"))
-		draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[3], tri[0]]), Color("#0C0F14"), 1.3, true)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.047, 0.059, 0.078, 0.32), true)
+		if points_2d.size() >= 2:
+			var split_i: int = clampi(int(round(progress_01 * float(points_2d.size() - 1))), 1, points_2d.size() - 1)
+			var p_pos: Vector2 = player_xz if _has_live_pose else points_2d[split_i]
+			var fwd_2d := Vector2(-sin(_smooth_yaw), -cos(_smooth_yaw))
+			var rgt_2d := Vector2(cos(_smooth_yaw), -sin(_smooth_yaw))
+			if not _has_live_pose:
+				var fi: int = mini(split_i + 1, points_2d.size() - 1)
+				var pi: int = maxi(split_i - 1, 0)
+				var td: Vector2 = points_2d[fi] - points_2d[pi]
+				if td.length_squared() > 0.01:
+					fwd_2d = td.normalized()
+					rgt_2d = Vector2(-fwd_2d.y, fwd_2d.x)
+			var center := Vector2(size.x * 0.5, size.y * 0.64)
+			var px_per_m: float = (minf(size.x, size.y) * 0.5) / maxf(20.0, view_radius_m)
+
+			var scr_pts := PackedVector2Array()
+			scr_pts.resize(points_2d.size())
+			for i in range(points_2d.size()):
+				var d: Vector2 = points_2d[i] - p_pos
+				scr_pts[i] = center + Vector2(d.dot(rgt_2d) * px_per_m, -d.dot(fwd_2d) * px_per_m)
+
+			draw_polyline(scr_pts, Color(0.0, 0.0, 0.0, 0.55), 9.0, true)
+			draw_polyline(scr_pts, Color(1.0, 1.0, 1.0, 0.50), 5.2, true)
+			if split_i >= 1:
+				var done_pts := scr_pts.slice(0, split_i + 1)
+				if done_pts.size() >= 2:
+					draw_polyline(done_pts, Color("#00E5FF"), 5.4, true)
+
+			for cf in cp_fracs:
+				var ci: int = clampi(int(round(cf * float(scr_pts.size() - 1))), 0, scr_pts.size() - 1)
+				draw_circle(scr_pts[ci], 4.2, Color(0.0, 0.0, 0.0, 0.72))
+				draw_circle(scr_pts[ci], 3.0, Color.WHITE)
+
+			var fin_p: Vector2 = scr_pts[scr_pts.size() - 1]
+			draw_circle(fin_p, 5.2, Color("#0C0F14"))
+			draw_circle(fin_p, 3.6, Color("#DFFF00"))
+
+			if not npc_xz.is_empty():
+				for nw in npc_xz:
+					var dn: Vector2 = nw - p_pos
+					var ns: Vector2 = center + Vector2(dn.dot(rgt_2d) * px_per_m, -dn.dot(fwd_2d) * px_per_m)
+					draw_circle(ns, 4.4, Color(0.0, 0.0, 0.0, 0.85))
+					draw_circle(ns, 3.0, Color("#FF5500"))
+			else:
+				for nf in npc_fracs:
+					var ni: int = clampi(int(round(nf * float(scr_pts.size() - 1))), 0, scr_pts.size() - 1)
+					draw_circle(scr_pts[ni], 4.4, Color(0.0, 0.0, 0.0, 0.85))
+					draw_circle(scr_pts[ni], 3.0, Color("#FF5500"))
+
+			# Player directional chevron locked at center pointing STRAIGHT UP!
+			var tri := PackedVector2Array([
+				center + Vector2(0.0, -8.5),
+				center + Vector2(-5.5, 5.5),
+				center + Vector2(0.0, 2.5),
+				center + Vector2(5.5, 5.5),
+			])
+			draw_colored_polygon(tri, Color("#DFFF00"))
+			draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[3], tri[0]]), Color("#0C0F14"), 1.6, true)
+
+			# Auto-rotating North compass indicator around perimeter
+			var n_world := Vector2(0.0, -1.0)
+			var n_dir := Vector2(n_world.dot(rgt_2d), -n_world.dot(fwd_2d))
+			if n_dir.length_squared() > 0.001:
+				n_dir = n_dir.normalized()
+			var np := Vector2(size.x * 0.5, size.y * 0.5) + n_dir * (minf(size.x, size.y) * 0.42)
+			np.x = clampf(np.x, 11.0, size.x - 11.0)
+			np.y = clampf(np.y, 12.0, size.y - 10.0)
+			var font: Font = ThemeDB.fallback_font
+			var n_sz := font.get_string_size("N", HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
+			var n_pos := np + Vector2(-n_sz.x * 0.5, 3.5)
+			draw_string_outline(font, n_pos, "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 2, Color(0.0, 0.0, 0.0, 0.92))
+			draw_string(font, n_pos, "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#00E5FF"))
+
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.24, 0.36, 0.46, 0.55), false, 1.5)
 
 # ---------------------------------------------------------------------------
 # Custom-drawn Radial Speedometer (Neon Cyan -> Nitro Orange + Volt Stamina Arc!)
@@ -147,7 +197,7 @@ class SpeedoControl extends Control:
 		var ang_sweep: float = deg_to_rad(270.0)
 		var ang_end: float = ang_start + ang_sweep
 
-		draw_circle(c, r_main + 6.0, Color(0.047, 0.059, 0.078, 0.78))
+		draw_circle(c, r_main + 6.0, Color(0.047, 0.059, 0.078, 0.34))
 		draw_arc(c, r_stam, ang_start, ang_end, 44, Color(1.0, 1.0, 1.0, 0.14), 4.2, true)
 		var st_col := Color("#DFFF00") if (stamina_01 > 0.25 and not exhausted) else Color("#FF5500")
 		if is_sprinting: st_col = Color("#00E5FF")
@@ -169,13 +219,19 @@ class SpeedoControl extends Control:
 		var font: Font = ThemeDB.fallback_font
 		var spd_str := "%d" % int(round(speed_kmh))
 		var spd_sz := font.get_string_size(spd_str, HORIZONTAL_ALIGNMENT_CENTER, -1, 34)
-		draw_string(font, c + Vector2(-spd_sz.x * 0.5, 9.0), spd_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color.WHITE)
+		var spd_pos := c + Vector2(-spd_sz.x * 0.5, 9.0)
+		draw_string_outline(font, spd_pos, spd_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, 3, Color(0.0, 0.0, 0.0, 0.92))
+		draw_string(font, spd_pos, spd_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color.WHITE)
 		var unit_str := "KM/H"
 		var unit_sz := font.get_string_size(unit_str, HORIZONTAL_ALIGNMENT_CENTER, -1, 9)
-		draw_string(font, c + Vector2(-unit_sz.x * 0.5, 22.0), unit_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#00E5FF"))
+		var unit_pos := c + Vector2(-unit_sz.x * 0.5, 22.0)
+		draw_string_outline(font, unit_pos, unit_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 2, Color(0.0, 0.0, 0.0, 0.92))
+		draw_string(font, unit_pos, unit_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#00E5FF"))
 		var st_lbl := "STAMINA"
 		var st_sz := font.get_string_size(st_lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, 8)
-		draw_string(font, c + Vector2(-st_sz.x * 0.5, -r_stam - 4.0), st_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, st_col)
+		var st_pos := c + Vector2(-st_sz.x * 0.5, -r_stam - 4.0)
+		draw_string_outline(font, st_pos, st_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, 2, Color(0.0, 0.0, 0.0, 0.92))
+		draw_string(font, st_pos, st_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, st_col)
 
 # ---------------------------------------------------------------------------
 # Custom-drawn Elevation Profile Graph (Used in BOTH In-Game HUD & Pause Overview!)
@@ -188,8 +244,8 @@ class ElevationGraphControl extends Control:
 
 	func _draw() -> void:
 		if compact:
-			draw_rect(Rect2(Vector2.ZERO, size), Color(0.047, 0.059, 0.078, 0.80), true)
-			draw_rect(Rect2(Vector2.ZERO, size), Color("#1A222D"), false, 1.5)
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0.047, 0.059, 0.078, 0.32), true)
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0.24, 0.36, 0.46, 0.55), false, 1.5)
 		if elev_32.size() < 2:
 			return
 		var w: float = size.x; var h: float = size.y
@@ -220,13 +276,20 @@ class ElevationGraphControl extends Control:
 		draw_line(Vector2(mp.x, pad_t), Vector2(mp.x, h - pad_b), Color("#00E5FF"), 1.5)
 		draw_circle(mp, 4.2, Color("#00E5FF")); draw_circle(mp, 2.0, Color.WHITE)
 		var font: Font = ThemeDB.fallback_font
+		var str_out := Color(0.0, 0.0, 0.0, 0.92)
 		if compact:
+			draw_string_outline(font, Vector2(pad_l, 12.0), "ELEVATION PROFILE", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, 2, str_out)
 			draw_string(font, Vector2(pad_l, 12.0), "ELEVATION PROFILE", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.75, 0.85, 0.94, 0.9))
 		else:
+			draw_string_outline(font, Vector2(pad_l, h - 4.0), "Summit", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 2, str_out)
 			draw_string(font, Vector2(pad_l, h - 4.0), "Summit", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.75, 0.82, 0.92, 0.85))
+			draw_string_outline(font, Vector2(pad_l + gw * 0.23, h - 4.0), "CP1", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 2, str_out)
 			draw_string(font, Vector2(pad_l + gw * 0.23, h - 4.0), "CP1", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.75, 0.82, 0.92, 0.75))
+			draw_string_outline(font, Vector2(pad_l + gw * 0.48, h - 4.0), "CP2", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 2, str_out)
 			draw_string(font, Vector2(pad_l + gw * 0.48, h - 4.0), "CP2", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.75, 0.82, 0.92, 0.75))
+			draw_string_outline(font, Vector2(pad_l + gw * 0.73, h - 4.0), "CP3", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 2, str_out)
 			draw_string(font, Vector2(pad_l + gw * 0.73, h - 4.0), "CP3", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.75, 0.82, 0.92, 0.75))
+			draw_string_outline(font, Vector2(w - pad_r - 28.0, h - 4.0), "Finish", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 2, str_out)
 			draw_string(font, Vector2(w - pad_r - 28.0, h - 4.0), "Finish", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.75, 0.82, 0.92, 0.85))
 
 # ---------------------------------------------------------------------------
@@ -267,14 +330,23 @@ var _tab_garage: Control
 var _tab_settings: Control
 var _tab_controls: Control
 var _countdown_lbl: Label
-var _trick_panel: PanelContainer
-var _trick_tag_lbl: Label
-var _action_popup_lbl: Label
-var _action_popup_timer: float = 0.0
 var _results_overlay: Control
 var _results_title_lbl: Label
 var _results_list_box: VBoxContainer
 var _results_restart_btn: Button
+var _results_next_btn: Button
+var _results_exit_btn: Button
+var _results_vote_box: VBoxContainer
+var _results_vote_hdr: Label
+var _results_vote_btns: Array[Button] = []
+var _results_launch_btn: Button
+var _teleport_btns: Array[Button] = []
+var _admin_mode_unlocked: bool = false
+var _is_mp_race: bool = false
+var _trick_panel: PanelContainer
+var _trick_tag_lbl: Label
+var _action_popup_lbl: Label
+var _action_popup_timer: float = 0.0
 
 var _st_rank_lbl: Label; var _st_time_lbl: Label; var _st_gold_lbl: Label
 var _st_spd_lbl: Label; var _st_top_lbl: Label; var _st_score_lbl: Label
@@ -334,6 +406,7 @@ func _ready() -> void:
 		_tex_emblem = load("res://assets/ui_art/emblem_world_tour.png") as Texture2D
 	_init_styles()
 	_build_ui()
+	set_race_permissions(false, false)
 	set_menu_visible(false)
 
 func _process(delta: float) -> void:
@@ -388,9 +461,9 @@ func _init_styles() -> void:
 	_sb_btn_h = _make_sb(Color(0.0, 0.36, 0.44, 0.94), COL_CYAN, 4, 2, 10, 6, 10, 6)
 	_sb_btn_active = _make_sb(Color(0.0, 0.56, 0.68, 0.96), COL_CYAN, 4, 2, 10, 6, 10, 6)
 	_sb_btn_focus = _make_sb(Color(0.06, 0.38, 0.46, 0.96), COL_VOLT, 4, 2, 10, 6, 10, 6)
-	_sb_sprint_ready = _make_sb(Color(0.047, 0.059, 0.078, 0.88), COL_VOLT, 10, 1, 8, 2, 8, 2)
+	_sb_sprint_ready = _make_sb(Color(0.047, 0.059, 0.078, 0.42), COL_VOLT, 10, 1, 8, 2, 8, 2)
 	_sb_sprint_on = _make_sb(COL_VOLT, COL_WHITE, 10, 1, 8, 2, 8, 2)
-	_sb_sprint_tired = _make_sb(Color(0.32, 0.09, 0.11, 0.86), COL_ORANGE, 10, 1, 8, 2, 8, 2)
+	_sb_sprint_tired = _make_sb(Color(0.32, 0.09, 0.11, 0.56), COL_ORANGE, 10, 1, 8, 2, 8, 2)
 
 func _style_btn(btn: Button, n: StyleBox, h: StyleBox, font_sz: int = 12, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_CENTER) -> void:
 	btn.focus_mode = Control.FOCUS_ALL; btn.alignment = align
@@ -404,9 +477,12 @@ func _style_btn(btn: Button, n: StyleBox, h: StyleBox, font_sz: int = 12, align:
 	btn.pressed.connect(func(): emit_signal("ui_sound_requested", "click"))
 	btn.focus_entered.connect(func(): emit_signal("ui_sound_requested", "hover"))
 
-func _lbl(txt: String, sz: int = 12, col: Color = COL_WHITE) -> Label:
+func _lbl(txt: String, sz: int = 12, col: Color = COL_WHITE, outline_px: int = 2) -> Label:
 	var l := Label.new(); l.text = txt; l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.add_theme_font_size_override("font_size", sz); l.add_theme_color_override("font_color", col)
+	if outline_px > 0:
+		l.add_theme_constant_override("outline_size", outline_px)
+		l.add_theme_color_override("font_outline_color", COL_TEXT_STROKE)
 	return l
 
 func _fmt_time(sec: float) -> String:
@@ -437,7 +513,7 @@ func _build_minimal_gameplay_hud() -> void:
 	tl_panel.anchor_left = 0.0; tl_panel.anchor_top = 0.0
 	tl_panel.offset_left = 18.0; tl_panel.offset_top = 16.0
 	tl_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tl_panel.add_theme_stylebox_override("panel", _make_sb(COL_GLASS, COL_SLATE, 4, 1, 0, 5, 14, 5))
+	tl_panel.add_theme_stylebox_override("panel", _make_sb(COL_GLASS, COL_HUD_BORDER, 4, 1, 0, 5, 14, 5))
 	_hud_layer.add_child(tl_panel)
 	var tl_row := HBoxContainer.new(); tl_row.mouse_filter = Control.MOUSE_FILTER_IGNORE; tl_row.add_theme_constant_override("separation", 10); tl_panel.add_child(tl_row)
 	_hud_tl_stripe = ColorRect.new(); _hud_tl_stripe.custom_minimum_size = Vector2(4.0, 30.0); _hud_tl_stripe.color = COL_CYAN; tl_row.add_child(_hud_tl_stripe)
@@ -452,12 +528,12 @@ func _build_minimal_gameplay_hud() -> void:
 	tr_col.mouse_filter = Control.MOUSE_FILTER_IGNORE; tr_col.add_theme_constant_override("separation", 4)
 	_hud_layer.add_child(tr_col)
 	var tr_panel := PanelContainer.new(); tr_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tr_panel.add_theme_stylebox_override("panel", _make_sb(COL_GLASS, COL_SLATE, 4, 1, 10, 5, 10, 5))
+	tr_panel.add_theme_stylebox_override("panel", _make_sb(COL_GLASS, COL_HUD_BORDER, 4, 1, 10, 5, 10, 5))
 	tr_col.add_child(tr_panel)
 	_hud_tr_timer = _lbl("00:00.00", 17, COL_WHITE); _hud_tr_timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; tr_panel.add_child(_hud_tr_timer)
 
 	_hud_splits_panel = PanelContainer.new(); _hud_splits_panel.visible = false; _hud_splits_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_splits_panel.add_theme_stylebox_override("panel", _make_sb(COL_GLASS, COL_SLATE, 4, 1, 8, 4, 8, 4))
+	_hud_splits_panel.add_theme_stylebox_override("panel", _make_sb(COL_GLASS, COL_HUD_BORDER, 4, 1, 8, 4, 8, 4))
 	tr_col.add_child(_hud_splits_panel)
 	var sp_v := VBoxContainer.new(); sp_v.mouse_filter = Control.MOUSE_FILTER_IGNORE; sp_v.add_theme_constant_override("separation", 1); _hud_splits_panel.add_child(sp_v)
 	sp_v.add_child(_lbl("SPLIT TIMES", 8, COL_MUTED))
@@ -467,20 +543,21 @@ func _build_minimal_gameplay_hud() -> void:
 	_hud_fps_panel.anchor_left = 1.0; _hud_fps_panel.anchor_right = 1.0; _hud_fps_panel.anchor_top = 0.0
 	_hud_fps_panel.offset_left = -212.0; _hud_fps_panel.offset_right = -142.0; _hud_fps_panel.offset_top = 16.0
 	_hud_fps_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_fps_panel.add_theme_stylebox_override("panel", _make_sb(COL_GLASS, COL_SLATE, 4, 1, 6, 6, 6, 6))
+	_hud_fps_panel.add_theme_stylebox_override("panel", _make_sb(COL_GLASS, COL_HUD_BORDER, 4, 1, 6, 6, 6, 6))
 	_hud_layer.add_child(_hud_fps_panel)
 	_hud_fps_lbl = _lbl("60 FPS", 11, COL_VOLT); _hud_fps_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _hud_fps_panel.add_child(_hud_fps_lbl)
 
 	# 3. Bottom-Left: Dual Dynamic Minimap + Live In-Game Elevation Profile Mini-Graph!
 	var bl_row := HBoxContainer.new()
 	bl_row.anchor_left = 0.0; bl_row.anchor_top = 1.0; bl_row.anchor_bottom = 1.0
-	bl_row.offset_left = 18.0; bl_row.offset_right = 310.0
-	bl_row.offset_top = -134.0; bl_row.offset_bottom = -16.0
+	bl_row.offset_left = 18.0; bl_row.offset_right = 330.0
+	bl_row.offset_top = -154.0; bl_row.offset_bottom = -16.0
 	bl_row.mouse_filter = Control.MOUSE_FILTER_IGNORE; bl_row.add_theme_constant_override("separation", 8)
 	_hud_layer.add_child(bl_row)
 
 	_minimap = MinimapControl.new(); _minimap.name = "TrackMinimap"
-	_minimap.custom_minimum_size = Vector2(118.0, 118.0); _minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_minimap.clip_contents = true
+	_minimap.custom_minimum_size = Vector2(138.0, 138.0); _minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bl_row.add_child(_minimap)
 
 	_hud_elev = ElevationGraphControl.new(); _hud_elev.name = "HudElevationProfile"
@@ -497,7 +574,7 @@ func _build_minimal_gameplay_hud() -> void:
 
 	var stat_panel := PanelContainer.new(); stat_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stat_panel.size_flags_vertical = Control.SIZE_SHRINK_END
-	stat_panel.add_theme_stylebox_override("panel", _make_sb(Color(0.047, 0.059, 0.078, 0.72), COL_SLATE, 5, 1, 8, 5, 8, 5))
+	stat_panel.add_theme_stylebox_override("panel", _make_sb(Color(0.047, 0.059, 0.078, 0.32), COL_HUD_BORDER, 5, 1, 8, 5, 8, 5))
 	br_box.add_child(stat_panel)
 	var stat_col := VBoxContainer.new(); stat_col.mouse_filter = Control.MOUSE_FILTER_IGNORE; stat_col.add_theme_constant_override("separation", 4); stat_panel.add_child(stat_col)
 	_cadence_val = _lbl("0 RPM", 11, COL_CYAN)
@@ -529,7 +606,7 @@ func _build_countdown_and_popups() -> void:
 	_trick_panel.anchor_top = 0.36; _trick_panel.anchor_bottom = 0.44
 	_trick_panel.offset_left = -280.0; _trick_panel.offset_right = -18.0
 	_trick_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_trick_panel.add_theme_stylebox_override("panel", _make_sb(COL_GLASS_HEAVY, COL_CYAN, 4, 2, 12, 6, 12, 6))
+	_trick_panel.add_theme_stylebox_override("panel", _make_sb(Color(0.047, 0.059, 0.078, 0.44), COL_CYAN, 4, 2, 12, 6, 12, 6))
 	_hud_layer.add_child(_trick_panel)
 	var tv := VBoxContainer.new(); tv.mouse_filter = Control.MOUSE_FILTER_IGNORE; tv.add_theme_constant_override("separation", 1); _trick_panel.add_child(tv)
 	_trick_tag_lbl = _lbl("TRICK & DRIFT POINTS", 8, COL_CYAN); _trick_tag_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; tv.add_child(_trick_tag_lbl)
@@ -540,7 +617,7 @@ func _build_photo_mode_pill() -> void:
 	_photo_pill.anchor_left = 0.5; _photo_pill.anchor_right = 0.5; _photo_pill.anchor_top = 1.0; _photo_pill.anchor_bottom = 1.0
 	_photo_pill.offset_left = -210.0; _photo_pill.offset_right = 210.0; _photo_pill.offset_top = -48.0; _photo_pill.offset_bottom = -16.0
 	_photo_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_photo_pill.add_theme_stylebox_override("panel", _make_sb(COL_GLASS_HEAVY, COL_CYAN, 14, 1, 14, 5, 14, 5))
+	_photo_pill.add_theme_stylebox_override("panel", _make_sb(Color(0.047, 0.059, 0.078, 0.44), COL_CYAN, 14, 1, 14, 5, 14, 5))
 	_root.add_child(_photo_pill)
 	var pl := _lbl("PHOTO MODE  |  Drag/AD Orbit  •  WS/Wheel Zoom  •  ESC Return", 10, COL_WHITE); pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_photo_pill.add_child(pl)
@@ -553,7 +630,7 @@ func _build_aaa_pause_menu() -> void:
 	_pause_root.set_anchors_preset(Control.PRESET_FULL_RECT); _pause_root.visible = false
 	_root.add_child(_pause_root)
 
-	var bg := ColorRect.new(); bg.set_anchors_preset(Control.PRESET_FULL_RECT); bg.color = Color(0.047, 0.059, 0.078, 0.72); _pause_root.add_child(bg)
+	var bg := ColorRect.new(); bg.set_anchors_preset(Control.PRESET_FULL_RECT); bg.color = Color(0.047, 0.059, 0.078, 0.54); _pause_root.add_child(bg)
 
 	# Top Brand Header with EXACT Logo + Emblem + PAUSED
 	var hdr_l := HBoxContainer.new(); hdr_l.anchor_left = 0.0; hdr_l.anchor_top = 0.0; hdr_l.offset_left = 28.0; hdr_l.offset_top = 16.0; hdr_l.add_theme_constant_override("separation", 12); _pause_root.add_child(hdr_l)
@@ -730,7 +807,7 @@ func _build_tab_settings(parent: Control) -> void:
 	_drs_toggle_btn = Button.new(); _drs_toggle_btn.text = "Dyn Res: ON"; _drs_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _drs_toggle_btn.custom_minimum_size = Vector2(0.0, 26.0)
 	_style_btn(_drs_toggle_btn, _sb_btn_active, _sb_btn_h, 9); _drs_toggle_btn.pressed.connect(func(): _drs_on = not _drs_on; _refresh_highlights(); emit_signal("graphics_setting_changed", "dynamic_res_enabled", _drs_on)); util_row.add_child(_drs_toggle_btn)
 	for def in [["Start", "start"], ["Bridge", "bridge"], ["Finish", "finish"]]:
-		var jb := Button.new(); jb.text = String(def[0]); jb.custom_minimum_size = Vector2(62.0, 26.0); _style_btn(jb, _sb_btn_n, _sb_btn_h, 9); var z: String = String(def[1]); jb.pressed.connect(func(): emit_signal("teleport_requested", z)); util_row.add_child(jb)
+		var jb := Button.new(); jb.text = String(def[0]); jb.custom_minimum_size = Vector2(62.0, 26.0); _style_btn(jb, _sb_btn_n, _sb_btn_h, 9); var z: String = String(def[1]); jb.pressed.connect(func(): emit_signal("teleport_requested", z)); util_row.add_child(jb); _teleport_btns.append(jb)
 	_gpu_info_lbl = _lbl("GPU: Detecting...", 9, COL_MUTED); qv.add_child(_gpu_info_lbl)
 
 func _build_tab_controls(parent: Control) -> void:
@@ -745,7 +822,7 @@ func _build_tab_controls(parent: Control) -> void:
 		["Space • A / ✕", "Bunny Hop / Jump"], ["Z • L-Stick Back", "Wheelie / Backflip"],
 		["T • L-Stick Fwd", "Stoppie / Frontflip"], ["E/Q • X/Y (Air)", "Whip / Superman"],
 		["J/L • X/Y (□/△)", "Left / Right Punch"], ["U/O • D-Pad L/R", "Left / Right Kick"],
-		["C/F • D-Pad U/D", "Camera / Dismount"], ["R/ESC • View/Menu", "Respawn / Pause"],
+		["C/F • D-Pad U/D", "Camera / Dismount"], ["ESC/P • Menu/Opt", "Pause Menu"],
 	]
 	for rw in rows:
 		var h := HBoxContainer.new(); h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -756,23 +833,75 @@ func _build_tab_controls(parent: Control) -> void:
 func _build_results_overlay() -> void:
 	_results_overlay = Control.new(); _results_overlay.name = "RaceResultsOverlay"; _results_overlay.set_anchors_preset(Control.PRESET_FULL_RECT); _results_overlay.visible = false; _root.add_child(_results_overlay)
 	var bg := ColorRect.new(); bg.set_anchors_preset(Control.PRESET_FULL_RECT); bg.color = Color(0.047, 0.059, 0.078, 0.86); _results_overlay.add_child(bg)
-	var card := PanelContainer.new(); card.anchor_left = 0.22; card.anchor_right = 0.78; card.anchor_top = 0.12; card.anchor_bottom = 0.88; card.add_theme_stylebox_override("panel", _sb_card); _results_overlay.add_child(card)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 10); card.add_child(v)
+	var card := PanelContainer.new(); card.anchor_left = 0.16; card.anchor_right = 0.84; card.anchor_top = 0.08; card.anchor_bottom = 0.92; card.add_theme_stylebox_override("panel", _sb_card); _results_overlay.add_child(card)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 8); card.add_child(v)
 	if _tex_logo != null:
 		var lr := TextureRect.new(); lr.texture = _tex_logo; lr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; lr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		lr.custom_minimum_size = Vector2(0.0, 56.0); lr.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(lr)
-	_results_title_lbl = _lbl("VICTORY — 1ST PLACE!", 26, COL_VOLT); _results_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(_results_title_lbl)
-	_results_list_box = VBoxContainer.new(); _results_list_box.size_flags_vertical = Control.SIZE_EXPAND_FILL; _results_list_box.add_theme_constant_override("separation", 5); v.add_child(_results_list_box)
-	var brow := HBoxContainer.new(); brow.alignment = BoxContainer.ALIGNMENT_CENTER; brow.add_theme_constant_override("separation", 16); v.add_child(brow)
-	var rb := Button.new(); rb.text = "↻  RACE AGAIN"; rb.custom_minimum_size = Vector2(170.0, 40.0); _style_btn(rb, _sb_btn_n, _sb_btn_h, 12); rb.pressed.connect(func(): hide_race_results(); emit_signal("run_restart_requested")); brow.add_child(rb); _results_restart_btn = rb
-	var nb := Button.new(); nb.text = ">>  NEXT TRACK"; nb.custom_minimum_size = Vector2(170.0, 40.0); _style_btn(nb, _sb_nav_active, _sb_btn_h, 12); nb.pressed.connect(func(): hide_race_results(); emit_signal("next_track_requested")); brow.add_child(nb)
+		lr.custom_minimum_size = Vector2(0.0, 48.0); lr.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(lr)
+	_results_title_lbl = _lbl("VICTORY — 1ST PLACE!", 24, COL_VOLT); _results_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(_results_title_lbl)
+	_results_list_box = VBoxContainer.new(); _results_list_box.size_flags_vertical = Control.SIZE_EXPAND_FILL; _results_list_box.add_theme_constant_override("separation", 4); v.add_child(_results_list_box)
+
+	# Post-race Multiplayer Next-Map Voting Panel
+	_results_vote_box = VBoxContainer.new(); _results_vote_box.visible = false; _results_vote_box.add_theme_constant_override("separation", 5); v.add_child(_results_vote_box)
+	_results_vote_hdr = _lbl("VOTE FOR NEXT MAP  —  15s", 12, COL_CYAN); _results_vote_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _results_vote_box.add_child(_results_vote_hdr)
+	var vgrid := GridContainer.new(); vgrid.columns = 3; vgrid.add_theme_constant_override("h_separation", 8); vgrid.add_theme_constant_override("v_separation", 6); _results_vote_box.add_child(vgrid)
+	_results_vote_btns.clear()
+	for i in range(MAP_META.size()):
+		var mm: Dictionary = MAP_META[i]
+		var vb := Button.new()
+		vb.text = "%s %s [0]" % [String(mm["num"]), String(mm["country"])]
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.custom_minimum_size = Vector2(0.0, 34.0)
+		_style_btn(vb, _sb_btn_n, _sb_btn_h, 10)
+		var vidx := i
+		vb.pressed.connect(func(): emit_signal("mp_map_vote_cast", vidx))
+		vgrid.add_child(vb)
+		_results_vote_btns.append(vb)
+
+	var brow := HBoxContainer.new(); brow.alignment = BoxContainer.ALIGNMENT_CENTER; brow.add_theme_constant_override("separation", 12); v.add_child(brow)
+	var rb := Button.new(); rb.text = "↻  RESTART RACE"; rb.custom_minimum_size = Vector2(162.0, 38.0); _style_btn(rb, _sb_btn_n, _sb_btn_h, 11); rb.pressed.connect(func(): hide_race_results(); emit_signal("run_restart_requested")); brow.add_child(rb); _results_restart_btn = rb
+	var nb := Button.new(); nb.text = ">>  NEXT RACE"; nb.custom_minimum_size = Vector2(162.0, 38.0); _style_btn(nb, _sb_nav_active, _sb_btn_h, 11); nb.pressed.connect(func(): hide_race_results(); emit_signal("next_track_requested")); brow.add_child(nb); _results_next_btn = nb
+	var lb := Button.new(); lb.text = "▶  LAUNCH VOTED MAP"; lb.visible = false; lb.custom_minimum_size = Vector2(186.0, 38.0); _style_btn(lb, _sb_nav_active, _sb_btn_h, 11); lb.pressed.connect(func(): emit_signal("mp_launch_voted_requested")); brow.add_child(lb); _results_launch_btn = lb
+	var eb := Button.new(); eb.text = "⌂  EXIT TO MAIN MENU"; eb.custom_minimum_size = Vector2(186.0, 38.0); _style_btn(eb, _sb_btn_n, _sb_btn_h, 11); eb.pressed.connect(func(): hide_race_results(); emit_signal("return_to_main_menu_requested")); brow.add_child(eb); _results_exit_btn = eb
+
+func set_race_permissions(admin_unlocked: bool, is_multiplayer: bool) -> void:
+	_admin_mode_unlocked = admin_unlocked
+	_is_mp_race = is_multiplayer
+	var allow_admin: bool = admin_unlocked and (not is_multiplayer)
+	for k in ["cp_restart", "run_restart", "tracks", "garage"]:
+		if _nav_btns.has(k):
+			(_nav_btns[k] as Button).visible = allow_admin
+	for tb in _teleport_btns:
+		tb.visible = allow_admin
+	if not allow_admin and (_active_tab == "tracks" or _active_tab == "garage"):
+		set_pause_tab("overview")
+
+func update_map_vote_ui(tally: Dictionary, seconds_left: float, my_vote: int, is_host: bool) -> void:
+	if _results_vote_box == null: return
+	if _results_vote_hdr != null:
+		_results_vote_hdr.text = "VOTE FOR NEXT MAP  —  %ds" % maxi(0, int(ceil(seconds_left)))
+	var max_v: int = 0
+	for m in range(6):
+		max_v = maxi(max_v, int(tally.get(m, 0)))
+	for i in range(mini(MAP_META.size(), _results_vote_btns.size())):
+		var mm: Dictionary = MAP_META[i]
+		var c: int = int(tally.get(i, 0))
+		var b := _results_vote_btns[i]
+		b.text = "%s %s  [%d]" % [String(mm["num"]), String(mm["country"]), c]
+		var is_mine: bool = (i == my_vote)
+		var is_lead: bool = (max_v > 0 and c == max_v)
+		b.add_theme_stylebox_override("normal", _sb_btn_active if is_mine else _sb_btn_n)
+		b.add_theme_color_override("font_color", COL_VOLT if is_lead else COL_WHITE)
+	if _results_launch_btn != null:
+		_results_launch_btn.visible = _is_mp_race and is_host
+		_results_launch_btn.disabled = not is_host
 
 func _build_toast() -> void:
 	_toast_panel = PanelContainer.new(); _toast_panel.visible = false
 	_toast_panel.anchor_left = 0.5; _toast_panel.anchor_right = 0.5; _toast_panel.anchor_top = 0.0
 	_toast_panel.offset_left = -165.0; _toast_panel.offset_right = 165.0; _toast_panel.offset_top = 60.0
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast_panel.add_theme_stylebox_override("panel", _make_sb(COL_GLASS_HEAVY, COL_CYAN, 6, 1, 14, 5, 14, 5)); _root.add_child(_toast_panel)
+	_toast_panel.add_theme_stylebox_override("panel", _make_sb(Color(0.047, 0.059, 0.078, 0.44), COL_CYAN, 6, 1, 14, 5, 14, 5)); _root.add_child(_toast_panel)
 	_toast_label = _lbl("", 11, COL_VOLT); _toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _toast_panel.add_child(_toast_label)
 
 func show_countdown(text_str: String, col: Color = COL_VOLT) -> void:
@@ -788,8 +917,9 @@ func show_action_popup(label_str: String, col: Color = COL_VOLT) -> void:
 	_action_popup_lbl.visible = true
 	_trick_panel.modulate.a = 1.0; _trick_panel.visible = true; _action_popup_timer = 1.65
 
-func show_race_results(standings: Array, player_won: bool, trick_score: int, takedowns: int) -> void:
+func show_race_results(standings: Array, player_won: bool, trick_score: int, takedowns: int, is_multiplayer: bool = false, is_host: bool = true) -> void:
 	if _results_overlay == null: return
+	_is_mp_race = is_multiplayer
 	_results_title_lbl.text = "VICTORY — 1ST PLACE!" if player_won else "RACE COMPLETE"
 	_results_title_lbl.add_theme_color_override("font_color", COL_VOLT if player_won else COL_CYAN)
 	for ch in _results_list_box.get_children(): ch.queue_free()
@@ -800,8 +930,14 @@ func show_race_results(standings: Array, player_won: bool, trick_score: int, tak
 		var rl := _lbl("%d.  %s%s   —   %s" % [i + 1, String(row.get("name", "Racer")), " (YOU)" if is_pl else "", tm_s], 13, COL_VOLT if i == 0 else (COL_CYAN if is_pl else COL_WHITE))
 		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _results_list_box.add_child(rl)
 	var extra := _lbl("Trick Score: %d PTS   •   Takedowns: %d" % [trick_score, takedowns], 11, COL_MUTED); extra.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _results_list_box.add_child(extra)
+	if _results_vote_box != null: _results_vote_box.visible = is_multiplayer
+	if _results_restart_btn != null: _results_restart_btn.visible = not is_multiplayer
+	if _results_next_btn != null: _results_next_btn.visible = not is_multiplayer
+	if _results_launch_btn != null: _results_launch_btn.visible = is_multiplayer and is_host
+	if _results_exit_btn != null: _results_exit_btn.visible = true
 	_results_overlay.visible = true; _hud_layer.visible = false; _pause_root.visible = false
-	if _results_restart_btn != null: _results_restart_btn.call_deferred("grab_focus")
+	var focus_b: Button = _results_exit_btn if is_multiplayer else _results_restart_btn
+	if focus_b != null: focus_b.call_deferred("grab_focus")
 
 func hide_race_results() -> void:
 	if _results_overlay != null: _results_overlay.visible = false
@@ -907,6 +1043,10 @@ func set_track_minimap_data(pts: PackedVector2Array, cp_fracs: PackedFloat32Arra
 		_hud_elev.elev_32 = elev_32; _hud_elev.accent = accent; _hud_elev.queue_redraw()
 	_hud_tl_stripe.color = accent
 
+func update_minimap_pose(p_xz: Vector2, p_yaw: float, n_xz: PackedVector2Array, prog: float) -> void:
+	if _minimap != null:
+		_minimap.set_live_pose(p_xz, p_yaw, n_xz, prog)
+
 func show_toast(msg: String) -> void:
 	_toast_label.text = msg; _toast_panel.visible = true; _toast_panel.modulate.a = 1.0; _toast_timer = 2.1
 
@@ -949,7 +1089,11 @@ func update_telemetry(data: Dictionary) -> void:
 					var d_s: float = float(splits[si])
 					_hud_splits_box.add_child(_lbl("%+.2fs" % d_s, 11, COL_VOLT if d_s <= 0.0 else COL_ORANGE))
 	if data.has("npc_fracs"): _minimap.npc_fracs = data["npc_fracs"] as PackedFloat32Array
-	_minimap.progress_01 = prog_01; _minimap.queue_redraw()
+	if data.has("player_xz") and data.has("player_yaw"):
+		var n_xz: PackedVector2Array = (data["npc_xz"] as PackedVector2Array) if data.has("npc_xz") else PackedVector2Array()
+		_minimap.set_live_pose(data["player_xz"] as Vector2, float(data["player_yaw"]), n_xz, prog_01)
+	else:
+		_minimap.progress_01 = prog_01; _minimap.queue_redraw()
 	if _hud_elev != null: _hud_elev.progress_01 = prog_01; _hud_elev.queue_redraw()
 	_speedo.speed_kmh = spd_kmh; _speedo.stamina_01 = stam_01; _speedo.exhausted = exhausted
 	_speedo.is_sprinting = sprinting; _speedo.slope_pct = float(data.get("slope_pct", 0.0)); _speedo.queue_redraw()
@@ -960,10 +1104,13 @@ func update_telemetry(data: Dictionary) -> void:
 		_last_sprint_state = sb_state
 		if sb_state == 2:
 			_sprint_btn.text = "RECOVERING"; _sprint_btn.add_theme_stylebox_override("normal", _sb_sprint_tired); _sprint_btn.add_theme_color_override("font_color", COL_WHITE)
+			_sprint_btn.add_theme_constant_override("outline_size", 2); _sprint_btn.add_theme_color_override("font_outline_color", COL_TEXT_STROKE)
 		elif sb_state == 1:
 			_sprint_btn.text = "SPRINTING!"; _sprint_btn.add_theme_stylebox_override("normal", _sb_sprint_on); _sprint_btn.add_theme_color_override("font_color", COL_DARK)
+			_sprint_btn.add_theme_constant_override("outline_size", 0)
 		else:
 			_sprint_btn.text = "SPRINT READY"; _sprint_btn.add_theme_stylebox_override("normal", _sb_sprint_ready); _sprint_btn.add_theme_color_override("font_color", COL_VOLT)
+			_sprint_btn.add_theme_constant_override("outline_size", 2); _sprint_btn.add_theme_color_override("font_outline_color", COL_TEXT_STROKE)
 
 	if _pause_root.visible:
 		_pause_subline.text = "%s %s // %s" % [String(meta["num"]), map_name, String(meta["disc"]).to_upper()]

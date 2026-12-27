@@ -23,6 +23,9 @@ const LAYER_OBSTACLES: int = 4
 const R_WHEEL: float = 0.36
 const MAX_TRAVEL: float = 0.20
 const WHEELBASE_M: float = 1.28
+const GRAVITY_AIR: float = 18.5
+const GRAVITY_AIR_RISE: float = 13.8 # Exciting low-G parabolic rise & hang-time over ramp apex!
+const GRAVITY_AIR_FALL: float = 23.2 # Crisp decisive drop past apex so bike never flies forever!
 
 @export var pedal_accel_normal: float = 11.4
 @export var pedal_accel_sprint: float = 15.6
@@ -96,6 +99,7 @@ var _last_safe_wp_idx: int = 4
 var _wheelie_awarded: bool = false
 var _stoppie_awarded: bool = false
 var _bump_roll_imp: float = 0.0
+var instability: float = 0.0
 var trick_combo: int = 0
 var combo_timer: float = 0.0
 
@@ -273,6 +277,7 @@ func set_world_loading(loading: bool) -> void:
 		active_air_stunt = ""
 		_off_track_timer = 0.0
 		_no_ground_time = 0.0
+		instability = 0.0
 		_has_prev_ground = false
 		_use_sim_pos = false
 		last_input = {}
@@ -384,6 +389,7 @@ func reset_at(xform: Transform3D) -> void:
 	_wheelie_awarded = false
 	_stoppie_awarded = false
 	_bump_roll_imp = 0.0
+	instability = 0.0
 	trick_combo = 0
 	combo_timer = 0.0
 	_was_airborne = false
@@ -441,7 +447,7 @@ func trigger_crash(eject_bonus: float = 0.0) -> void:
 	angular_velocity = Vector3(randf_range(-2.2, 2.2), randf_range(-1.8, 1.8), randf_range(-3.5, 3.5))
 	emit_signal("crashed", maxf(speed_mps, eject_bonus), global_position)
 
-func apply_external_bump(lateral_n: Vector3, push_m: float, wobble_roll: float, speed_mul: float = 0.90) -> void:
+func apply_external_bump(lateral_n: Vector3, push_m: float, wobble_roll: float, speed_mul: float = 0.90, instability_add: float = 0.32) -> void:
 	if is_crashed or world_loading:
 		return
 	var ln: Vector3 = Vector3(lateral_n.x, 0.0, lateral_n.z)
@@ -455,6 +461,10 @@ func apply_external_bump(lateral_n: Vector3, push_m: float, wobble_roll: float, 
 	fwd_speed_mps = maxf(0.0, fwd_speed_mps * clampf(speed_mul, 0.35, 1.0))
 	front_comp_vel += absf(wobble_roll) * 0.18
 	rear_comp_vel += absf(wobble_roll) * 0.14
+	instability = clampf(instability + instability_add, 0.0, 1.4)
+	if instability >= 1.0 and _crash_cooldown <= 0.0 and not _use_external_input and fwd_speed_mps > 3.5:
+		trigger_crash(maxf(fwd_speed_mps, 5.5))
+		return
 	emit_signal("bike_bumped", clampf(push_m * 1.4 + absf(wobble_roll) * 0.14, 0.35, 1.0), signf(wobble_roll))
 
 func _award_stunt(stunt_name: String, base_pts: int) -> void:
@@ -474,6 +484,7 @@ func _physics_process(delta: float) -> void:
 		_crash_cooldown -= delta
 	if _obs_hit_cd > 0.0:
 		_obs_hit_cd -= delta
+	instability = maxf(0.0, instability - 0.55 * delta)
 	if combo_timer > 0.0:
 		combo_timer -= delta
 		if combo_timer <= 0.0:
@@ -541,14 +552,14 @@ func _physics_process(delta: float) -> void:
 	steer_rad = clampf(steer_rad + clampf(steer_tgt - steer_rad, -steer_step, steer_step), -max_steer, max_steer)
 
 	var grip_auth: float = clampf(lat_grip, 0.58, 1.15)
-	var turn_auth: float = lerpf(2.25, 1.02, speed_t) * grip_auth
+	var turn_auth: float = lerpf(2.30, 1.15, speed_t) * grip_auth
 	if is_handbraking and fwd_speed_mps > 2.5:
 		turn_auth *= 1.62 # locked-rear handbrake drift carve!
 	elif b_rear > 0.35 and fwd_speed_mps > 3.0:
 		turn_auth *= 1.32 # progressive rear-brake oversteer drift carve!
 	var steer_scale: float = clampf(0.28 + fwd_speed_mps / 4.2, 0.28, 1.0)
 	var target_yaw_rate: float = (0.0 if is_airborne else steer_in * turn_auth * steer_scale)
-	yaw_rate_rad_s = lerpf(yaw_rate_rad_s, target_yaw_rate, 1.0 - exp(-8.5 * delta))
+	yaw_rate_rad_s = lerpf(yaw_rate_rad_s, target_yaw_rate, 1.0 - exp(-10.5 * delta))
 	yaw_rad += yaw_rate_rad_s * delta
 	lat_accel_mps2 = fwd_speed_mps * yaw_rate_rad_s # + = left turn centripetal accel
 	var drift_tgt: float = (-steer_in * deg_to_rad(25.0)) if (is_handbraking and fwd_speed_mps > 3.0) else 0.0
@@ -559,7 +570,7 @@ func _physics_process(delta: float) -> void:
 
 	# 2. Dual-axle ground probe directly beneath front (+0.64m) & rear (-0.64m) axles
 	var space := get_world_3d().direct_space_state
-	var probe_down_y: float = -18.0 if is_airborne else -6.0
+	var probe_down_y: float = -48.0 if is_airborne else -7.5
 	var f_xy: Vector3 = pos + flat_fwd * 0.64
 	var r_xy: Vector3 = pos - flat_fwd * 0.64
 	_ray_f.from = Vector3(f_xy.x, pos.y + 4.5, f_xy.z)
@@ -671,7 +682,9 @@ func _physics_process(delta: float) -> void:
 			else:
 				n_obs = n_obs.normalized()
 			var v_into: float = maxf(0.0, (flat_fwd * fwd_speed_mps).dot(-n_obs))
-			var crash_thr: float = 22.5 if is_soft_rail else 10.5
+			var hard_thr: float = 5.2 if (absf(visual_roll_rad) > deg_to_rad(18.0) or instability > 0.45) else 7.4
+			var soft_thr: float = 12.5 if instability > 0.45 else 16.5
+			var crash_thr: float = soft_thr if is_soft_rail else hard_thr
 			if _crash_cooldown <= 0.0 and v_into > crash_thr:
 				pos += move_vec * maxf(0.0, safe_frac - 0.02)
 				global_position = pos
@@ -693,6 +706,12 @@ func _physics_process(delta: float) -> void:
 			front_comp_vel += v_into * (0.22 if is_soft_rail else 0.45)
 			var obs_side: float = signf(flat_fwd.cross(n_obs).y)
 			steer_rad += obs_side * clampf(v_into * (0.024 if is_soft_rail else 0.018), 0.0, 0.12)
+			roll_vel += obs_side * clampf(v_into * (0.28 if is_soft_rail else 0.55), 0.6, 4.2)
+			instability = clampf(instability + (clampf(v_into * 0.05, 0.08, 0.35) if is_soft_rail else clampf(v_into * 0.095, 0.18, 0.65)), 0.0, 1.4)
+			if instability >= 1.0 and fwd_speed_mps > 4.5 and _crash_cooldown <= 0.0 and not _use_external_input:
+				global_position = pos
+				trigger_crash(fwd_speed_mps)
+				return
 			if v_into > 1.2 and _obs_hit_cd <= 0.0:
 				_obs_hit_cd = 0.18
 				emit_signal("obstacle_collided", v_into, is_soft_rail, obs_side)
@@ -714,7 +733,7 @@ func _physics_process(delta: float) -> void:
 			pos += dn * pen_depth
 
 	# Re-probe ground at new XZ for crisp zero-lag surface tracking
-	var probe_down_y2: float = -18.0 if is_airborne else -8.0
+	var probe_down_y2: float = -48.0 if is_airborne else -7.5
 	var nf_xy: Vector3 = pos + flat_fwd * 0.64
 	var nr_xy: Vector3 = pos - flat_fwd * 0.64
 	_ray_f.from = Vector3(nf_xy.x, pos.y + 4.5, nf_xy.z)
@@ -744,7 +763,7 @@ func _physics_process(delta: float) -> void:
 
 	var is_oob: bool = false
 	var oob_reason: String = ""
-	if _no_ground_time > 1.15:
+	if _no_ground_time > (2.4 if is_airborne else 1.15):
 		is_oob = true
 		oob_reason = "no_ground"
 	elif map_loader != null:
@@ -796,17 +815,21 @@ func _physics_process(delta: float) -> void:
 	var drop_gap: float = (pos.y - ground_y) if has_ground else 0.0
 	if not is_airborne:
 		if has_ground and drop_gap < 0.15:
-			_peak_up_pitch = maxf(maxf(pitch_rad, target_pitch), lerpf(_peak_up_pitch, pitch_rad, 1.0 - exp(-5.0 * delta)))
+			_peak_up_pitch = maxf(maxf(0.0, maxf(pitch_rad, target_pitch)), lerpf(_peak_up_pitch, maxf(0.0, pitch_rad), 1.0 - exp(-4.5 * delta)))
 		else:
-			_peak_up_pitch = lerpf(_peak_up_pitch, maxf(0.0, pitch_rad), 1.0 - exp(-2.5 * delta))
-		var ramp_launch: bool = (_peak_up_pitch > 0.05 and drop_gap > 0.22 and fwd_speed_mps > 5.0)
-		var drop_launch: bool = (drop_gap > 0.44 and fwd_speed_mps > 6.5)
+			_peak_up_pitch = lerpf(_peak_up_pitch, 0.0, 1.0 - exp(-3.0 * delta))
+		var ramp_launch: bool = (_peak_up_pitch > 0.058 and drop_gap > 0.16 and fwd_speed_mps > 5.0)
+		var drop_launch: bool = (not ramp_launch) and (drop_gap > 0.45 and fwd_speed_mps > 6.5)
 		if has_ground and (ramp_launch or drop_launch):
 			is_airborne = true
 			_was_airborne = true
-			var launch_ang: float = maxf(maxf(pitch_rad, _peak_up_pitch), 0.20 if ramp_launch else 0.05)
-			vert_vel = maxf(fwd_speed_mps * sin(launch_ang) * 1.32, 4.8 if ramp_launch else 1.8)
-			pitch_vel = clampf((target_pitch - pitch_rad) * 3.0, -1.2, 1.2)
+			if ramp_launch:
+				var launch_ang: float = clampf(maxf(pitch_rad, _peak_up_pitch), 0.24, 0.56)
+				vert_vel = clampf(fwd_speed_mps * sin(launch_ang) * 1.24 + 2.2, 6.8, 12.2)
+				pitch_vel = clampf(launch_ang * 1.55, 0.30, 0.95)
+			else:
+				vert_vel = clampf(fwd_speed_mps * sin(pitch_rad), -6.5, 0.8)
+				pitch_vel = clampf((target_pitch - pitch_rad) * 2.0, -0.9, 0.5)
 			airtime_sec = 0.0
 			hop_charge = 0.0
 			_peak_up_pitch = 0.0
@@ -814,7 +837,7 @@ func _physics_process(delta: float) -> void:
 			if hop_held:
 				hop_charge = minf(1.0, hop_charge + delta * 3.1)
 			elif hop_charge > 0.14:
-				vert_vel = lerpf(6.1, 8.8, hop_charge)
+				vert_vel = lerpf(7.6, 10.6, hop_charge)
 				pitch_vel = 0.65 * hop_charge
 				is_airborne = true
 				_was_airborne = true
@@ -868,7 +891,8 @@ func _physics_process(delta: float) -> void:
 		stoppie_pitch_rad = lerpf(stoppie_pitch_rad, 0.0, 1.0 - exp(-8.0 * delta))
 		wheelie_sec = 0.0
 		stoppie_sec = 0.0
-		vert_vel -= 14.5 * delta
+		var eff_g: float = GRAVITY_AIR_RISE if vert_vel > -2.2 else GRAVITY_AIR_FALL
+		vert_vel -= eff_g * delta
 		pos.y += vert_vel * delta
 		var whip_tgt: float = (steer_in if absf(steer_in) > 0.05 else 1.0) if whip_in else 0.0
 		whip_norm = lerpf(whip_norm, whip_tgt, 1.0 - exp(-10.0 * delta))
@@ -890,8 +914,8 @@ func _physics_process(delta: float) -> void:
 				_special_alt = not _special_alt
 				active_air_stunt = "SUPERMAN" if _special_alt else "NO_HANDER"
 		# Ballistic pitch angular momentum + gentle rider air control
-		var air_pitch_tgt: float = clampf(vert_vel * 0.042, -0.36, 0.36)
-		pitch_vel = lerpf(pitch_vel, (air_pitch_tgt - pitch_rad) * 3.5, 1.0 - exp(-5.0 * delta))
+		var air_pitch_tgt: float = clampf(atan2(vert_vel, maxf(fwd_speed_mps, 5.0)) * 0.90, -0.50, 0.48)
+		pitch_vel = lerpf(pitch_vel, (air_pitch_tgt - pitch_rad) * 4.2, 1.0 - exp(-6.0 * delta))
 		target_pitch = clampf(pitch_rad + pitch_vel * delta, -0.52, 0.52)
 
 		if has_ground and vert_vel <= 0.0:
@@ -904,6 +928,7 @@ func _physics_process(delta: float) -> void:
 				# Generous ±32 deg auto-level forgiveness so big tricks feel responsive & exhilarating!
 				var bad_pitch: bool = absf(air_flip_pitch_rad) > deg_to_rad(72.0) and air_flip_accum_deg > 95.0 and air_flip_accum_deg < 275.0
 				var bad_yaw: bool = absf(air_spin_yaw_rad) > deg_to_rad(82.0) and air_spin_accum_deg > 105.0 and air_spin_accum_deg < 265.0
+				var bad_roll_land: bool = (absf(visual_roll_rad) > deg_to_rad(30.0) and impact_v > 7.8)
 				if f_touch and not r_touch:
 					front_comp_vel += impact_v * 0.92
 					rear_comp_vel += impact_v * 0.38
@@ -919,7 +944,7 @@ func _physics_process(delta: float) -> void:
 				is_airborne = false
 				front_grounded = true
 				rear_grounded = true
-				if (bad_pitch or bad_yaw) and _crash_cooldown <= 0.0 and not _use_external_input:
+				if (bad_pitch or bad_yaw or bad_roll_land) and _crash_cooldown <= 0.0 and not _use_external_input:
 					air_spin_yaw_rad = 0.0; air_spin_accum_deg = 0.0
 					air_flip_pitch_rad = 0.0; air_flip_accum_deg = 0.0
 					active_air_stunt = ""
@@ -970,14 +995,14 @@ func _physics_process(delta: float) -> void:
 
 	# 7. Physical 2nd-order lean spring-damper (CORRECT SIGN: +roll_rad = LEAN LEFT on LEFT turn!)
 	var lean_eq: float = 0.0
-	if fwd_speed_mps > 0.6:
-		var dynamic_lean: float = atan2(lat_accel_mps2, 9.81) # + when turning LEFT -> +roll = LEAN LEFT!
-		var low_spd_blend: float = clampf(1.0 - fwd_speed_mps / 4.5, 0.0, 1.0)
-		lean_eq = dynamic_lean + steer_in * deg_to_rad(10.0) * low_spd_blend * clampf(fwd_speed_mps / 2.0, 0.0, 1.0)
-	var max_lean: float = deg_to_rad(35.0) * grip_auth
+	if fwd_speed_mps > 0.5:
+		var dynamic_lean: float = atan2(lat_accel_mps2 * 1.15, 9.81) # + when turning LEFT -> +roll = LEAN LEFT!
+		var steer_init_lean: float = steer_in * deg_to_rad(14.0) * clampf(fwd_speed_mps / 3.5, 0.0, 1.0)
+		lean_eq = dynamic_lean + steer_init_lean
+	var max_lean: float = deg_to_rad(38.0) * clampf(grip_auth, 0.78, 1.12)
 	var frame_rock: float = sin(crank_rad) * deg_to_rad(5.2) * standing_sprint_weight
 	lean_eq = clampf(lean_eq + frame_rock, -max_lean, max_lean)
-	var roll_accel: float = 48.0 * (lean_eq - visual_roll_rad) - 12.5 * roll_vel
+	var roll_accel: float = 115.0 * (lean_eq - visual_roll_rad) - 18.0 * roll_vel
 	roll_vel += roll_accel * delta
 	visual_roll_rad = clampf(visual_roll_rad + roll_vel * delta, -max_lean * 1.05, max_lean * 1.05)
 	lean_norm = clampf(visual_roll_rad / deg_to_rad(30.0), -1.0, 1.0)

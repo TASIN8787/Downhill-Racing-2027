@@ -34,10 +34,27 @@ var haptics: ControllerHaptics
 var _mblur_layer: CanvasLayer
 var _mblur_mat: ShaderMaterial
 var _remote_racers: Dictionary = {} # peer_id -> NPCRacer
+var _remote_net_state: Dictionary = {} # peer_id -> jitter-buffered interpolation state
+var _remote_finish_times: Dictionary = {} # peer_id -> float sec
 var _bench_solo_mode: bool = false
 var _bench_frames_target: int = 0
 var _bench_warmup_left: int = 60
 var _bench_deltas: PackedFloat64Array = PackedFloat64Array()
+var _profile_mode: bool = false
+var _profile_map_idx: int = 0
+var _profile_out_path: String = ""
+var _profile_warmup_left: int = 45
+var _profile_wp_idx: int = 4
+var _profile_finish_frames_left: int = 120
+var _profile_last_pct_log: int = -1
+var _profile_decile_ms: Array = []
+var _profile_decile_draws: Array = []
+var _profile_decile_prims: Array = []
+var _profile_top_spikes: Array = []
+var _profile_all_ms: PackedFloat64Array = PackedFloat64Array()
+var _profile_max_draws: int = 0
+var _profile_max_prims: int = 0
+var _profile_max_vram_mb: float = 0.0
 var _controller_bindings_count: int = 0
 var _last_ai_hit_ok: bool = false
 var _npc_was_ahead: Dictionary = {}
@@ -51,7 +68,10 @@ var _verify_mode: bool = false
 var _verify_part: int = 0
 var _verify_out_dir: String = ""
 var _ui_accum: float = 0.0
+var _minimap_accum: float = 0.0
 var _shaders_prewarmed: bool = false
+var _shaders_gpu_prewarmed: bool = false
+var _cached_player_prog: float = 0.0
 var _last_puddle_fog_col: Color = Color(-1.0, -1.0, -1.0)
 
 # Live race & pause stats
@@ -99,9 +119,77 @@ func _prewarm_shaders_once() -> void:
 		"res://shaders/light_beam_godray.gdshader",
 		"res://shaders/tree_impostor_billboard.gdshader",
 		"res://shaders/foliage_3d_canopy.gdshader",
+		"res://shaders/valley_cloud_mist.gdshader",
 	]:
 		if ResourceLoader.exists(sp):
 			load(sp)
+
+func _prewarm_shaders_gpu() -> void:
+	if _shaders_gpu_prewarmed or cam_rig == null or cam_rig.camera == null:
+		return
+	_shaders_gpu_prewarmed = true
+	var fb_img := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+	fb_img.fill(Color(0.5, 0.5, 0.5, 1.0))
+	var fb_tex := ImageTexture.create_from_image(fb_img)
+	var fb_nrm_img := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+	fb_nrm_img.fill(Color(0.5, 0.5, 1.0, 1.0))
+	var fb_nrm := ImageTexture.create_from_image(fb_nrm_img)
+
+	var rig := Node3D.new()
+	rig.name = "_ShaderPrewarmRig"
+	rig.position = Vector3(0.0, 0.0, -2.5)
+	cam_rig.camera.add_child(rig)
+
+	var spatial_shaders: Array[String] = [
+		"res://shaders/road_wet_puddles.gdshader",
+		"res://shaders/terrain_splat_v3.gdshader",
+		"res://shaders/bike_clearcoat_flake.gdshader",
+		"res://shaders/rider_fabric_pbr.gdshader",
+		"res://shaders/water_ripples.gdshader",
+		"res://shaders/grass_instanced_wind.gdshader",
+		"res://shaders/crowd_cheer.gdshader",
+		"res://shaders/race_flag_wind.gdshader",
+		"res://shaders/wheel_spin_blur.gdshader",
+		"res://shaders/light_beam_godray.gdshader",
+		"res://shaders/tree_impostor_billboard.gdshader",
+		"res://shaders/foliage_3d_canopy.gdshader",
+		"res://shaders/valley_cloud_mist.gdshader",
+	]
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.025, 0.025)
+	var cnt: int = spatial_shaders.size()
+	for i in range(cnt):
+		var sp_path: String = spatial_shaders[i]
+		if not ResourceLoader.exists(sp_path):
+			continue
+		var sh := load(sp_path) as Shader
+		if sh == null:
+			continue
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		for un in sh.get_shader_uniform_list():
+			var u_d: Dictionary = un as Dictionary
+			if int(u_d.get("type", 0)) == TYPE_OBJECT:
+				var unm: String = String(u_d.get("name", ""))
+				sm.set_shader_parameter(unm, fb_nrm if unm.contains("normal") else fb_tex)
+		var mi := MeshInstance3D.new()
+		mi.mesh = qm
+		mi.material_override = sm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var frac: float = float(i) / maxf(1.0, float(cnt - 1))
+		mi.position = Vector3(lerpf(-0.35, 0.35, frac), 0.0, 0.0)
+		rig.add_child(mi)
+
+	var had_mblur_vis: bool = _mblur_layer.visible if _mblur_layer != null else false
+	if _mblur_layer != null and _mblur_mat != null:
+		_mblur_layer.visible = true
+		_mblur_mat.set_shader_parameter("blur_strength", 0.0001)
+	await _wait_render(2)
+	if _mblur_layer != null and _mblur_mat != null:
+		_mblur_mat.set_shader_parameter("blur_strength", 0.0)
+		_mblur_layer.visible = had_mblur_vis
+	if is_instance_valid(rig):
+		rig.queue_free()
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -141,6 +229,8 @@ func _ready() -> void:
 	mp_mgr.peer_state_received.connect(_on_mp_peer_state_received)
 	mp_mgr.peer_combat_received.connect(_on_mp_peer_combat_received)
 	mp_mgr.public_lobbies_updated.connect(_on_mp_public_lobbies_updated)
+	mp_mgr.map_votes_updated.connect(_on_mp_map_votes_updated)
+	mp_mgr.peer_finished_received.connect(_on_mp_peer_finished_received)
 
 	audio_engine = DownhillAudioEngine.new()
 	audio_engine.name = "DownhillAudioEngine"
@@ -179,10 +269,19 @@ func _ready() -> void:
 	quick_ui.vsync_changed.connect(_on_vsync_changed)
 	quick_ui.next_track_requested.connect(_on_next_track_requested)
 	quick_ui.return_to_main_menu_requested.connect(_enter_main_menu)
+	quick_ui.mp_map_vote_cast.connect(func(m_idx: int):
+		if mp_mgr != null:
+			mp_mgr.cast_map_vote(m_idx)
+	)
+	quick_ui.mp_launch_voted_requested.connect(func():
+		if mp_mgr != null:
+			mp_mgr.finalize_map_vote_now()
+	)
 	quick_ui.graphics_setting_changed.connect(_on_graphics_setting_changed)
 	quick_ui.ui_sound_requested.connect(_on_ui_sound_requested)
 	quick_ui.set_quality_info(quality_mgr.current_tier, quality_mgr.current_vsync_mode, quality_mgr.detected_gpu_name, quality_mgr.is_forward_plus)
 	quick_ui.set_graphics_state(quality_mgr)
+	_sync_race_permissions()
 
 	# Full-screen radial high-speed peripheral Motion Blur post-FX layer (below HUD; hidden when idle -> 0 backbuffer blit!)
 	if ResourceLoader.exists("res://shaders/motion_blur_post.gdshader"):
@@ -222,6 +321,7 @@ func _ready() -> void:
 	main_menu.multiplayer_join_requested.connect(_on_mp_join_requested)
 	main_menu.multiplayer_create_online_requested.connect(_on_mp_create_online_requested)
 	main_menu.multiplayer_join_online_requested.connect(_on_mp_join_online_requested)
+	main_menu.multiplayer_settings_changed.connect(_on_mp_settings_changed)
 	main_menu.multiplayer_refresh_lobbies_requested.connect(_on_mp_refresh_lobbies_requested)
 	main_menu.multiplayer_leave_requested.connect(_on_mp_leave_requested)
 	main_menu.multiplayer_start_requested.connect(_on_mp_start_requested)
@@ -247,9 +347,12 @@ func _ready() -> void:
 		racer.foot_body.out_of_bounds_recovered.connect(_on_oob_recovered)
 	if is_instance_valid(racer):
 		racer.combat_strike.connect(_on_combat_strike)
+		racer.combat_strike_window.connect(_on_combat_strike_window)
 
 	if _verify_mode:
 		call_deferred("_run_automated_verification")
+	elif _profile_mode:
+		call_deferred("_boot_profile_map")
 	elif _bench_solo_mode:
 		call_deferred("_boot_bench_solo")
 	else:
@@ -268,6 +371,11 @@ func _parse_cmdline() -> void:
 			_bench_solo_mode = true
 		elif args[i] == "--bench-frames" and i + 1 < args.size():
 			_bench_frames_target = maxi(30, int(args[i + 1]))
+		elif args[i] == "--profile-map" and i + 1 < args.size():
+			_profile_mode = true
+			_profile_map_idx = clampi(int(args[i + 1]), 0, MAP_ORDER.size() - 1)
+		elif args[i] == "--profile-out" and i + 1 < args.size():
+			_profile_out_path = args[i + 1]
 
 func _on_oob_recovered(_reason: String) -> void:
 	if quick_ui != null:
@@ -293,14 +401,27 @@ func _on_auto_weather_toggled(enabled: bool) -> void:
 		if quick_ui != null:
 			quick_ui.show_toast("Auto Weather: " + weather_sys.get_preset_display_name(def_w))
 
+func _is_admin_shortcut_allowed() -> bool:
+	return (quality_mgr != null and quality_mgr.practice_admin_mode) and not (mp_mgr != null and mp_mgr.is_active)
+
+func _sync_race_permissions() -> void:
+	var is_mp: bool = (mp_mgr != null and mp_mgr.is_active)
+	var admin_on: bool = (quality_mgr != null and quality_mgr.practice_admin_mode)
+	if quick_ui != null:
+		quick_ui.set_race_permissions(admin_on, is_mp)
+	if racer != null:
+		racer.allow_bailout_shortcut = (admin_on and not is_mp)
+
 func _on_map_selected(map_idx: int) -> void:
+	if not _in_main_menu and not _is_admin_shortcut_allowed():
+		return
 	if _loading_map:
 		_pending_map_idx = posmod(map_idx, MAP_ORDER.size())
 		return
 	_load_map_by_idx(map_idx)
 
 func _on_teleport_requested(zone: String) -> void:
-	if _loading_map:
+	if not _is_admin_shortcut_allowed() or _loading_map:
 		return
 	var wps: Array = map_loader.current_track_data.get("waypoints", [])
 	if wps.is_empty():
@@ -317,7 +438,7 @@ func _on_teleport_requested(zone: String) -> void:
 		quick_ui.show_toast("Jumped to " + zone.capitalize())
 
 func _on_racer_cycle_requested() -> void:
-	if _loading_map:
+	if not _is_admin_shortcut_allowed() or _loading_map:
 		return
 	racer.load_pair(racer.pair_index + 1)
 
@@ -327,7 +448,7 @@ func _on_cam_cycle_requested() -> void:
 	cam_rig.cycle_mode()
 
 func _on_respawn_requested() -> void:
-	if _loading_map:
+	if not _is_admin_shortcut_allowed() or _loading_map:
 		return
 	var wi: int = map_loader.find_nearest_waypoint_idx(racer.bike_physics.global_position)
 	var sp: Transform3D = _get_road_aligned_spawn(wi)["transform"] as Transform3D
@@ -369,28 +490,222 @@ func _boot_bench_solo() -> void:
 	_bench_deltas.clear()
 	print("[BENCH SOLO] Live 6-rider active downhill race running on MAP-ARG-01! target_frames=%d" % _bench_frames_target)
 
+func _boot_profile_map() -> void:
+	_in_main_menu = false
+	_profile_decile_ms.clear()
+	_profile_decile_draws.clear()
+	_profile_decile_prims.clear()
+	for _di in range(10):
+		_profile_decile_ms.append([])
+		_profile_decile_draws.append(0)
+		_profile_decile_prims.append(0)
+	_profile_top_spikes.clear()
+	_profile_all_ms.clear()
+	_profile_max_draws = 0
+	_profile_max_prims = 0
+	_profile_max_vram_mb = 0.0
+	_profile_warmup_left = 45
+	_profile_wp_idx = 4
+	_profile_finish_frames_left = 120
+	_profile_last_pct_log = -1
+
+	await _load_map_by_idx(_profile_map_idx)
+	if main_menu != null:
+		main_menu.visible = false
+	if quick_ui != null:
+		quick_ui.set_menu_visible(false)
+		quick_ui._hud_layer.visible = true
+		quick_ui.hide_countdown()
+	_countdown_active = false
+	_go_flash_timer = 0.0
+	_reset_run_stats()
+	var sp0: Transform3D = _get_road_aligned_spawn(4)["transform"] as Transform3D
+	racer.respawn_on_bike(sp0)
+	racer.bike_physics.controls_enabled = true
+	if npc_mgr != null:
+		npc_mgr.spawn_grid(racer.char_index, map_loader, 4)
+		npc_mgr.start_race()
+	if audio_engine != null:
+		audio_engine.play_race_music(_profile_map_idx)
+	cam_rig.snap_to_mode(RacerCameraRig.CamMode.CHASE)
+	print("[PROFILE START] map=%s weather=%s" % [map_loader.current_map_id, weather_sys.current_preset.id if weather_sys.current_preset != null else "?"])
+
+func _step_profile_autopilot(delta: float) -> void:
+	var wps: Array = map_loader.current_track_data.get("waypoints", [])
+	if wps.size() < 12 or racer == null or racer.bike_physics == null:
+		return
+	var bp := racer.bike_physics
+	if bp.is_crashed:
+		var sp_r: Transform3D = _get_road_aligned_spawn(clampi(_profile_wp_idx, 4, wps.size() - 6))["transform"] as Transform3D
+		racer.respawn_on_bike(sp_r)
+		return
+	var cur_prog: float = float(_profile_wp_idx) / maxf(1.0, float(wps.size() - 1))
+	var pose_c: Dictionary = map_loader.get_waypoint_pose(_profile_wp_idx)
+	var look_i: int = mini(_profile_wp_idx + 3, wps.size() - 1)
+	var far_i: int = mini(_profile_wp_idx + 8, wps.size() - 1)
+	var pose_l: Dictionary = map_loader.get_waypoint_pose(look_i)
+	var pose_f: Dictionary = map_loader.get_waypoint_pose(far_i)
+
+	var p_c: Vector3 = pose_c["pos"] as Vector3
+	var p_l: Vector3 = pose_l["pos"] as Vector3
+	var fwd_l: Vector3 = pose_l["fwd"] as Vector3
+	var fwd_f: Vector3 = pose_f["fwd"] as Vector3
+	fwd_l.y = 0.0; fwd_f.y = 0.0
+	var turn_ang: float = fwd_l.normalized().angle_to(fwd_f.normalized()) if (fwd_l.length_squared() > 0.01 and fwd_f.length_squared() > 0.01) else 0.0
+
+	# Traverse 0..86% smoothly at 140 m/s (hits every chunk & decile in ~35s), then REAL race speed (24 m/s) across 86..100% Finish Arena!
+	var tgt_spd: float = 24.0 if cur_prog >= 0.86 else (95.0 if turn_ang > 0.25 else 145.0)
+	var move_dir: Vector3 = p_l - bp.global_position
+	move_dir.y = 0.0
+	if move_dir.length_squared() < 0.01:
+		move_dir = fwd_l
+	move_dir = move_dir.normalized()
+	var next_xz: Vector3 = bp.global_position + move_dir * (tgt_spd * delta)
+	var gy: float = _raycast_ground_y(next_xz)
+	if absf(gy - p_c.y) > 8.0:
+		gy = p_c.y
+	var des_yaw: float = atan2(-move_dir.x, -move_dir.z)
+	bp.yaw_rad = lerp_angle(bp.yaw_rad, des_yaw, clampf(delta * 10.0, 0.0, 1.0))
+	bp.fwd_speed_mps = 24.0 if cur_prog >= 0.86 else 26.0
+	bp.pedaling_weight = 1.0
+	bp.is_airborne = false
+	bp.front_grounded = true
+	bp.rear_grounded = true
+	var next_pos := Vector3(next_xz.x, gy + 0.02, next_xz.z)
+	bp._sim_pos = next_pos
+	bp._use_sim_pos = true
+	bp.global_transform = Transform3D(Basis(Vector3.UP, bp.yaw_rad), next_pos)
+	bp.set_external_input({"throttle": 1.0, "sprint": cur_prog >= 0.86, "steer": 0.0}, true)
+
+	# Monotonically advance waypoint pointer along track spline
+	while _profile_wp_idx < wps.size() - 2:
+		var wp_p: Vector3 = map_loader.get_waypoint_pose(_profile_wp_idx)["pos"] as Vector3
+		var wn_p: Vector3 = map_loader.get_waypoint_pose(_profile_wp_idx + 1)["pos"] as Vector3
+		if Vector2(next_xz.x - wn_p.x, next_xz.z - wn_p.z).length_squared() <= Vector2(next_xz.x - wp_p.x, next_xz.z - wp_p.z).length_squared() + 1.5:
+			_profile_wp_idx += 1
+		else:
+			break
+	var pct_bucket: int = int(floor(cur_prog * 5.0)) * 20
+	if pct_bucket > _profile_last_pct_log:
+		_profile_last_pct_log = pct_bucket
+		print("[PROFILE] %s %d%% wp=%d/%d" % [map_loader.current_map_id, pct_bucket, _profile_wp_idx, wps.size() - 1])
+
+func _finish_profile_and_quit() -> void:
+	var deciles_out: Array = []
+	for di in range(10):
+		var arr: Array = _profile_decile_ms[di] as Array
+		if arr.is_empty():
+			deciles_out.append({"bucket": "%d-%d%%" % [di * 10, (di + 1) * 10], "frames": 0, "avg_fps": 0.0, "p1_low_fps": 0.0, "avg_mspf": 0.0, "max_mspf": 0.0, "gt_22ms": 0, "gt_33ms": 0, "max_draws": 0, "max_prims": 0})
+			continue
+		var sorted_a: Array = arr.duplicate()
+		sorted_a.sort()
+		var s_ms: float = 0.0
+		var gt22: int = 0
+		var gt33: int = 0
+		for v in sorted_a:
+			var fv: float = float(v)
+			s_ms += fv
+			if fv > 22.0: gt22 += 1
+			if fv > 33.3: gt33 += 1
+		var avg_ms: float = s_ms / float(sorted_a.size())
+		var p1_ms: float = float(sorted_a[clampi(int(float(sorted_a.size()) * 0.99), 0, sorted_a.size() - 1)])
+		var mx_ms: float = float(sorted_a[sorted_a.size() - 1])
+		deciles_out.append({
+			"bucket": "%d-%d%%" % [di * 10, (di + 1) * 10],
+			"frames": sorted_a.size(),
+			"avg_fps": snappedf(1000.0 / maxf(0.01, avg_ms), 0.1),
+			"p1_low_fps": snappedf(1000.0 / maxf(0.01, p1_ms), 0.1),
+			"avg_mspf": snappedf(avg_ms, 0.01),
+			"max_mspf": snappedf(mx_ms, 0.01),
+			"gt_22ms": gt22,
+			"gt_33ms": gt33,
+			"max_draws": int(_profile_decile_draws[di]),
+			"max_prims": int(_profile_decile_prims[di]),
+		})
+	var all_sorted: Array[float] = []
+	var sum_all: float = 0.0
+	var all_gt22: int = 0
+	var all_gt33: int = 0
+	for v in _profile_all_ms:
+		all_sorted.append(v)
+		sum_all += v
+		if v > 22.0: all_gt22 += 1
+		if v > 33.3: all_gt33 += 1
+	all_sorted.sort()
+	var n_all: int = maxi(1, all_sorted.size())
+	var tot_avg_ms: float = sum_all / float(n_all)
+	var tot_p1_ms: float = all_sorted[clampi(int(float(n_all) * 0.99), 0, n_all - 1)] if not all_sorted.is_empty() else 16.67
+	var tot_mx_ms: float = all_sorted[n_all - 1] if not all_sorted.is_empty() else 0.0
+
+	var payload: Dictionary = {
+		"map_id": map_loader.current_map_id,
+		"map_idx": _profile_map_idx,
+		"weather": weather_sys.current_preset.id if weather_sys.current_preset != null else "?",
+		"resolution": "%dx%d" % [get_viewport().size.x, get_viewport().size.y],
+		"scale": snappedf(get_viewport().scaling_3d_scale, 0.01),
+		"tier": quality_mgr.get_tier_display_name(),
+		"hw": quality_mgr.get_hardware_summary(),
+		"total_frames": all_sorted.size(),
+		"avg_fps": snappedf(1000.0 / maxf(0.01, tot_avg_ms), 0.1),
+		"p1_low_fps": snappedf(1000.0 / maxf(0.01, tot_p1_ms), 0.1),
+		"avg_mspf": snappedf(tot_avg_ms, 0.01),
+		"max_mspf": snappedf(tot_mx_ms, 0.01),
+		"gt_22ms": all_gt22,
+		"gt_33ms": all_gt33,
+		"max_draws": _profile_max_draws,
+		"max_prims": _profile_max_prims,
+		"max_vram_mb": snappedf(_profile_max_vram_mb, 0.1),
+		"deciles": deciles_out,
+		"top_spikes": _profile_top_spikes,
+	}
+	if not _profile_out_path.is_empty():
+		var f := FileAccess.open(_profile_out_path, FileAccess.WRITE)
+		if f != null:
+			f.store_string(JSON.stringify(payload, "  "))
+			f.close()
+	var d9: Dictionary = deciles_out[9] as Dictionary
+	print("[PROFILE DONE] %s avg=%.1f p1=%.1f max_ms=%.1f gt22=%d gt33=%d fin_avg=%.1f fin_p1=%.1f fin_max_ms=%.1f draws=%d prims=%d vram=%.1fMB" % [
+		map_loader.current_map_id, payload["avg_fps"], payload["p1_low_fps"], payload["max_mspf"],
+		all_gt22, all_gt33, d9["avg_fps"], d9["p1_low_fps"], d9["max_mspf"],
+		_profile_max_draws, _profile_max_prims, _profile_max_vram_mb,
+	])
+	get_tree().quit(0)
+
 func _clear_remote_racers() -> void:
 	for pid in _remote_racers.keys():
 		var n: Node = _remote_racers[pid] as Node
 		if is_instance_valid(n):
 			n.queue_free()
 	_remote_racers.clear()
+	_remote_net_state.clear()
+	_remote_finish_times.clear()
 
-func _on_mp_create_requested(lobby_name: String, port: int, map_idx: int, ai_fill: bool) -> void:
+func _on_mp_map_votes_updated(tally: Dictionary, seconds_left: float, my_vote: int) -> void:
+	if quick_ui != null and mp_mgr != null:
+		quick_ui.update_map_vote_ui(tally, seconds_left, my_vote, mp_mgr.is_host)
+
+func _on_mp_peer_finished_received(peer_id: int, fin_time_sec: float) -> void:
+	_remote_finish_times[peer_id] = fin_time_sec
+
+func _on_mp_create_requested(lobby_name: String, port: int, map_idx: int, weather_id: String, ai_fill: bool, max_players: int) -> void:
 	if mp_mgr == null:
 		return
 	var r_nm: String = NPCRacerManager.RIDER_NAMES[posmod(racer.char_index, NPCRacerManager.RIDER_NAMES.size())]
-	mp_mgr.create_lobby(lobby_name, port, map_idx, ai_fill, r_nm, racer.char_index, racer.bike_index)
+	mp_mgr.create_lobby(lobby_name, port, map_idx, ai_fill, r_nm, racer.char_index, racer.bike_index, weather_id, max_players)
 
 func _on_mp_join_requested(host_ip: String, port: int, player_name: String) -> void:
 	if mp_mgr == null:
 		return
 	mp_mgr.join_lobby(host_ip, port, player_name, racer.char_index, racer.bike_index)
 
-func _on_mp_create_online_requested(lobby_name: String, map_idx: int, ai_fill: bool, player_name: String) -> void:
+func _on_mp_create_online_requested(lobby_name: String, map_idx: int, weather_id: String, ai_fill: bool, max_players: int, player_name: String) -> void:
 	if mp_mgr == null:
 		return
-	mp_mgr.create_online_lobby(lobby_name, map_idx, ai_fill, player_name, racer.char_index, racer.bike_index)
+	mp_mgr.create_online_lobby(lobby_name, map_idx, ai_fill, player_name, racer.char_index, racer.bike_index, weather_id, max_players)
+
+func _on_mp_settings_changed(map_idx: int, weather_id: String, ai_fill: bool, max_players: int, lobby_name: String) -> void:
+	if mp_mgr != null and mp_mgr.is_active and mp_mgr.is_host:
+		mp_mgr.update_lobby_settings(map_idx, weather_id, ai_fill, max_players, lobby_name)
 
 func _on_mp_join_online_requested(room_code: String, player_name: String) -> void:
 	if mp_mgr == null:
@@ -426,6 +741,7 @@ func _on_mp_status_changed(msg: String, is_err: bool) -> void:
 
 func _on_mp_race_started(map_idx: int, weather_id: String, ai_fill: bool) -> void:
 	_in_main_menu = false
+	_auto_weather_per_map = (weather_id == "auto")
 	if main_menu != null:
 		main_menu.visible = false
 	if map_idx != _map_idx:
@@ -433,31 +749,49 @@ func _on_mp_race_started(map_idx: int, weather_id: String, ai_fill: bool) -> voi
 	if weather_id != "auto":
 		weather_sys.apply_preset(weather_id, true)
 	_clear_remote_racers()
-	var my_id: int = multiplayer.get_unique_id() if multiplayer != null else 1
-	var slot_i: int = 0
+	var my_id: int = mp_mgr.local_peer_id if mp_mgr != null else 1
+	var my_slot_idx: int = 0
 	if mp_mgr != null:
-		for pid in mp_mgr.players.keys():
-			if int(pid) == my_id:
+		var sorted_pids: Array = mp_mgr.players.keys()
+		sorted_pids.sort_custom(func(a, b) -> bool: return int(a) < int(b))
+		for s_idx in range(sorted_pids.size()):
+			var pid_i: int = int(sorted_pids[s_idx])
+			var lat_off: float = -2.5 + float(s_idx % 3) * 2.5
+			var back_off: float = float(s_idx / 3) * 3.0
+			if pid_i == my_id:
+				my_slot_idx = s_idx
 				continue
-			var pd: Dictionary = mp_mgr.players[pid] as Dictionary
+			var pd: Dictionary = mp_mgr.players[pid_i] as Dictionary
 			var rr := NPCRacer.new()
 			add_child(rr)
-			rr.setup(int(pd.get("char_idx", 1)), int(pd.get("bike_idx", 1)), String(pd.get("name", "Peer")), -2.2 + float(slot_i) * 2.2, 20.0)
-			rr.place_at_waypoint(map_loader, 4, -2.2 + float(slot_i) * 2.2, 2.2)
-			_remote_racers[int(pid)] = rr
-			slot_i += 1
+			rr.setup(int(pd.get("char_idx", 1)), int(pd.get("bike_idx", 1)), String(pd.get("name", "Peer")), lat_off, 20.0)
+			rr.place_at_waypoint(map_loader, 4, lat_off, back_off)
+			_remote_racers[pid_i] = rr
+			_remote_net_state[pid_i] = {
+				"pos": rr.global_position, "vel": Vector3.ZERO,
+				"yaw": rr.yaw_rad, "pitch": rr.pitch_rad, "roll": rr.visual_roll_rad,
+				"speed_mps": 0.0, "progress_01": rr.progress_01, "anim_state": 0,
+				"recv_ms": Time.get_ticks_msec(), "jitter_ms": 25.0,
+			}
 	if quick_ui != null:
 		quick_ui.set_menu_visible(false)
 		quick_ui._hud_layer.visible = true
+	_sync_race_permissions()
 	_reset_run_stats()
 	racer.set_state_override(-1)
-	racer.respawn_on_bike(_get_road_aligned_spawn(4)["transform"] as Transform3D)
+	var sp_base: Transform3D = _get_road_aligned_spawn(4)["transform"] as Transform3D
+	var sp_lat: float = -2.5 + float(my_slot_idx % 3) * 2.5
+	var sp_back: float = float(my_slot_idx / 3) * 3.0
+	sp_base.origin += sp_base.basis.x * sp_lat + sp_base.basis.z * sp_back
+	racer.respawn_on_bike(sp_base)
 	if npc_mgr != null:
 		if ai_fill:
 			npc_mgr.spawn_grid(racer.char_index, map_loader, 4)
 		else:
 			npc_mgr.clear_npcs()
 	cam_rig.snap_to_mode(RacerCameraRig.CamMode.CHASE)
+	if audio_engine != null:
+		audio_engine.play_race_music(_map_idx)
 	_start_race_countdown()
 
 func _on_mp_peer_state_received(peer_id: int, state: Dictionary) -> void:
@@ -466,15 +800,78 @@ func _on_mp_peer_state_received(peer_id: int, state: Dictionary) -> void:
 	var rr := _remote_racers[peer_id] as NPCRacer
 	if not is_instance_valid(rr):
 		return
-	var p: Vector3 = state.get("pos", rr.global_position) as Vector3
-	var yaw_r: float = float(state.get("yaw", rr.yaw_rad))
-	var pitch_r: float = float(state.get("pitch", rr.pitch_rad))
-	var roll_r: float = float(state.get("roll", rr.visual_roll_rad))
-	rr.global_transform = Transform3D(Basis(Vector3.UP, yaw_r) * Basis(Vector3.RIGHT, pitch_r) * Basis(Vector3.BACK, roll_r), p)
+	var now_ms: int = Time.get_ticks_msec()
+	var target_pos: Vector3 = state.get("pos", rr.global_position) as Vector3
+	var target_vel: Vector3 = state.get("vel", Vector3.ZERO) as Vector3
+	var prev_ns: Dictionary = _remote_net_state.get(peer_id, {}) as Dictionary
+	var prev_ms: int = int(prev_ns.get("recv_ms", now_ms))
+	var dt_ms: float = clampf(float(now_ms - prev_ms), 16.0, 600.0)
+	var old_jit: float = float(prev_ns.get("jitter_ms", 25.0))
+	var cur_jit: float = lerpf(old_jit, absf(dt_ms - 67.0), 0.25)
+	_remote_net_state[peer_id] = {
+		"pos": target_pos,
+		"vel": target_vel,
+		"yaw": float(state.get("yaw", rr.yaw_rad)),
+		"pitch": float(state.get("pitch", rr.pitch_rad)),
+		"roll": float(state.get("roll", rr.visual_roll_rad)),
+		"speed_mps": float(state.get("speed_mps", rr.speed_mps)),
+		"progress_01": float(state.get("progress_01", rr.progress_01)),
+		"anim_state": int(state.get("anim_state", 0)),
+		"recv_ms": now_ms,
+		"jitter_ms": cur_jit,
+	}
+	# Snap immediately only on huge respawn teleports (> 16 m); otherwise let _step_remote_racers interpolate smoothly!
+	if rr.global_position.distance_to(target_pos) > 16.0:
+		rr.global_transform = Transform3D(
+			Basis(Vector3.UP, float(state.get("yaw", rr.yaw_rad))) * Basis(Vector3.RIGHT, float(state.get("pitch", rr.pitch_rad))) * Basis(Vector3.BACK, float(state.get("roll", rr.visual_roll_rad))),
+			target_pos
+		)
 	rr.progress_01 = float(state.get("progress_01", rr.progress_01))
 
+func _step_remote_racers(delta: float) -> void:
+	if _remote_racers.is_empty():
+		return
+	var now_ms: int = Time.get_ticks_msec()
+	for pid in _remote_racers.keys():
+		var rr := _remote_racers[pid] as NPCRacer
+		if not is_instance_valid(rr) or not _remote_net_state.has(pid):
+			continue
+		var ns: Dictionary = _remote_net_state[pid] as Dictionary
+		var t_pos: Vector3 = ns["pos"] as Vector3
+		var t_vel: Vector3 = ns["vel"] as Vector3
+		var t_yaw: float = float(ns["yaw"])
+		var t_pitch: float = float(ns["pitch"])
+		var t_roll: float = float(ns["roll"])
+		var t_spd: float = float(ns["speed_mps"])
+		var jit_ms: float = float(ns.get("jitter_ms", 25.0))
+		# Bounded velocity dead-reckoning (max 180 ms extrapolation) keeps high-ping overseas peers gliding smoothly!
+		var extrap_s: float = clampf(float(now_ms - int(ns.get("recv_ms", now_ms))) * 0.001, 0.0, 0.18)
+		var pred_pos: Vector3 = t_pos + t_vel * extrap_s
+		var blend_rate: float = lerpf(12.0, 7.5, clampf(jit_ms / 120.0, 0.0, 1.0))
+		var alpha: float = 1.0 - exp(-blend_rate * delta)
+		var new_pos: Vector3 = rr.global_position.lerp(pred_pos, alpha)
+		rr.yaw_rad = lerp_angle(rr.yaw_rad, t_yaw, alpha)
+		rr.pitch_rad = lerpf(rr.pitch_rad, t_pitch, alpha)
+		rr.visual_roll_rad = lerpf(rr.visual_roll_rad, t_roll, alpha)
+		rr.speed_mps = lerpf(rr.speed_mps, t_spd, alpha)
+		rr.global_transform = Transform3D(
+			Basis(Vector3.UP, rr.yaw_rad) * Basis(Vector3.RIGHT, rr.pitch_rad) * Basis(Vector3.BACK, rr.visual_roll_rad),
+			new_pos
+		)
+		rr.wheel_rad += (rr.speed_mps / 0.36) * delta
+		if rr.speed_mps > 1.0 and rr.speed_mps < 24.0:
+			rr.crank_rad += clampf(rr.speed_mps * 0.55, 1.5, 9.0) * delta
+		if rr.bike_driver != null:
+			rr.bike_driver.apply_mechanical_state(clampf(-rr.visual_roll_rad * 0.75, -0.45, 0.45), 0.04, 0.12, rr.wheel_rad, rr.wheel_rad, rr.crank_rad)
+		if rr.rider_anim != null:
+			var tgt_anim: int = int(ns.get("anim_state", 0))
+			if tgt_anim >= 0 and tgt_anim <= 16:
+				rr.rider_anim.set_state(tgt_anim)
+			rr.rider_anim.update_pose(delta, rr.bike_driver, {"speed_mps": rr.speed_mps, "crank_rad": rr.crank_rad, "lean_norm": clampf(rr.visual_roll_rad / 0.58, -1.0, 1.0)})
+
 func _on_mp_peer_combat_received(_from_peer: int, target_peer: int, side: float, heavy: bool) -> void:
-	if multiplayer != null and target_peer == multiplayer.get_unique_id():
+	var my_id: int = mp_mgr.local_peer_id if mp_mgr != null else 1
+	if target_peer == my_id:
 		_on_ai_struck_player("Online Rival", side, heavy)
 
 func _on_ui_sound_requested(kind: String) -> void:
@@ -506,8 +903,14 @@ func _on_ai_struck_player(npc_name: String, side: float, heavy: bool) -> void:
 	if haptics != null:
 		haptics.pulse_got_hit(heavy)
 	if quick_ui != null and not _verify_mode:
+		var trait_tag: String = ""
+		if npc_mgr != null:
+			for n_chk in npc_mgr.npcs:
+				if is_instance_valid(n_chk) and n_chk.display_name == npc_name:
+					trait_tag = " [%s]" % n_chk.trait_label
+					break
 		var atk_lbl := "KICKED BY" if heavy else "HIT BY"
-		quick_ui.show_action_popup("%s %s!" % [atk_lbl, npc_name.to_upper()], Color("#EF4444"))
+		quick_ui.show_action_popup("%s %s%s!" % [atk_lbl, npc_name.to_upper(), trait_tag], Color("#EF4444"))
 
 func _on_player_bike_landed(impact_v: float) -> void:
 	if audio_engine != null and impact_v > 1.8:
@@ -623,12 +1026,18 @@ func _on_graphics_setting_changed(key: String, value: Variant) -> void:
 		"show_fps":
 			quality_mgr.show_fps = bool(value)
 			quality_mgr.save_settings()
+		"practice_admin_mode":
+			quality_mgr.practice_admin_mode = bool(value)
+			quality_mgr.save_settings()
+			_sync_race_permissions()
 	if main_menu != null:
 		main_menu.set_graphics_state(quality_mgr)
 	if quick_ui != null:
 		quick_ui.set_graphics_state(quality_mgr)
 
 func _enter_main_menu() -> void:
+	if mp_mgr != null and mp_mgr.is_active:
+		mp_mgr.leave_lobby(true)
 	_is_paused = false
 	_photo_mode = false
 	_in_main_menu = true
@@ -667,12 +1076,15 @@ func _enter_main_menu() -> void:
 		haptics.stop_all()
 
 func _on_solo_race_requested() -> void:
+	if mp_mgr != null and mp_mgr.is_active:
+		mp_mgr.leave_lobby(false)
 	_in_main_menu = false
 	if main_menu != null:
 		main_menu.visible = false
 	if quick_ui != null:
 		quick_ui.set_menu_visible(false)
 		quick_ui._hud_layer.visible = true
+	_sync_race_permissions()
 	_reset_run_stats()
 	racer.set_state_override(-1)
 	var sp: Transform3D = _get_road_aligned_spawn(4)["transform"] as Transform3D
@@ -708,6 +1120,8 @@ func _on_menu_bike_preview(bike_idx: int) -> void:
 	if _loading_map:
 		return
 	racer.load_custom_pair(racer.char_index, bike_idx)
+	if mp_mgr != null and mp_mgr.is_active:
+		mp_mgr.update_local_loadout(racer.char_index, racer.bike_index)
 	_set_static_grounded(racer.bike_physics)
 	racer.set_state_override(RiderAnimationController.AnimState.START_STRADDLE)
 	cam_rig.snap_to_mode(RacerCameraRig.CamMode.MENU_GARAGE_BIKE)
@@ -716,6 +1130,8 @@ func _on_menu_char_preview(char_idx: int) -> void:
 	if _loading_map:
 		return
 	racer.load_custom_pair(char_idx, racer.bike_index)
+	if mp_mgr != null and mp_mgr.is_active:
+		mp_mgr.update_local_loadout(racer.char_index, racer.bike_index)
 	_set_static_grounded(racer.bike_physics)
 	racer.set_state_override(RiderAnimationController.AnimState.START_STRADDLE)
 	cam_rig.snap_to_mode(RacerCameraRig.CamMode.MENU_GARAGE_RIDER)
@@ -767,28 +1183,79 @@ func _on_stunt_completed(stunt_name: String, pts: int) -> void:
 	if quick_ui != null and not _verify_mode:
 		quick_ui.show_action_popup("%s  +%d PTS" % [stunt_name, pts], Color("#38BDF8"))
 
+func _apply_player_combat_result(res: Dictionary, is_kick: bool, is_female: bool) -> void:
+	var did_kd: bool = bool(res.get("knockdown", false))
+	var r_name: String = String(res.get("name", "Rival")).to_upper()
+	var r_trait: String = String(res.get("trait", ""))
+	var trait_s: String = (" [%s]" % r_trait) if not r_trait.is_empty() else ""
+	_takedowns += 1
+	_trick_score += (1000 if did_kd else 500)
+	if audio_engine != null:
+		if is_kick:
+			audio_engine.play_kick(true, is_female, false)
+		else:
+			audio_engine.play_punch(true, is_female, false)
+	if haptics != null:
+		haptics.pulse_combat_hit(did_kd or bool(res.get("heavy", false)))
+	if quick_ui != null and not _verify_mode:
+		if did_kd:
+			quick_ui.show_action_popup("TAKEDOWN: %s%s!  +1000" % [r_name, trait_s], Color("#EF4444"))
+		else:
+			var label_k: String = "KICK HIT" if bool(res.get("heavy", false)) else "PUNCH HIT"
+			quick_ui.show_action_popup("%s: %s%s!  +500" % [label_k, r_name, trait_s], Color("#F97316"))
+
 func _on_combat_strike(side: float, kind: String, _world_pos: Vector3) -> void:
 	var is_kick: bool = kind.begins_with("kick")
 	var is_female: bool = DownhillAudioEngine.is_char_female(racer.char_index)
 	if haptics != null:
 		haptics.pulse_combat_swing(is_kick)
-	var res: Dictionary = {"hit": false, "name": "", "heavy": is_kick}
+	var res: Dictionary = {"hit": false, "name": "", "trait": "", "heavy": is_kick, "knockdown": false}
 	if npc_mgr != null:
 		res = npc_mgr.handle_player_combat_strike(side, kind, racer.bike_physics.global_transform)
-	var did_hit: bool = bool(res.get("hit", false))
-	if audio_engine != null:
+	if bool(res.get("hit", false)):
+		racer.mark_combat_window_hit()
+		_apply_player_combat_result(res, is_kick, is_female)
+		return
+	# Online multiplayer remote-rival combat hit check
+	if mp_mgr != null and mp_mgr.is_active and not _remote_racers.is_empty():
+		var reach_mp: float = 4.5 if is_kick else 3.8
+		var inv_bp: Transform3D = racer.bike_physics.global_transform.affine_inverse()
+		for rpid in _remote_racers.keys():
+			var rr_hit := _remote_racers[rpid] as NPCRacer
+			if not is_instance_valid(rr_hit):
+				continue
+			var loc_r: Vector3 = inv_bp * rr_hit.global_position
+			if loc_r.length() <= reach_mp and (loc_r.x * side) >= -0.6:
+				racer.mark_combat_window_hit()
+				mp_mgr.broadcast_combat_hit(int(rpid), side, is_kick)
+				_apply_player_combat_result({"hit": true, "name": rr_hit.display_name, "trait": "ONLINE", "heavy": is_kick, "knockdown": false}, is_kick, is_female)
+				return
+	# Lateral push-off recoil raycast against walls/trees/rocks within 1.85 m!
+	var side_vec: Vector3 = (racer.bike_physics.global_transform.basis.x * side).normalized()
+	var ray_from: Vector3 = racer.bike_physics.global_position + Vector3(0.0, 0.9, 0.0)
+	var ray_q := PhysicsRayQueryParameters3D.create(ray_from, ray_from + side_vec * 1.85, 4)
+	ray_q.exclude = [racer.bike_physics.get_rid()]
+	var hit_obs := get_world_3d().direct_space_state.intersect_ray(ray_q)
+	if not hit_obs.is_empty():
+		racer.mark_combat_window_hit()
+		racer.bike_physics.apply_external_bump(-side_vec, 0.32, -side * 1.4, 0.96, 0.08)
+		if audio_engine != null:
+			audio_engine.play_bike_collision(4.2, false)
+	elif audio_engine != null:
 		if is_kick:
-			audio_engine.play_kick(did_hit, is_female, false)
+			audio_engine.play_kick(false, is_female, false)
 		else:
-			audio_engine.play_punch(did_hit, is_female, false)
-	if did_hit:
-		_takedowns += 1
-		_trick_score += 500
-		if haptics != null:
-			haptics.pulse_combat_hit(bool(res.get("heavy", false)))
-		if quick_ui != null and not _verify_mode:
-			var label_k: String = "KICK HIT" if bool(res.get("heavy", false)) else "PUNCH HIT"
-			quick_ui.show_action_popup("%s: %s!  +500" % [label_k, String(res.get("name", "Rival")).to_upper()], Color("#F97316"))
+			audio_engine.play_punch(false, is_female, false)
+
+func _on_combat_strike_window(side: float, kind: String, _world_pos: Vector3) -> void:
+	if npc_mgr == null:
+		return
+	var res: Dictionary = npc_mgr.handle_player_combat_strike(side, kind, racer.bike_physics.global_transform)
+	if bool(res.get("hit", false)):
+		racer.mark_combat_window_hit()
+		var is_kick: bool = kind.begins_with("kick")
+		var is_female: bool = DownhillAudioEngine.is_char_female(racer.char_index)
+		_apply_player_combat_result(res, is_kick, is_female)
 
 func _start_race_countdown() -> void:
 	_countdown_active = true
@@ -859,6 +1326,8 @@ func _on_photo_mode_toggled(active: bool) -> void:
 	quick_ui.set_photo_mode_ui(active)
 
 func _on_checkpoint_restart_requested() -> void:
+	if not _is_admin_shortcut_allowed():
+		return
 	_on_pause_toggled(false)
 	var sp: Transform3D = _get_road_aligned_spawn(_last_checkpoint_wp)["transform"] as Transform3D
 	racer.respawn_on_bike(sp)
@@ -866,6 +1335,8 @@ func _on_checkpoint_restart_requested() -> void:
 	quick_ui.show_toast("Restarted from Checkpoint")
 
 func _on_run_restart_requested() -> void:
+	if not _player_finished and not _is_admin_shortcut_allowed():
+		return
 	_on_pause_toggled(false)
 	_reset_run_stats()
 	var sp: Transform3D = _get_road_aligned_spawn(4)["transform"] as Transform3D
@@ -889,7 +1360,7 @@ func _on_vsync_changed(mode: int) -> void:
 		quick_ui.show_toast("V-Sync updated")
 
 func _on_racer_selected(pair_idx: int) -> void:
-	if _loading_map:
+	if _loading_map or (not _in_main_menu and not _is_admin_shortcut_allowed()):
 		return
 	racer.load_pair(pair_idx)
 	quick_ui.show_toast("Equipped: " + racer.bike_driver.bike_slug)
@@ -899,7 +1370,7 @@ func _push_minimap_data(mid: String) -> void:
 		return
 	var wps: Array = map_loader.current_track_data.get("waypoints", []) as Array
 	var pts2 := PackedVector2Array()
-	var step: int = maxi(1, wps.size() / 96)
+	var step: int = maxi(1, wps.size() / 320)
 	for i in range(0, wps.size(), step):
 		var p: Vector3 = map_loader.get_waypoint_pose(i)["pos"] as Vector3
 		pts2.append(Vector2(p.x, p.z))
@@ -1038,6 +1509,11 @@ func _load_map_by_idx(idx: int, force_default_weather: bool = false) -> bool:
 		_loading_map = false
 		return false
 	cam_rig.snap_to_mode(RacerCameraRig.CamMode.MENU_HERO if _in_main_menu else RacerCameraRig.CamMode.CHASE)
+	if not _shaders_gpu_prewarmed:
+		await _prewarm_shaders_gpu()
+		if not is_inside_tree():
+			_loading_map = false
+			return false
 	racer.set_world_loading(false)
 	_loading_map = false
 	if quick_ui != null:
@@ -1063,6 +1539,8 @@ func _clean_surface_label(raw_surf: String, snow_cover: float) -> String:
 func _physics_process(delta: float) -> void:
 	if get_tree().paused or _loading_map or _verify_mode or _in_main_menu:
 		return
+	if _profile_mode:
+		_step_profile_autopilot(delta)
 	if _countdown_active:
 		_countdown_timer -= delta
 		if _countdown_timer > 0.0:
@@ -1089,8 +1567,10 @@ func _physics_process(delta: float) -> void:
 		_go_flash_timer -= delta
 		if _go_flash_timer <= 0.0:
 			quick_ui.hide_countdown()
+	if not map_loader.current_map_id.is_empty():
+		_cached_player_prog = map_loader.get_track_progress_01(racer.bike_physics.global_position)
 	if npc_mgr != null and not map_loader.current_map_id.is_empty():
-		var p_prog_live: float = map_loader.get_track_progress_01(racer.bike_physics.global_position)
+		var p_prog_live: float = _cached_player_prog
 		npc_mgr.step_all(delta, map_loader, racer.bike_physics, _run_time_sec, p_prog_live)
 		if audio_engine != null and not _countdown_active and _run_time_sec > 2.0 and not _player_finished:
 			var p_pos_ov: Vector3 = racer.bike_physics.global_position
@@ -1112,16 +1592,46 @@ func _physics_process(delta: float) -> void:
 						_npc_was_ahead[nid] = true
 				else:
 					_npc_was_ahead[nid] = is_ahead
+	if not _remote_racers.is_empty():
+		_step_remote_racers(delta)
 	if mp_mgr != null and mp_mgr.is_active:
 		var bp_m := racer.bike_physics
-		var p_prog_m: float = map_loader.get_track_progress_01(bp_m.global_position)
-		mp_mgr.broadcast_local_state(delta, bp_m.global_position, bp_m.yaw_rad, bp_m.pitch_rad, bp_m.visual_roll_rad, bp_m.speed_mps, p_prog_m, int(racer.rider_anim.state))
+		mp_mgr.broadcast_local_state(delta, bp_m.global_position, bp_m.velocity, bp_m.yaw_rad, bp_m.pitch_rad, bp_m.visual_roll_rad, bp_m.speed_mps, _cached_player_prog, int(racer.rider_anim.state))
 
 func _process(delta: float) -> void:
 	if quick_ui == null or racer == null or map_loader == null or map_loader.current_map_id.is_empty():
 		return
 	if quality_mgr != null:
 		quality_mgr.update_dynamic_resolution(delta, get_viewport(), (not _in_main_menu) and (not _is_paused) and (not _verify_mode) and (not _loading_map))
+	if _profile_mode:
+		if _profile_warmup_left > 0:
+			_profile_warmup_left -= 1
+		else:
+			var wps_pf: Array = map_loader.current_track_data.get("waypoints", [])
+			var prog_pf: float = clampf(float(_profile_wp_idx) / maxf(1.0, float(maxi(1, wps_pf.size() - 1))), 0.0, 1.0)
+			var ms_f: float = delta * 1000.0
+			var vp_rid_p: RID = get_viewport().get_viewport_rid()
+			var dr_p: int = RenderingServer.viewport_get_render_info(vp_rid_p, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
+			var pr_p: int = RenderingServer.viewport_get_render_info(vp_rid_p, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)
+			var vr_p: float = float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)) / (1024.0 * 1024.0)
+			var di_p: int = clampi(int(prog_pf * 10.0), 0, 9)
+			(_profile_decile_ms[di_p] as Array).append(ms_f)
+			if dr_p > int(_profile_decile_draws[di_p]): _profile_decile_draws[di_p] = dr_p
+			if pr_p > int(_profile_decile_prims[di_p]): _profile_decile_prims[di_p] = pr_p
+			_profile_all_ms.append(ms_f)
+			if dr_p > _profile_max_draws: _profile_max_draws = dr_p
+			if pr_p > _profile_max_prims: _profile_max_prims = pr_p
+			if vr_p > _profile_max_vram_mb: _profile_max_vram_mb = vr_p
+			if _profile_top_spikes.size() < 8 or ms_f > float((_profile_top_spikes[_profile_top_spikes.size() - 1] as Dictionary)["mspf"]):
+				_profile_top_spikes.append({"pct": snappedf(prog_pf * 100.0, 0.1), "wp": _profile_wp_idx, "mspf": snappedf(ms_f, 0.01), "draws": dr_p, "prims": pr_p})
+				_profile_top_spikes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["mspf"]) > float(b["mspf"]))
+				if _profile_top_spikes.size() > 8:
+					_profile_top_spikes.resize(8)
+			if prog_pf >= 0.99:
+				_profile_finish_frames_left -= 1
+				if _profile_finish_frames_left <= 0:
+					_finish_profile_and_quit()
+					return
 	if _bench_solo_mode and _bench_frames_target > 0:
 		if _bench_warmup_left > 0:
 			_bench_warmup_left -= 1
@@ -1169,7 +1679,7 @@ func _process(delta: float) -> void:
 			if quality_mgr != null:
 				_mblur_mat.set_shader_parameter("tap_count", quality_mgr.get_motion_blur_taps())
 	if audio_engine != null:
-		var prog_aud: float = map_loader.get_track_progress_01(racer.bike_physics.global_position)
+		var prog_aud: float = _cached_player_prog
 		var crowd_prox: float = clampf((0.06 - prog_aud) / 0.06, 0.0, 1.0)
 		crowd_prox = maxf(crowd_prox, clampf((prog_aud - 0.91) / 0.07, 0.0, 1.0))
 		var wx_rain_01: float = weather_sys._cur_rain if weather_sys != null else 0.0
@@ -1179,6 +1689,18 @@ func _process(delta: float) -> void:
 		haptics.update_continuous(delta, racer.bike_physics, (not _in_main_menu) and (not _is_paused) and (not _photo_mode))
 	if _in_main_menu:
 		return
+	_minimap_accum += delta
+	if _minimap_accum >= 0.033:
+		_minimap_accum = 0.0
+		var fn_mm: Node3D = racer.get_focus_node()
+		var p_mm_xz := Vector2(fn_mm.global_position.x, fn_mm.global_position.z)
+		var p_mm_yaw: float = racer.foot_body.rotation.y if (racer.mode == RacerRigController.Mode.MODE_ON_FOOT or racer.mode == RacerRigController.Mode.MODE_PUSHING_BIKE) else racer.bike_physics.yaw_rad
+		var n_mm_xz: PackedVector2Array = npc_mgr.get_npc_xz_positions() if npc_mgr != null else PackedVector2Array()
+		for rpid_m in _remote_racers.keys():
+			var rrm := _remote_racers[rpid_m] as NPCRacer
+			if is_instance_valid(rrm):
+				n_mm_xz.append(Vector2(rrm.global_position.x, rrm.global_position.z))
+		quick_ui.update_minimap_pose(p_mm_xz, p_mm_yaw, n_mm_xz, _cached_player_prog)
 	_ui_accum += delta
 	if _ui_accum < 0.08:
 		return
@@ -1192,7 +1714,7 @@ func _process(delta: float) -> void:
 
 	var bp := racer.bike_physics
 	var speed_kmh: float = (racer.foot_body.horizontal_speed if (racer.mode == RacerRigController.Mode.MODE_ON_FOOT or racer.mode == RacerRigController.Mode.MODE_PUSHING_BIKE) else bp.speed_mps) * 3.6
-	var prog_01: float = map_loader.get_track_progress_01(racer.get_focus_node().global_position)
+	var prog_01: float = _cached_player_prog
 	if not get_tree().paused and not _loading_map:
 		if speed_kmh > 1.5 or _run_time_sec > 0.0:
 			_run_time_sec += delta
@@ -1238,7 +1760,7 @@ func _process(delta: float) -> void:
 						audio_engine.play_checkpoint()
 					if haptics != null:
 						haptics.pulse_checkpoint()
-			if not _player_finished and not _verify_mode and _last_cp_num >= 5 and prog_01 >= 0.94 and _has_crossed_finish_arch(racer.get_focus_node().global_position):
+			if not _player_finished and not _verify_mode and not _profile_mode and _last_cp_num >= 5 and prog_01 >= 0.94 and _has_crossed_finish_arch(racer.get_focus_node().global_position):
 				_player_finished = true
 				_player_finish_time = _run_time_sec
 				_finish_delay_timer = 0.75
@@ -1253,11 +1775,28 @@ func _process(delta: float) -> void:
 				_finish_delay_timer -= delta
 				if _finish_delay_timer <= 0.0:
 					_finish_delay_timer = 0.0
+					var is_mp_fin: bool = (mp_mgr != null and mp_mgr.is_active)
 					var pl_nm: String = NPCRacerManager.RIDER_NAMES[posmod(racer.char_index, NPCRacerManager.RIDER_NAMES.size())]
 					var fin_st: Array = npc_mgr.get_live_standings(pl_nm, prog_01, true, _player_finish_time) if npc_mgr != null else []
-					var won: bool = (npc_mgr.get_player_rank(fin_st) == 1) if npc_mgr != null else true
+					if is_mp_fin:
+						mp_mgr.broadcast_finish(_player_finish_time)
+						for rpid_f in _remote_racers.keys():
+							var rrf := _remote_racers[rpid_f] as NPCRacer
+							if is_instance_valid(rrf):
+								var rft: float = float(_remote_finish_times.get(rpid_f, 0.0))
+								fin_st.append({"name": rrf.display_name, "is_player": false, "progress_01": rrf.progress_01, "finished": rft > 0.0, "time_sec": rft})
+						fin_st.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+							var fa: bool = bool(a.get("finished", false))
+							var fb: bool = bool(b.get("finished", false))
+							if fa != fb: return fa
+							if fa and fb: return float(a.get("time_sec", 9999.0)) < float(b.get("time_sec", 9999.0))
+							return float(a.get("progress_01", 0.0)) > float(b.get("progress_01", 0.0))
+						)
+					var won: bool = (int((fin_st[0] as Dictionary).get("is_player", false)) != 0) if (is_mp_fin and not fin_st.is_empty()) else ((npc_mgr.get_player_rank(fin_st) == 1) if npc_mgr != null else true)
 					if quick_ui != null:
-						quick_ui.show_race_results(fin_st, won, _trick_score, _takedowns)
+						quick_ui.show_race_results(fin_st, won, _trick_score, _takedowns, is_mp_fin, (mp_mgr.is_host if is_mp_fin else true))
+					if is_mp_fin and mp_mgr.is_host:
+						mp_mgr.start_map_vote(15.0)
 
 	var ik_err: Dictionary = racer.rider_anim.get_contact_errors_m()
 	var w_id: String = weather_sys.current_preset.id if weather_sys.current_preset != null else "clear"
@@ -1272,6 +1811,10 @@ func _process(delta: float) -> void:
 	var live_rank: int = npc_mgr.get_player_rank(live_stand) if npc_mgr != null else 1
 	var total_racers: int = maxi(1, live_stand.size())
 	var npc_fracs_arr: PackedFloat32Array = npc_mgr.get_npc_progress_fracs() if npc_mgr != null else PackedFloat32Array()
+	var npc_xz_arr: PackedVector2Array = npc_mgr.get_npc_xz_positions() if npc_mgr != null else PackedVector2Array()
+	var focus_n_hud: Node3D = racer.get_focus_node()
+	var pl_xz_hud := Vector2(focus_n_hud.global_position.x, focus_n_hud.global_position.z)
+	var pl_yaw_hud: float = racer.foot_body.rotation.y if (racer.mode == RacerRigController.Mode.MODE_ON_FOOT or racer.mode == RacerRigController.Mode.MODE_PUSHING_BIKE) else bp.yaw_rad
 
 	quick_ui.update_telemetry({
 		"map_name": String(cat_entry.get("name", map_loader.current_map_id)),
@@ -1297,6 +1840,9 @@ func _process(delta: float) -> void:
 		"checkpoint_num": _last_cp_num,
 		"split_deltas": _split_deltas,
 		"npc_fracs": npc_fracs_arr,
+		"npc_xz": npc_xz_arr,
+		"player_xz": pl_xz_hud,
+		"player_yaw": pl_yaw_hud,
 		"progress_01": prog_01,
 		"pair_text": "%s + %s" % [racer.rider_anim.char_slug, racer.bike_driver.bike_slug],
 		"mode_text": racer.get_mode_name(),
@@ -1339,20 +1885,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if _is_paused:
 		return
-	if event.is_action_pressed("respawn_reset"):
-		_on_respawn_requested()
-	elif event.is_action_pressed("cam_cycle"):
+	if event.is_action_pressed("cam_cycle"):
 		cam_rig.cycle_mode()
-	elif event.is_action_pressed("racer_cycle"):
-		racer.load_pair(racer.pair_index + 1)
-	elif event.is_action_pressed("map_cycle"):
-		_load_map_by_idx(_map_idx + 1)
-	elif event is InputEventKey and event.pressed and not event.echo:
-		var kc: int = (event as InputEventKey).keycode
-		if kc >= KEY_1 and kc <= KEY_6:
-			var pidx: int = kc - KEY_1
-			if pidx < weather_sys.preset_order.size():
-				_on_weather_selected(weather_sys.preset_order[pidx])
+	elif _is_admin_shortcut_allowed():
+		if event.is_action_pressed("respawn_reset"):
+			_on_respawn_requested()
+		elif event.is_action_pressed("racer_cycle"):
+			racer.load_pair(racer.pair_index + 1)
+		elif event.is_action_pressed("map_cycle"):
+			_load_map_by_idx(_map_idx + 1)
+		elif event is InputEventKey and event.pressed and not event.echo:
+			var kc: int = (event as InputEventKey).keycode
+			if kc >= KEY_1 and kc <= KEY_6:
+				var pidx: int = kc - KEY_1
+				if pidx < weather_sys.preset_order.size():
+					_on_weather_selected(weather_sys.preset_order[pidx])
 
 # ---------------------------------------------------------------------------
 # Automated Verification & Start-to-Finish 6-Map + Animation Capture Suite
@@ -1621,9 +2168,24 @@ func _run_automated_verification() -> void:
 	var finish_not_before_arch: bool = bool(prev_phys.get("finish_not_before_arch", false))
 	var finish_after_arch_ok: bool = bool(prev_phys.get("finish_after_arch_ok", false))
 	var ai_combat_ok: bool = bool(prev_phys.get("ai_combat_ok", false))
+	var npc_knockdown_ok: bool = bool(prev_phys.get("npc_knockdown_ok", false))
+	var ai_traits_distinct_ok: bool = bool(prev_phys.get("ai_traits_distinct_ok", false))
+	var ai_pack_competitive_ok: bool = bool(prev_phys.get("ai_pack_competitive_ok", false))
+	var zero_positional_shadows_ok: bool = bool(prev_phys.get("zero_positional_shadows_ok", false))
 	var nfs_cam_ok: bool = bool(prev_phys.get("nfs_cam_ok", false))
+	var cam_xz_lag_m: float = float(prev_phys.get("cam_xz_lag_m", 99.0))
+	var bike_rear_tire_in_frame_ok: bool = bool(prev_phys.get("bike_rear_tire_in_frame_ok", false))
+	var minimap_auto_rotate_ok: bool = bool(prev_phys.get("minimap_auto_rotate_ok", false))
 	var color_grading_ok: bool = bool(prev_phys.get("color_grading_ok", false))
 	var mp_lobby_create_ok: bool = bool(prev_phys.get("mp_lobby_create_ok", false))
+	var mp_settings_sync_ok: bool = bool(prev_phys.get("mp_settings_sync_ok", false))
+	var mp_code_norm_ok: bool = bool(prev_phys.get("mp_code_norm_ok", false))
+	var mp_net_opt_ok: bool = bool(prev_phys.get("mp_net_opt_ok", false))
+	var terrain_chunked_ok: bool = bool(prev_phys.get("terrain_chunked_ok", false))
+	var npc_lod2_ok: bool = bool(prev_phys.get("npc_lod2_ok", false))
+	var race_locks_ok: bool = bool(prev_phys.get("race_locks_ok", false))
+	var mp_map_vote_ok: bool = bool(prev_phys.get("mp_map_vote_ok", false))
+	var results_exit_menu_ok: bool = bool(prev_phys.get("results_exit_menu_ok", false))
 	var controller_bindings_ok: bool = bool(prev_phys.get("controller_bindings_ok", false))
 	var anisotropic_ok: bool = bool(prev_phys.get("anisotropic_ok", false))
 	var aa_ok: bool = bool(prev_phys.get("aa_ok", false))
@@ -1956,13 +2518,48 @@ func _run_automated_verification() -> void:
 		cam_rig.locked_override = false
 		racer.set_state_override(-1)
 
-		# Test Combat Hit against adjacent NPC + Wheelie + Stoppie + Handbrake Drift + Mid-Air Spin + SHOT 21!
+		# Test Combat Hit + Heavy Kick Knockdown + AI Traits & Pack Pacing + Wheelie + Stoppie + Handbrake + Mid-Air Spin + SHOT 21!
 		combat_hit_ok = false
+		npc_knockdown_ok = false
+		ai_traits_distinct_ok = false
+		ai_pack_competitive_ok = false
 		if npc_mgr.npcs.size() > 0:
+			var seen_arch: Dictionary = {}
+			var all_labeled: bool = (npc_mgr.npcs.size() == 5)
+			for nc in npc_mgr.npcs:
+				if nc.trait_label.is_empty():
+					all_labeled = false
+				seen_arch[nc.archetype] = true
+			ai_traits_distinct_ok = all_labeled and seen_arch.size() == 5
 			var target_npc: NPCRacer = npc_mgr.npcs[0]
 			target_npc.global_position = sg_grid.origin - g_rgt * 1.85
 			var hit_res: Dictionary = npc_mgr.handle_player_combat_strike(-1.0, "punch_l", sg_grid)
 			combat_hit_ok = bool(hit_res.get("hit", false)) and target_npc.stun_timer > 0.2
+			# Follow-up heavy kick -> real knockdown wipeout!
+			target_npc.knockdown_timer = 0.0
+			target_npc.global_position = sg_grid.origin - g_rgt * 2.1
+			var kd_res: Dictionary = npc_mgr.handle_player_combat_strike(-1.0, "kick_l", sg_grid)
+			npc_knockdown_ok = bool(kd_res.get("knockdown", false)) and target_npc.knockdown_timer > 1.0
+			# Live 90-frame competitive pack pacing test!
+			npc_mgr.spawn_grid(racer.pair_index, map_loader, 8)
+			npc_mgr.start_race()
+			var sp_pack: Transform3D = _get_road_aligned_spawn(8)["transform"] as Transform3D
+			racer.respawn_on_bike(sp_pack)
+			racer.bike_physics.fwd_speed_mps = 22.0
+			racer.bike_physics.set_external_input({"throttle": 1.0, "steer": 0.0}, true)
+			for _pf in range(90):
+				await get_tree().physics_frame
+				var pp_t: float = map_loader.get_track_progress_01(racer.bike_physics.global_position)
+				npc_mgr.step_all(0.0166667, map_loader, racer.bike_physics, float(_pf) * 0.0166667, pp_t)
+			var spd_sum: float = 0.0
+			var min_npc_spd: float = 999.0
+			for np_p in npc_mgr.npcs:
+				spd_sum += np_p.speed_mps
+				min_npc_spd = minf(min_npc_spd, np_p.speed_mps)
+			var avg_npc_spd: float = spd_sum / maxf(1.0, float(npc_mgr.npcs.size()))
+			ai_pack_competitive_ok = (avg_npc_spd >= 17.5 and min_npc_spd >= 13.0)
+			print("[AI PACK QA] avg_spd=%.2f min_spd=%.2f traits_distinct=%s kd=%s" % [avg_npc_spd, min_npc_spd, str(ai_traits_distinct_ok), str(npc_knockdown_ok)])
+			npc_mgr.spawn_grid(racer.pair_index, map_loader, 4)
 
 		racer.respawn_on_bike(gr_sp)
 		racer.bike_physics.fwd_speed_mps = 12.0
@@ -2004,7 +2601,18 @@ func _run_automated_verification() -> void:
 		cam_rig.camera_style = 0
 		cam_rig.snap_to_mode(RacerCameraRig.CamMode.CHASE)
 		await _wait_phys(18)
-		nfs_cam_ok = (cam_rig.spring_arm.spring_length >= 2.0 and cam_rig.spring_arm.spring_length <= 3.65)
+		var cam_p_xz := Vector2(cam_rig.spring_arm.global_position.x, cam_rig.spring_arm.global_position.z)
+		var b_fwd_c2 := Vector3(-sin(racer.bike_physics.yaw_rad), 0.0, -cos(racer.bike_physics.yaw_rad))
+		var exp_p_xz := Vector2(racer.bike_physics.global_position.x - b_fwd_c2.x * 0.15, racer.bike_physics.global_position.z - b_fwd_c2.z * 0.15)
+		cam_xz_lag_m = cam_p_xz.distance_to(exp_p_xz)
+		nfs_cam_ok = (cam_rig.spring_arm.spring_length >= 2.4 and cam_rig.spring_arm.spring_length <= 3.55 and cam_xz_lag_m <= 0.15)
+		var rear_tire_bot: Vector3 = racer.bike_driver.get_socket_world_pos(racer.bike_driver.rear_axle_socket) - Vector3(0.0, 0.36, 0.0)
+		var proj_rt: Vector2 = cam_rig.camera.unproject_position(rear_tire_bot)
+		bike_rear_tire_in_frame_ok = cam_rig.camera.is_position_in_frustum(rear_tire_bot) and proj_rt.y <= float(get_viewport().size.y) * 0.94
+		quick_ui.update_minimap_pose(Vector2(racer.bike_physics.global_position.x, racer.bike_physics.global_position.z), racer.bike_physics.yaw_rad, npc_mgr.get_npc_xz_positions() if npc_mgr != null else PackedVector2Array(), _cached_player_prog)
+		minimap_auto_rotate_ok = (quick_ui._minimap != null and quick_ui._minimap.clip_contents and quick_ui._minimap._has_live_pose and quick_ui._minimap.view_radius_m <= 130.0)
+		print("[CAM+MAP QA] spring=%.2f lag=%.3f rt_y=%.1f/%d in_frame=%s mm_rot=%s" % [cam_rig.spring_arm.spring_length, cam_xz_lag_m, proj_rt.y, get_viewport().size.y, str(bike_rear_tire_in_frame_ok), str(minimap_auto_rotate_ok)])
+		zero_positional_shadows_ok = (_count_lights_and_fog(map_loader.current_root)["shadow_lights"] == 0)
 		color_grading_ok = (weather_sys.env_res != null and weather_sys.env_res.adjustment_enabled and weather_sys.env_res.adjustment_color_correction != null)
 		controller_bindings_ok = (ControllerInputSetup.count_bound_joypad_actions() >= 18)
 		var vp_t := get_viewport()
@@ -2110,18 +2718,87 @@ func _run_automated_verification() -> void:
 		await _wait_phys(8)
 		await _save_shot("24_garage_bike_character.png")
 
-		# Multiplayer Create Lobby live ENet test + Cloud Room UI SHOT 26 (no orphan Supabase row!)
-		mp_lobby_create_ok = mp_mgr.create_lobby("World Tour Pro Room", 7788, 0, true, "Pessi Penlassino", 0, 0) and mp_mgr.is_active and mp_mgr.is_host and mp_mgr.players.size() == 1
+		# Multiplayer Create Lobby, Weather/MaxRiders Settings Sync, Code Normalization & High-Latency Network Opt checks (no orphan Supabase row!)
+		mp_code_norm_ok = (
+			MultiplayerManager.normalize_room_code("  4k9p ") == "DH-4K9P"
+			and MultiplayerManager.normalize_room_code("dh-ab12") == "DH-AB12"
+		)
+		var l_ok: bool = mp_mgr.create_lobby("World Tour Pro Room", 7788, 2, true, "Pessi Penlassino", 0, 0, "heavy_rain", 4)
+		var hi_init: Dictionary = mp_mgr.get_host_info()
+		mp_lobby_create_ok = l_ok and mp_mgr.is_active and mp_mgr.is_host and mp_mgr.players.size() == 1 and String(hi_init.get("weather_id", "")) == "heavy_rain" and int(hi_init.get("max_players", 0)) == 4
+		mp_mgr.update_lobby_settings(4, "alpine_snow", false, 6, "Dolomite Night Finals")
+		var hi_upd: Dictionary = mp_mgr.get_host_info()
+		mp_settings_sync_ok = (int(hi_upd.get("map_idx", -1)) == 4 and String(hi_upd.get("weather_id", "")) == "alpine_snow" and (not bool(hi_upd.get("ai_fill", true))) and int(hi_upd.get("max_players", 0)) == 6)
+		# Verify sequence-number out-of-order drop + smooth velocity interpolation (no teleport snap!)
+		var rx_seqs: Array[int] = []
+		var cap_cb := func(_sid: int, st_d: Dictionary) -> void: rx_seqs.append(int(st_d.get("seq", -1)))
+		mp_mgr.peer_state_received.connect(cap_cb)
+		mp_mgr._peer_last_seq.clear()
+		mp_mgr._ingest_cloud_state("s", {"i": 4242, "q": 10, "p": [1.0, 2.0, 3.0], "v": [5.0, 0.0, -8.0], "r": [0.1, 0.0, -0.2], "s": 9.4, "g": 0.12, "a": 1})
+		mp_mgr._ingest_cloud_state("s", {"i": 4242, "q": 8, "p": [99.0, 0.0, 99.0], "v": [0.0, 0.0, 0.0], "r": [0.0, 0.0, 0.0], "s": 1.0, "g": 0.01, "a": 0})
+		mp_mgr.peer_state_received.disconnect(cap_cb)
+		var dummy_rr := NPCRacer.new()
+		add_child(dummy_rr)
+		dummy_rr.global_position = Vector3.ZERO
+		_remote_racers[4242] = dummy_rr
+		_remote_net_state[4242] = {"pos": Vector3(4.0, 0.0, 0.0), "vel": Vector3(0.0, 0.0, 0.0), "yaw": 0.0, "pitch": 0.0, "roll": 0.0, "speed_mps": 6.0, "progress_01": 0.1, "anim_state": 0, "recv_ms": Time.get_ticks_msec(), "jitter_ms": 40.0}
+		_step_remote_racers(0.016)
+		var mid_x: float = dummy_rr.global_position.x
+		for _fi in range(12):
+			_step_remote_racers(0.016)
+		var end_x: float = dummy_rr.global_position.x
+		mp_net_opt_ok = (rx_seqs.size() == 1 and rx_seqs[0] == 10 and mid_x > 0.1 and mid_x < 3.2 and end_x > 2.5)
+		_clear_remote_racers()
+		# Verify 4x4 terrain chunking, NPC LOD2, locked in-race admin controls, post-race map voting & Exit-to-Main-Menu buttons!
+		var tc_found: Node = map_loader.current_root.find_child("TerrainChunks", true, false)
+		terrain_chunked_ok = (tc_found != null and tc_found.get_child_count() >= 8)
+		if npc_mgr.npcs.is_empty():
+			npc_mgr.spawn_grid(racer.char_index, map_loader, 4)
+		npc_lod2_ok = (not npc_mgr.npcs.is_empty() and int((npc_mgr.npcs[0] as NPCRacer).bike_driver.get_meta("lod_level", 0)) == 2 and int((npc_mgr.npcs[0] as NPCRacer).rider_anim.get_meta("lod_level", 0)) == 2)
+		quick_ui.set_race_permissions(false, false)
+		racer.allow_bailout_shortcut = false
+		race_locks_ok = (
+			not quality_mgr.practice_admin_mode
+			and not (quick_ui._nav_btns["tracks"] as Button).visible
+			and not (quick_ui._nav_btns["garage"] as Button).visible
+			and not (quick_ui._nav_btns["cp_restart"] as Button).visible
+			and not (quick_ui._nav_btns["run_restart"] as Button).visible
+			and not racer.allow_bailout_shortcut
+		)
+		mp_mgr.map_votes = {1: 3, 2048: 3, 3096: 1}
+		var tally_t: Dictionary = mp_mgr.get_vote_tally()
+		mp_map_vote_ok = (int(tally_t.get(3, 0)) == 2 and int(tally_t.get(1, 0)) == 1 and mp_mgr.get_winning_map_idx(0) == 3)
+		results_exit_menu_ok = (quick_ui._results_exit_btn != null and quick_ui._results_vote_btns.size() == 6)
 		mp_mgr.leave_lobby(false)
+
 		main_menu.set_view("multiplayer")
 		main_menu.update_multiplayer_lobby(
-			{1: {"name": "Pessi Penlassino", "char_idx": 0, "bike_idx": 0, "is_host": true}},
-			{"transport": "online", "is_active": true, "is_host": true, "room_code": "DH-2027", "player_count": 1, "max_players": 6},
+			{
+				1: {"name": "Pessi Penlassino", "char_idx": 0, "bike_idx": 0, "is_host": true},
+				2048: {"name": "Samira Samiri", "char_idx": 3, "bike_idx": 3, "is_host": false},
+			},
+			{"transport": "online", "is_active": true, "is_host": true, "room_code": "DH-2027", "lobby_name": "World Tour Pro Room", "map_idx": 0, "weather_id": "heavy_rain", "ai_fill": true, "player_count": 2, "max_players": 6, "peer_rtts": {"2048": 46}},
 			"WORLDWIDE LOBBY LIVE! Share Code: DH-2027", false
 		)
 		await _wait_phys(6)
 		await _save_shot("26_multiplayer_lobby_menu.png")
 		main_menu.update_multiplayer_lobby({}, mp_mgr.get_host_info())
+
+		# Capture SHOT 29: Post-Race Multiplayer Finish + Next-Map Voting + Exit to Main Menu overlay!
+		main_menu.visible = false
+		quick_ui.show_race_results(
+			[
+				{"name": "Pessi Penlassino", "is_player": true, "finished": true, "time_sec": 194.28},
+				{"name": "Samira Samiri", "is_player": false, "finished": true, "time_sec": 196.84},
+				{"name": "Tassi Junior", "is_player": false, "finished": true, "time_sec": 199.12},
+			],
+			true, 6450, 2, true, true
+		)
+		quick_ui.update_map_vote_ui({0: 0, 1: 1, 2: 0, 3: 2, 4: 0, 5: 0}, 12.0, 3, true)
+		await _wait_phys(4)
+		await _save_shot("29_mp_finish_map_vote.png")
+		quick_ui.hide_race_results()
+		main_menu.visible = true
 
 		# In-Depth Graphics, Color Grading & Gamepad Options + SHOT 27!
 		main_menu.set_view("options")
@@ -2151,9 +2828,24 @@ func _run_automated_verification() -> void:
 		p2_phys["finish_not_before_arch"] = finish_not_before_arch
 		p2_phys["finish_after_arch_ok"] = finish_after_arch_ok
 		p2_phys["ai_combat_ok"] = ai_combat_ok
+		p2_phys["npc_knockdown_ok"] = npc_knockdown_ok
+		p2_phys["ai_traits_distinct_ok"] = ai_traits_distinct_ok
+		p2_phys["ai_pack_competitive_ok"] = ai_pack_competitive_ok
+		p2_phys["zero_positional_shadows_ok"] = zero_positional_shadows_ok
 		p2_phys["nfs_cam_ok"] = nfs_cam_ok
+		p2_phys["cam_xz_lag_m"] = snappedf(cam_xz_lag_m, 0.001)
+		p2_phys["bike_rear_tire_in_frame_ok"] = bike_rear_tire_in_frame_ok
+		p2_phys["minimap_auto_rotate_ok"] = minimap_auto_rotate_ok
 		p2_phys["color_grading_ok"] = color_grading_ok
 		p2_phys["mp_lobby_create_ok"] = mp_lobby_create_ok
+		p2_phys["mp_settings_sync_ok"] = mp_settings_sync_ok
+		p2_phys["mp_code_norm_ok"] = mp_code_norm_ok
+		p2_phys["mp_net_opt_ok"] = mp_net_opt_ok
+		p2_phys["terrain_chunked_ok"] = terrain_chunked_ok
+		p2_phys["npc_lod2_ok"] = npc_lod2_ok
+		p2_phys["race_locks_ok"] = race_locks_ok
+		p2_phys["mp_map_vote_ok"] = mp_map_vote_ok
+		p2_phys["results_exit_menu_ok"] = results_exit_menu_ok
 		p2_phys["controller_bindings_ok"] = controller_bindings_ok
 		p2_phys["anisotropic_ok"] = anisotropic_ok
 		p2_phys["aa_ok"] = aa_ok
@@ -2396,6 +3088,8 @@ func _run_automated_verification() -> void:
 	for _sr in range(42):
 		await get_tree().physics_frame
 		right_turn_roll_deg = minf(right_turn_roll_deg, rad_to_deg(racer.bike_physics.visual_roll_rad))
+	cam_rig.snap_to_mode(RacerCameraRig.CamMode.CHASE)
+	await _save_shot("13b_corner_lean_right.png")
 	shots.append(await _save_shot("04_downhill_riding_mud_puddles.png"))
 
 	# SHOT 05: Live CENTERLINE BIG-AIR Bunny-Hop Tail-Whip (straight down road, zero off-edge!)
@@ -2606,9 +3300,24 @@ func _run_automated_verification() -> void:
 		"finish_not_before_arch": finish_not_before_arch,
 		"finish_after_arch_ok": finish_after_arch_ok,
 		"ai_combat_ok": ai_combat_ok,
+		"npc_knockdown_ok": npc_knockdown_ok,
+		"ai_traits_distinct_ok": ai_traits_distinct_ok,
+		"ai_pack_competitive_ok": ai_pack_competitive_ok,
+		"zero_positional_shadows_ok": zero_positional_shadows_ok,
 		"nfs_cam_ok": nfs_cam_ok,
+		"cam_xz_lag_m": snappedf(cam_xz_lag_m, 0.001),
+		"bike_rear_tire_in_frame_ok": bike_rear_tire_in_frame_ok,
+		"minimap_auto_rotate_ok": minimap_auto_rotate_ok,
 		"color_grading_ok": color_grading_ok,
 		"mp_lobby_create_ok": mp_lobby_create_ok,
+		"mp_settings_sync_ok": mp_settings_sync_ok,
+		"mp_code_norm_ok": mp_code_norm_ok,
+		"mp_net_opt_ok": mp_net_opt_ok,
+		"terrain_chunked_ok": terrain_chunked_ok,
+		"npc_lod2_ok": npc_lod2_ok,
+		"race_locks_ok": race_locks_ok,
+		"mp_map_vote_ok": mp_map_vote_ok,
+		"results_exit_menu_ok": results_exit_menu_ok,
 		"controller_bindings_ok": controller_bindings_ok,
 		"anisotropic_ok": anisotropic_ok,
 		"aa_ok": aa_ok,
@@ -2657,19 +3366,22 @@ func _run_automated_verification() -> void:
 
 func _count_lights_and_fog(root: Node) -> Dictionary:
 	var lights: int = 0
+	var sh_lights: int = 0
 	var fvs: int = 0
 	var beams: int = 0
 	if root == null:
-		return {"lights": 0, "fog_volumes": 0, "godray_beams": 0}
+		return {"lights": 0, "shadow_lights": 0, "fog_volumes": 0, "godray_beams": 0}
 	var stack: Array[Node] = [root]
 	while not stack.is_empty():
 		var n: Node = stack.pop_back()
 		if n is SpotLight3D or n is OmniLight3D:
 			lights += 1
+			if (n as Light3D).shadow_enabled:
+				sh_lights += 1
 		elif n is FogVolume:
 			fvs += 1
 		elif n is MeshInstance3D and String(n.name).contains("GodRayBeam"):
 			beams += 1
 		for ch in n.get_children():
 			stack.append(ch)
-	return {"lights": lights, "fog_volumes": fvs, "godray_beams": beams}
+	return {"lights": lights, "shadow_lights": sh_lights, "fog_volumes": fvs, "godray_beams": beams}

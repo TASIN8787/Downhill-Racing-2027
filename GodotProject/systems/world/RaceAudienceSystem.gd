@@ -100,6 +100,10 @@ static func populate_map(
 	var spec_custom: Array[Color] = []
 	var shadow_xforms: Array[Transform3D] = []
 
+	var mid_spec_xforms: Array[Transform3D] = []
+	var mid_spec_custom: Array[Color] = []
+	var mid_shadow_xforms: Array[Transform3D] = []
+
 	var fin_spec_xforms: Array[Transform3D] = []
 	var fin_spec_custom: Array[Color] = []
 	var fin_shadow_xforms: Array[Transform3D] = []
@@ -107,14 +111,20 @@ static func populate_map(
 	var flag_xforms: Array[Transform3D] = []
 	var flag_colors: Array[Color] = []
 	var flag_custom: Array[Color] = []
+	var fin_flag_xforms: Array[Transform3D] = []
+	var fin_flag_colors: Array[Color] = []
+	var fin_flag_custom: Array[Color] = []
 
 	var tent_xforms: Array[Transform3D] = []
 	var tent_colors: Array[Color] = []
+	var fin_tent_xforms: Array[Transform3D] = []
+	var fin_tent_colors: Array[Color] = []
 
 	var board_xforms: Array[Transform3D] = []
 	var board_colors: Array[Color] = []
 
 	var tape_xforms: Array[Transform3D] = []
+	var fin_tape_xforms: Array[Transform3D] = []
 
 	# Palette variations derived from track accent + UCI crisp racing colors
 	var flag_palette: Array[Color] = [
@@ -256,9 +266,9 @@ static func populate_map(
 						var s_pos: Vector3 = pos + rgt * (side_sign * lateral) + fwd * along
 						var to_track: Vector3 = -rgt * side_sign
 						var basis: Basis = _basis_facing_plus_z(to_track.rotated(Vector3.UP, rng.randf_range(-0.35, 0.35)))
-						spec_xforms.append(Transform3D(basis, s_pos))
-						shadow_xforms.append(Transform3D(Basis.IDENTITY, s_pos + Vector3(0.0, 0.025, 0.0)))
-						spec_custom.append(Color(
+						mid_spec_xforms.append(Transform3D(basis, s_pos))
+						mid_shadow_xforms.append(Transform3D(Basis.IDENTITY, s_pos + Vector3(0.0, 0.025, 0.0)))
+						mid_spec_custom.append(Color(
 							rng.randf_range(0.0, TAU),
 							rng.randf_range(0.55, 1.0),
 							rng.randf(),
@@ -338,8 +348,8 @@ static func populate_map(
 				var side_sign: float = -1.0 if side_i == 0 else 1.0
 				var tp: Vector3 = arch_pos + fin_fwd * td + fin_rgt * (side_sign * (barrier_half_w + 7.2))
 				tp.y = apron_y
-				tent_xforms.append(Transform3D(_basis_facing_plus_z(-fin_rgt * side_sign), tp))
-				tent_colors.append(tent_palette[(ti * 2 + side_i) % tent_palette.size()])
+				fin_tent_xforms.append(Transform3D(_basis_facing_plus_z(-fin_rgt * side_sign), tp))
+				fin_tent_colors.append(tent_palette[(ti * 2 + side_i) % tent_palette.size()])
 
 		# 3. Vibrant World Cup feather flags (varied per map)
 		var flag_div: float = maxf(1.0, float(fin_flag_pairs - 1))
@@ -350,9 +360,9 @@ static func populate_map(
 				var fp: Vector3 = arch_pos + fin_fwd * fd + fin_rgt * (side_sign * (barrier_half_w + 0.65))
 				fp.y = apron_y
 				var f_yaw: float = atan2(fin_fwd.x, fin_fwd.z) + (0.20 if side_sign > 0.0 else -0.20)
-				flag_xforms.append(Transform3D(Basis(Vector3.UP, f_yaw), fp))
-				flag_colors.append(flag_palette[(fi + side_i) % flag_palette.size()])
-				flag_custom.append(Color(rng.randf_range(0.0, TAU), 1.0, rng.randf(), 1.0))
+				fin_flag_xforms.append(Transform3D(Basis(Vector3.UP, f_yaw), fp))
+				fin_flag_colors.append(flag_palette[(fi + side_i) % flag_palette.size()])
+				fin_flag_custom.append(Color(rng.randf_range(0.0, TAU), 1.0, rng.randf(), 1.0))
 
 		# 4. Angled sponsor A-frame boards right inside the catch barrier
 		var board_div: float = maxf(1.0, float(fin_board_pairs - 1))
@@ -373,33 +383,41 @@ static func populate_map(
 				var side_sign: float = -1.0 if side_i == 0 else 1.0
 				var tp: Vector3 = arch_pos + fin_fwd * t_d + fin_rgt * (side_sign * (barrier_half_w + 0.55))
 				tp.y = apron_y
-				tape_xforms.append(_make_oriented_xf(tp, fin_fwd, -fin_rgt * side_sign, 1.0))
+				fin_tape_xforms.append(_make_oriented_xf(tp, fin_fwd, -fin_rgt * side_sign, 1.0))
 			t_d += 4.0
 
 	# =========================================================================
-	# ASSEMBLE LEAN MULTIMESH SCENE TREE
+	# ASSEMBLE LEAN MULTIMESH SCENE TREE (shadowless + centroid-culled by zone!)
 	# =========================================================================
 	var holder := Node3D.new()
 	holder.name = AUDIENCE_NODE_NAME
 	map_root.add_child(holder)
 
-	_create_mmi(holder, "Spectators", _spectator_mesh, _crowd_mat, spec_xforms, [], spec_custom, true)
-	_create_mmi(holder, "SpectatorShadows", _shadow_disc_mesh, _shadow_mat, shadow_xforms, [], [], false)
-	_create_mmi(holder, "FinishSpectators", _spectator_mesh, _crowd_mat, fin_spec_xforms, [], fin_spec_custom, true)
-	_create_mmi(holder, "FinishSpectatorShadows", _shadow_disc_mesh, _shadow_mat, fin_shadow_xforms, [], [], false)
-	_create_mmi(holder, "FlagPoles", _flag_pole_mesh, _flag_pole_mat, flag_xforms, [], [], true)
-	_create_mmi(holder, "FlagCloths", _flag_cloth_mesh, _flag_cloth_mat, flag_xforms, flag_colors, flag_custom, false)
-	_create_mmi(holder, "TentFrames", _tent_frame_mesh, _tent_frame_mat, tent_xforms, [], [], true)
-	_create_mmi(holder, "TentCanopies", _tent_canopy_mesh, _tent_canopy_mat, tent_xforms, tent_colors, [], true)
-	_create_mmi(holder, "SponsorBoards", _sponsor_board_mesh, _sponsor_mat, board_xforms, board_colors, [], false)
-	_create_mmi(holder, "CourseTapeStakes", _tape_stakes_mesh, _tape_stake_mat, tape_xforms, [], [], false)
-	_create_mmi(holder, "CourseTapeStrips", _tape_strip_mesh, _tape_strip_mat, tape_xforms, [], [], false)
+	_create_mmi(holder, "Spectators", _spectator_mesh, _crowd_mat, spec_xforms, [], spec_custom, false, 220.0)
+	_create_mmi(holder, "SpectatorShadows", _shadow_disc_mesh, _shadow_mat, shadow_xforms, [], [], false, 170.0)
+	_create_mmi(holder, "MidSpectators", _spectator_mesh, _crowd_mat, mid_spec_xforms, [], mid_spec_custom, false, 220.0)
+	_create_mmi(holder, "MidSpectatorShadows", _shadow_disc_mesh, _shadow_mat, mid_shadow_xforms, [], [], false, 170.0)
+	_create_mmi(holder, "FinishSpectators", _spectator_mesh, _crowd_mat, fin_spec_xforms, [], fin_spec_custom, false, 250.0)
+	_create_mmi(holder, "FinishSpectatorShadows", _shadow_disc_mesh, _shadow_mat, fin_shadow_xforms, [], [], false, 170.0)
+	_create_mmi(holder, "FlagPoles", _flag_pole_mesh, _flag_pole_mat, flag_xforms, [], [], false, 260.0)
+	_create_mmi(holder, "FlagCloths", _flag_cloth_mesh, _flag_cloth_mat, flag_xforms, flag_colors, flag_custom, false, 260.0)
+	_create_mmi(holder, "FinishFlagPoles", _flag_pole_mesh, _flag_pole_mat, fin_flag_xforms, [], [], false, 260.0)
+	_create_mmi(holder, "FinishFlagCloths", _flag_cloth_mesh, _flag_cloth_mat, fin_flag_xforms, fin_flag_colors, fin_flag_custom, false, 260.0)
+	_create_mmi(holder, "TentFrames", _tent_frame_mesh, _tent_frame_mat, tent_xforms, [], [], false, 260.0)
+	_create_mmi(holder, "TentCanopies", _tent_canopy_mesh, _tent_canopy_mat, tent_xforms, tent_colors, [], false, 260.0)
+	_create_mmi(holder, "FinishTentFrames", _tent_frame_mesh, _tent_frame_mat, fin_tent_xforms, [], [], false, 260.0)
+	_create_mmi(holder, "FinishTentCanopies", _tent_canopy_mesh, _tent_canopy_mat, fin_tent_xforms, fin_tent_colors, [], false, 260.0)
+	_create_mmi(holder, "SponsorBoards", _sponsor_board_mesh, _sponsor_mat, board_xforms, board_colors, [], false, 260.0)
+	_create_mmi(holder, "CourseTapeStakes", _tape_stakes_mesh, _tape_stake_mat, tape_xforms, [], [], false, 220.0)
+	_create_mmi(holder, "CourseTapeStrips", _tape_strip_mesh, _tape_strip_mat, tape_xforms, [], [], false, 220.0)
+	_create_mmi(holder, "FinishCourseTapeStakes", _tape_stakes_mesh, _tape_stake_mat, fin_tape_xforms, [], [], false, 260.0)
+	_create_mmi(holder, "FinishCourseTapeStrips", _tape_strip_mesh, _tape_strip_mat, fin_tape_xforms, [], [], false, 260.0)
 
 	return {
-		"spectators": spec_xforms.size() + fin_spec_xforms.size(),
-		"flags": flag_xforms.size(),
-		"tents": tent_xforms.size(),
-		"tape_segments": tape_xforms.size(),
+		"spectators": spec_xforms.size() + mid_spec_xforms.size() + fin_spec_xforms.size(),
+		"flags": flag_xforms.size() + fin_flag_xforms.size(),
+		"tents": tent_xforms.size() + fin_tent_xforms.size(),
+		"tape_segments": tape_xforms.size() + fin_tape_xforms.size(),
 	}
 
 static func resnap_to_ground(map_root: Node3D, world_3d: World3D) -> int:
@@ -416,10 +434,14 @@ static func resnap_to_ground(map_root: Node3D, world_3d: World3D) -> int:
 
 	var snapped: int = 0
 	snapped += _resnap_pair(holder, space, "Spectators", "SpectatorShadows", 0.025)
+	snapped += _resnap_pair(holder, space, "MidSpectators", "MidSpectatorShadows", 0.025)
 	snapped += _resnap_pair(holder, space, "FlagPoles", "FlagCloths", 0.0)
+	snapped += _resnap_pair(holder, space, "FinishFlagPoles", "FinishFlagCloths", 0.0)
 	snapped += _resnap_pair(holder, space, "TentFrames", "TentCanopies", 0.0)
+	snapped += _resnap_pair(holder, space, "FinishTentFrames", "FinishTentCanopies", 0.0)
 	snapped += _resnap_pair(holder, space, "SponsorBoards", "", 0.0)
 	snapped += _resnap_pair(holder, space, "CourseTapeStakes", "CourseTapeStrips", 0.0)
+	snapped += _resnap_pair(holder, space, "FinishCourseTapeStakes", "FinishCourseTapeStrips", 0.0)
 	return snapped
 
 static func _resnap_pair(
@@ -447,25 +469,26 @@ static func _resnap_pair(
 	var hit_count: int = 0
 	for i in range(count):
 		var xf: Transform3D = mm_a.get_instance_transform(i)
-		var origin: Vector3 = xf.origin
-		query.from = Vector3(origin.x, origin.y + 24.0, origin.z)
-		query.to = Vector3(origin.x, origin.y - 32.0, origin.z)
+		var world_origin: Vector3 = mmi_a.position + xf.origin
+		query.from = Vector3(world_origin.x, world_origin.y + 24.0, world_origin.z)
+		query.to = Vector3(world_origin.x, world_origin.y - 32.0, world_origin.z)
 		var hit: Dictionary = space.intersect_ray(query)
 		if not hit.is_empty():
 			var hit_pos: Vector3 = hit["position"]
 			# Prevent Finish Arena tents/flags from teleporting up onto steep flanking hillsides
-			if (primary_name == "TentFrames" or primary_name == "FlagPoles") and hit_pos.y > origin.y + 1.2:
+			if (primary_name.ends_with("TentFrames") or primary_name.ends_with("FlagPoles")) and hit_pos.y > world_origin.y + 1.2:
 				continue
-			xf.origin.y = hit_pos.y
+			xf.origin.y = hit_pos.y - mmi_a.position.y
 			mm_a.set_instance_transform(i, xf)
 			if mm_b != null and i < mm_b.instance_count:
-				if primary_name == "Spectators":
+				if primary_name.ends_with("Spectators"):
 					var hit_nrm: Vector3 = hit.get("normal", Vector3.UP)
 					var shadow_basis: Basis = _basis_align_up(hit_nrm)
-					mm_b.set_instance_transform(i, Transform3D(shadow_basis, Vector3(origin.x, hit_pos.y + paired_y_offset, origin.z)))
+					var rel_b := Vector3(world_origin.x - mmi_b.position.x, hit_pos.y + paired_y_offset - mmi_b.position.y, world_origin.z - mmi_b.position.z)
+					mm_b.set_instance_transform(i, Transform3D(shadow_basis, rel_b))
 				else:
 					var xfb: Transform3D = mm_b.get_instance_transform(i)
-					xfb.origin.y = hit_pos.y + paired_y_offset
+					xfb.origin.y = hit_pos.y + paired_y_offset - mmi_b.position.y
 					mm_b.set_instance_transform(i, xfb)
 			hit_count += 1
 	return hit_count
@@ -547,10 +570,18 @@ static func _create_mmi(
 	xforms: Array[Transform3D],
 	colors: Array[Color],
 	customs: Array[Color],
-	cast_shadow: bool
+	cast_shadow: bool,
+	vis_end: float = 260.0
 ) -> MultiMeshInstance3D:
 	if xforms.is_empty():
 		return null
+	var avg_pos := Vector3.ZERO
+	for xf_v in xforms:
+		avg_pos += xf_v.origin
+	avg_pos /= float(xforms.size())
+	var chunk_r: float = 0.0
+	for xf_v in xforms:
+		chunk_r = maxf(chunk_r, xf_v.origin.distance_to(avg_pos))
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = not colors.is_empty()
@@ -558,18 +589,18 @@ static func _create_mmi(
 	mm.mesh = mesh
 	mm.instance_count = xforms.size()
 	for i in range(xforms.size()):
-		mm.set_instance_transform(i, xforms[i])
+		var xf: Transform3D = xforms[i]
+		mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - avg_pos))
 		if not colors.is_empty() and i < colors.size():
 			mm.set_instance_color(i, colors[i])
 		if not customs.is_empty() and i < customs.size():
 			mm.set_instance_custom_data(i, customs[i])
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = node_name
+	mmi.position = avg_pos
 	mmi.multimesh = mm
 	mmi.material_override = mat
-	# CRITICAL: Audience MultiMeshes span Start Gate to Finish Arena (across the whole map),
-	# so AABB-center visibility_range_end culls them from both ends! Keep 0.0 (always visible; only 11 draw calls).
-	mmi.visibility_range_end = 0.0
+	mmi.visibility_range_end = (vis_end + chunk_r) if vis_end > 0.0 else 0.0
 	mmi.extra_cull_margin = 16.0
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mmi)

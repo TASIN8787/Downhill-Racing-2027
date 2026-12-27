@@ -21,10 +21,11 @@ signal motion_blur_toggled(enabled: bool)
 signal bloom_level_changed(level: int)
 signal fov_changed(fov_deg: float)
 signal graphics_setting_changed(key: String, value: Variant)
-signal multiplayer_create_requested(lobby_name: String, port: int, map_idx: int, ai_fill: bool)
+signal multiplayer_create_requested(lobby_name: String, port: int, map_idx: int, weather_id: String, ai_fill: bool, max_players: int)
 signal multiplayer_join_requested(host_ip: String, port: int, player_name: String)
-signal multiplayer_create_online_requested(lobby_name: String, map_idx: int, ai_fill: bool, player_name: String)
+signal multiplayer_create_online_requested(lobby_name: String, map_idx: int, weather_id: String, ai_fill: bool, max_players: int, player_name: String)
 signal multiplayer_join_online_requested(room_code: String, player_name: String)
+signal multiplayer_settings_changed(map_idx: int, weather_id: String, ai_fill: bool, max_players: int, lobby_name: String)
 signal multiplayer_refresh_lobbies_requested()
 signal multiplayer_leave_requested()
 signal multiplayer_start_requested(map_idx: int, weather_id: String, ai_fill: bool)
@@ -275,8 +276,11 @@ var _mp_online_panel: Control
 var _mp_lan_panel: Control
 var _mp_on_name_ed: LineEdit
 var _mp_on_track_btn: Button
+var _mp_on_weather_btn: Button
 var _mp_on_aifill_btn: Button
+var _mp_on_maxp_btn: Button
 var _mp_on_code_lbl: Label
+var _mp_on_copy_btn: Button
 var _mp_on_create_btn: Button
 var _mp_on_start_btn: Button
 var _mp_on_join_code_ed: LineEdit
@@ -288,7 +292,9 @@ var _mp_pub_list_box: VBoxContainer
 var _mp_lobby_name_ed: LineEdit
 var _mp_host_port_ed: LineEdit
 var _mp_track_btn: Button
+var _mp_lan_weather_btn: Button
 var _mp_aifill_btn: Button
+var _mp_lan_maxp_btn: Button
 var _mp_create_btn: Button
 var _mp_start_btn: Button
 var _mp_lan_ip_lbl: Label
@@ -297,9 +303,24 @@ var _mp_join_port_ed: LineEdit
 var _mp_join_name_ed: LineEdit
 var _mp_join_btn: Button
 var _mp_leave_btn: Button
+var _mp_room_summary_lbl: Label
+var _mp_track_preview_tex: TextureRect
+var _mp_my_rider_btn: Button
+var _mp_my_bike_btn: Button
+var _solo_wizard_active: bool = false
+var _mp_garage_return: bool = false
+var _practice_admin_on: bool = false
+var _opt_admin_btn: Button
+var _bk_header_lbl: Label
+var _bk_cta_btn: Button
+var _bk_rider_btns: Array[Button] = []
+var _trk_setup_summary_lbl: Label
 var _mp_status_lbl: Label
 var _mp_roster_box: VBoxContainer
 var _mp_ai_fill: bool = true
+var _mp_max_players: int = 6
+var _mp_room_code_live: String = ""
+var _mp_copy_reset_t: float = 0.0
 var _mp_lobby_active: bool = false
 var _mp_is_host: bool = false
 
@@ -571,10 +592,14 @@ func _build_home_view() -> void:
 	_view_home.add_child(nav)
 
 	var b_solo := Button.new()
-	b_solo.text = "RACE / SOLO"
+	b_solo.text = "SOLO RACE  (VS AI)"
 	b_solo.custom_minimum_size = Vector2(248.0, 42.0)
 	_style_btn(b_solo, _sb_primary, _sb_primary_h, 14, HORIZONTAL_ALIGNMENT_LEFT, true)
-	b_solo.pressed.connect(func(): emit_signal("solo_race_requested"))
+	b_solo.pressed.connect(func():
+		_solo_wizard_active = true
+		_mp_garage_return = false
+		set_view("bike")
+	)
 	nav.add_child(b_solo)
 	_focus_home_btn = b_solo
 
@@ -696,38 +721,75 @@ func _build_multiplayer_view() -> void:
 
 	var oc1 := PanelContainer.new(); oc1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	oc1.add_theme_stylebox_override("panel", _sb_card); _mp_online_panel.add_child(oc1)
-	var ov1 := VBoxContainer.new(); ov1.add_theme_constant_override("separation", 6); oc1.add_child(ov1)
+	var ov1 := VBoxContainer.new(); ov1.add_theme_constant_override("separation", 5); oc1.add_child(ov1)
 	ov1.add_child(_lbl("1.  CREATE ONLINE LOBBY  (ANYWHERE ON EARTH)", 11, COL_CYAN))
 	_mp_on_name_ed = LineEdit.new(); _mp_on_name_ed.text = "World Tour Pro Room"; _style_edit(_mp_on_name_ed)
 	ov1.add_child(_mp_on_name_ed)
 	var oh1 := HBoxContainer.new(); oh1.add_theme_constant_override("separation", 6); ov1.add_child(oh1)
 	_mp_on_track_btn = Button.new(); _mp_on_track_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mp_on_track_btn.custom_minimum_size = Vector2(0.0, 28.0)
+	_mp_on_track_btn.custom_minimum_size = Vector2(0.0, 26.0)
 	_style_btn(_mp_on_track_btn, _sb_btn, _sb_btn_h, 10, HORIZONTAL_ALIGNMENT_LEFT)
-	_mp_on_track_btn.pressed.connect(func(): _sel_map_idx = posmod(_sel_map_idx + 1, TRACK_DATA.size()); _refresh_all_labels())
+	_mp_on_track_btn.pressed.connect(func():
+		_sel_map_idx = posmod(_sel_map_idx + 1, TRACK_DATA.size())
+		_refresh_all_labels()
+		_emit_mp_settings_if_host()
+	)
 	oh1.add_child(_mp_on_track_btn)
-	_mp_on_aifill_btn = Button.new(); _mp_on_aifill_btn.text = "AI Fill: ON"; _mp_on_aifill_btn.custom_minimum_size = Vector2(88.0, 28.0)
+	_mp_on_weather_btn = Button.new(); _mp_on_weather_btn.custom_minimum_size = Vector2(124.0, 26.0)
+	_style_btn(_mp_on_weather_btn, _sb_btn, _sb_btn_h, 10)
+	_mp_on_weather_btn.pressed.connect(func(): _cycle_mp_weather())
+	oh1.add_child(_mp_on_weather_btn)
+
+	var oh1b := HBoxContainer.new(); oh1b.add_theme_constant_override("separation", 6); ov1.add_child(oh1b)
+	_mp_on_aifill_btn = Button.new(); _mp_on_aifill_btn.text = "AI Fill: ON"; _mp_on_aifill_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _mp_on_aifill_btn.custom_minimum_size = Vector2(0.0, 26.0)
 	_style_btn(_mp_on_aifill_btn, _sb_btn_act, _sb_btn_h, 10)
 	_mp_on_aifill_btn.pressed.connect(func():
 		_mp_ai_fill = not _mp_ai_fill
-		_mp_on_aifill_btn.text = "AI Fill: ON" if _mp_ai_fill else "AI Fill: OFF"
-		_mp_on_aifill_btn.add_theme_stylebox_override("normal", _sb_btn_act if _mp_ai_fill else _sb_btn)
+		_refresh_all_labels()
+		_emit_mp_settings_if_host()
 	)
-	oh1.add_child(_mp_on_aifill_btn)
-	_mp_on_code_lbl = _lbl("ROOM CODE:  ----  (Click CREATE to open room!)", 13, COL_VOLT)
-	ov1.add_child(_mp_on_code_lbl)
+	oh1b.add_child(_mp_on_aifill_btn)
+	_mp_on_maxp_btn = Button.new(); _mp_on_maxp_btn.text = "Max: 6 Riders"; _mp_on_maxp_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _mp_on_maxp_btn.custom_minimum_size = Vector2(0.0, 26.0)
+	_style_btn(_mp_on_maxp_btn, _sb_btn, _sb_btn_h, 10)
+	_mp_on_maxp_btn.pressed.connect(func(): _cycle_mp_max_players())
+	oh1b.add_child(_mp_on_maxp_btn)
+	var b_loadout := Button.new(); b_loadout.text = "⚙ 3D GARAGE"; b_loadout.custom_minimum_size = Vector2(96.0, 26.0)
+	_style_btn(b_loadout, _sb_btn, _sb_btn_h, 9)
+	b_loadout.pressed.connect(func():
+		_mp_garage_return = true
+		_solo_wizard_active = false
+		set_view("bike")
+	)
+	oh1b.add_child(b_loadout)
+
+	var ocode_row := HBoxContainer.new(); ocode_row.add_theme_constant_override("separation", 8); ov1.add_child(ocode_row)
+	_mp_on_code_lbl = _lbl("ROOM CODE:  ----  (Create room to share!)", 12, COL_VOLT)
+	_mp_on_code_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ocode_row.add_child(_mp_on_code_lbl)
+	_mp_on_copy_btn = Button.new(); _mp_on_copy_btn.text = "📋 COPY CODE"; _mp_on_copy_btn.disabled = true
+	_mp_on_copy_btn.custom_minimum_size = Vector2(114.0, 24.0)
+	_style_btn(_mp_on_copy_btn, _sb_btn_act, _sb_primary_h, 9)
+	_mp_on_copy_btn.pressed.connect(func():
+		if not _mp_room_code_live.is_empty():
+			DisplayServer.clipboard_set(_mp_room_code_live)
+			_mp_on_copy_btn.text = "✓ COPIED!"
+			_mp_copy_reset_t = 1.8
+			emit_signal("ui_sound_requested", "click")
+	)
+	ocode_row.add_child(_mp_on_copy_btn)
+
 	var ob1 := HBoxContainer.new(); ob1.add_theme_constant_override("separation", 8); ov1.add_child(ob1)
 	_mp_on_create_btn = Button.new(); _mp_on_create_btn.text = "◈  CREATE ONLINE LOBBY"
-	_mp_on_create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _mp_on_create_btn.custom_minimum_size = Vector2(0.0, 34.0)
+	_mp_on_create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _mp_on_create_btn.custom_minimum_size = Vector2(0.0, 32.0)
 	_style_btn(_mp_on_create_btn, _sb_primary, _sb_primary_h, 11, HORIZONTAL_ALIGNMENT_CENTER, true)
 	_mp_on_create_btn.pressed.connect(func():
 		var rnm: String = String(CHAR_DATA[clampi(_sel_char_idx, 0, CHAR_DATA.size() - 1)]["name"])
-		emit_signal("multiplayer_create_online_requested", _mp_on_name_ed.text, _sel_map_idx, _mp_ai_fill, rnm)
+		emit_signal("multiplayer_create_online_requested", _mp_on_name_ed.text, _sel_map_idx, _sel_weather_id, _mp_ai_fill, _mp_max_players, rnm)
 	)
 	ob1.add_child(_mp_on_create_btn)
 	_focus_mp_btn = _mp_on_create_btn
 	_mp_on_start_btn = Button.new(); _mp_on_start_btn.text = "▶  START RACE"; _mp_on_start_btn.disabled = true
-	_mp_on_start_btn.custom_minimum_size = Vector2(130.0, 34.0)
+	_mp_on_start_btn.custom_minimum_size = Vector2(130.0, 32.0)
 	_style_btn(_mp_on_start_btn, _sb_btn_act, _sb_primary_h, 11)
 	_mp_on_start_btn.pressed.connect(func(): emit_signal("multiplayer_start_requested", _sel_map_idx, _sel_weather_id, _mp_ai_fill))
 	ob1.add_child(_mp_on_start_btn)
@@ -747,7 +809,7 @@ func _build_multiplayer_view() -> void:
 	_style_btn(_mp_on_join_btn, _sb_btn_act, _sb_primary_h, 10)
 	_mp_on_join_btn.pressed.connect(func(): emit_signal("multiplayer_join_online_requested", _mp_on_join_code_ed.text, _mp_on_join_name_ed.text))
 	oh2.add_child(_mp_on_join_btn)
-	_mp_on_leave_btn = Button.new(); _mp_on_leave_btn.text = "LEAVE"; _mp_on_leave_btn.custom_minimum_size = Vector2(68.0, 27.0)
+	_mp_on_leave_btn = Button.new(); _mp_on_leave_btn.text = "LEAVE"; _mp_on_leave_btn.custom_minimum_size = Vector2(88.0, 27.0)
 	_mp_on_leave_btn.disabled = true; _style_btn(_mp_on_leave_btn, _sb_btn, _sb_btn_h, 10)
 	_mp_on_leave_btn.pressed.connect(func(): emit_signal("multiplayer_leave_requested"))
 	oh2.add_child(_mp_on_leave_btn)
@@ -779,19 +841,27 @@ func _build_multiplayer_view() -> void:
 	v1.add_child(_lbl("1.  CREATE LAN LOBBY  (UDP HOST)", 11, COL_CYAN))
 	_mp_lobby_name_ed = LineEdit.new(); _mp_lobby_name_ed.text = "Downhill LAN Room"; _style_edit(_mp_lobby_name_ed); v1.add_child(_mp_lobby_name_ed)
 	var r_pt := HBoxContainer.new(); r_pt.add_theme_constant_override("separation", 6); v1.add_child(r_pt)
-	_mp_host_port_ed = LineEdit.new(); _mp_host_port_ed.text = "7777"; _mp_host_port_ed.custom_minimum_size = Vector2(90.0, 27.0); _style_edit(_mp_host_port_ed); r_pt.add_child(_mp_host_port_ed)
+	_mp_host_port_ed = LineEdit.new(); _mp_host_port_ed.text = "7777"; _mp_host_port_ed.custom_minimum_size = Vector2(82.0, 26.0); _style_edit(_mp_host_port_ed); r_pt.add_child(_mp_host_port_ed)
 	_mp_aifill_btn = Button.new(); _mp_aifill_btn.text = "AI Fill: ON"; _mp_aifill_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _style_btn(_mp_aifill_btn, _sb_btn_act, _sb_btn_h, 10)
-	_mp_aifill_btn.pressed.connect(func(): _mp_ai_fill = not _mp_ai_fill; _mp_aifill_btn.text = "AI Fill: ON" if _mp_ai_fill else "AI Fill: OFF")
+	_mp_aifill_btn.pressed.connect(func(): _mp_ai_fill = not _mp_ai_fill; _refresh_all_labels(); _emit_mp_settings_if_host())
 	r_pt.add_child(_mp_aifill_btn)
-	_mp_track_btn = Button.new(); _mp_track_btn.custom_minimum_size = Vector2(0.0, 27.0); _style_btn(_mp_track_btn, _sb_btn, _sb_btn_h, 10, HORIZONTAL_ALIGNMENT_LEFT)
-	_mp_track_btn.pressed.connect(func(): _sel_map_idx = posmod(_sel_map_idx + 1, TRACK_DATA.size()); _refresh_all_labels()); v1.add_child(_mp_track_btn)
+	_mp_lan_maxp_btn = Button.new(); _mp_lan_maxp_btn.text = "Max: 6"; _mp_lan_maxp_btn.custom_minimum_size = Vector2(78.0, 26.0); _style_btn(_mp_lan_maxp_btn, _sb_btn, _sb_btn_h, 10)
+	_mp_lan_maxp_btn.pressed.connect(func(): _cycle_mp_max_players())
+	r_pt.add_child(_mp_lan_maxp_btn)
+	var r_tw := HBoxContainer.new(); r_tw.add_theme_constant_override("separation", 6); v1.add_child(r_tw)
+	_mp_track_btn = Button.new(); _mp_track_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _mp_track_btn.custom_minimum_size = Vector2(0.0, 26.0); _style_btn(_mp_track_btn, _sb_btn, _sb_btn_h, 10, HORIZONTAL_ALIGNMENT_LEFT)
+	_mp_track_btn.pressed.connect(func(): _sel_map_idx = posmod(_sel_map_idx + 1, TRACK_DATA.size()); _refresh_all_labels(); _emit_mp_settings_if_host())
+	r_tw.add_child(_mp_track_btn)
+	_mp_lan_weather_btn = Button.new(); _mp_lan_weather_btn.custom_minimum_size = Vector2(116.0, 26.0); _style_btn(_mp_lan_weather_btn, _sb_btn, _sb_btn_h, 10)
+	_mp_lan_weather_btn.pressed.connect(func(): _cycle_mp_weather())
+	r_tw.add_child(_mp_lan_weather_btn)
 	_mp_lan_ip_lbl = _lbl("LAN IP: Ready", 10, COL_VOLT); v1.add_child(_mp_lan_ip_lbl)
 	var h_act1 := HBoxContainer.new(); h_act1.add_theme_constant_override("separation", 8); v1.add_child(h_act1)
 	_mp_create_btn = Button.new(); _mp_create_btn.text = "CREATE LAN"; _mp_create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _mp_create_btn.custom_minimum_size = Vector2(0.0, 32.0)
 	_style_btn(_mp_create_btn, _sb_primary, _sb_primary_h, 11, HORIZONTAL_ALIGNMENT_CENTER, true)
 	_mp_create_btn.pressed.connect(func():
 		var pt_i: int = int(_mp_host_port_ed.text.to_int()) if _mp_host_port_ed.text.is_valid_int() else 7777
-		emit_signal("multiplayer_create_requested", _mp_lobby_name_ed.text, pt_i, _sel_map_idx, _mp_ai_fill)
+		emit_signal("multiplayer_create_requested", _mp_lobby_name_ed.text, pt_i, _sel_map_idx, _sel_weather_id, _mp_ai_fill, _mp_max_players)
 	)
 	h_act1.add_child(_mp_create_btn)
 	_mp_start_btn = Button.new(); _mp_start_btn.text = "▶ START"; _mp_start_btn.disabled = true; _mp_start_btn.custom_minimum_size = Vector2(110.0, 32.0)
@@ -831,8 +901,64 @@ func _build_multiplayer_view() -> void:
 	_mp_status_lbl = _lbl("24/7 Supabase Cloud Online Multiplayer Ready!", 10, COL_VOLT)
 	rh.add_child(_mp_status_lbl)
 	rv.add_child(rh)
+	var mp_prev_row := HBoxContainer.new(); mp_prev_row.add_theme_constant_override("separation", 10); rv.add_child(mp_prev_row)
+	_mp_track_preview_tex = TextureRect.new()
+	_mp_track_preview_tex.custom_minimum_size = Vector2(128.0, 56.0)
+	_mp_track_preview_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_mp_track_preview_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	mp_prev_row.add_child(_mp_track_preview_tex)
+	var mp_info_col := VBoxContainer.new(); mp_info_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL; mp_info_col.add_theme_constant_override("separation", 4); mp_prev_row.add_child(mp_info_col)
+	_mp_room_summary_lbl = _lbl("No active room • Host picks Track & Weather; ALL riders choose their Bike & Character!", 9, COL_MUTED)
+	mp_info_col.add_child(_mp_room_summary_lbl)
+	var my_pick_row := HBoxContainer.new(); my_pick_row.add_theme_constant_override("separation", 6); mp_info_col.add_child(my_pick_row)
+	_mp_my_rider_btn = Button.new(); _mp_my_rider_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _mp_my_rider_btn.custom_minimum_size = Vector2(0.0, 24.0)
+	_style_btn(_mp_my_rider_btn, _sb_btn, _sb_btn_h, 9, HORIZONTAL_ALIGNMENT_LEFT)
+	_mp_my_rider_btn.pressed.connect(func():
+		_sel_char_idx = posmod(_sel_char_idx + 1, CHAR_DATA.size())
+		_refresh_all_labels()
+		emit_signal("character_preview_requested", _sel_char_idx)
+	)
+	my_pick_row.add_child(_mp_my_rider_btn)
+	_mp_my_bike_btn = Button.new(); _mp_my_bike_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _mp_my_bike_btn.custom_minimum_size = Vector2(0.0, 24.0)
+	_style_btn(_mp_my_bike_btn, _sb_btn, _sb_btn_h, 9, HORIZONTAL_ALIGNMENT_LEFT)
+	_mp_my_bike_btn.pressed.connect(func():
+		_sel_bike_idx = posmod(_sel_bike_idx + 1, BIKE_DATA.size())
+		_refresh_all_labels()
+		emit_signal("bike_preview_requested", _sel_bike_idx)
+	)
+	my_pick_row.add_child(_mp_my_bike_btn)
 	_mp_roster_box = VBoxContainer.new(); _mp_roster_box.add_theme_constant_override("separation", 3); rv.add_child(_mp_roster_box)
 	_mp_roster_box.add_child(_lbl("No active lobby yet. Create an Online Room to get a shareable Room Code!", 10, COL_MUTED))
+
+func _process(delta: float) -> void:
+	if _mp_copy_reset_t > 0.0:
+		_mp_copy_reset_t -= delta
+		if _mp_copy_reset_t <= 0.0 and _mp_on_copy_btn != null:
+			_mp_on_copy_btn.text = "📋 COPY CODE"
+
+func _weather_label_for_id(wid: String) -> String:
+	for i in range(WEATHER_IDS.size()):
+		if WEATHER_IDS[i] == wid:
+			return WEATHER_LABELS[i]
+	return "Auto"
+
+func _cycle_mp_weather() -> void:
+	var cur_i: int = maxi(0, WEATHER_IDS.find(_sel_weather_id))
+	_sel_weather_id = WEATHER_IDS[(cur_i + 1) % WEATHER_IDS.size()]
+	_refresh_all_labels()
+	_emit_mp_settings_if_host()
+
+func _cycle_mp_max_players() -> void:
+	var opts := [2, 4, 6]
+	var cur_i: int = opts.find(_mp_max_players)
+	_mp_max_players = opts[(cur_i + 1) % opts.size()] if cur_i >= 0 else 6
+	_refresh_all_labels()
+	_emit_mp_settings_if_host()
+
+func _emit_mp_settings_if_host() -> void:
+	if _mp_lobby_active and _mp_is_host:
+		var nm: String = _mp_on_name_ed.text if _mp_online_mode else _mp_lobby_name_ed.text
+		emit_signal("multiplayer_settings_changed", _sel_map_idx, _sel_weather_id, _mp_ai_fill, _mp_max_players, nm)
 
 func _set_mp_mode(online: bool) -> void:
 	_mp_online_mode = online
@@ -856,8 +982,9 @@ func update_public_lobbies(lobbies: Array) -> void:
 		var code_s: String = String(ld.get("code", ""))
 		var nm_s: String = String(ld.get("lobby_name", "Room"))
 		var mi: int = clampi(int(ld.get("map_idx", 0)), 0, TRACK_DATA.size() - 1)
+		var wx_s: String = _weather_label_for_id(String(ld.get("weather_id", "auto")))
 		var b := Button.new()
-		b.text = "%s  •  %s  •  %s  (%d/%d)" % [code_s, nm_s, String(TRACK_DATA[mi]["country"]), int(ld.get("player_count", 1)), int(ld.get("max_players", 6))]
+		b.text = "%s  •  %s  •  %s  •  %s  (%d/%d)" % [code_s, nm_s, String(TRACK_DATA[mi]["country"]), wx_s, int(ld.get("player_count", 1)), int(ld.get("max_players", 6))]
 		b.custom_minimum_size = Vector2(0.0, 26.0)
 		_style_btn(b, _sb_btn, _sb_btn_h, 9, HORIZONTAL_ALIGNMENT_LEFT)
 		b.pressed.connect(func():
@@ -870,18 +997,53 @@ func update_multiplayer_lobby(players: Dictionary, host_info: Dictionary, status
 	_mp_lobby_active = bool(host_info.get("is_active", false))
 	_mp_is_host = bool(host_info.get("is_host", false))
 	var rc: String = String(host_info.get("room_code", ""))
+	_mp_room_code_live = rc
+	var is_guest: bool = _mp_lobby_active and not _mp_is_host
+	if is_guest:
+		_sel_map_idx = clampi(int(host_info.get("map_idx", _sel_map_idx)), 0, TRACK_DATA.size() - 1)
+		_sel_weather_id = String(host_info.get("weather_id", _sel_weather_id))
+		_mp_ai_fill = bool(host_info.get("ai_fill", _mp_ai_fill))
+		_mp_max_players = clampi(int(host_info.get("max_players", _mp_max_players)), 2, 6)
+		_refresh_all_labels()
+
 	if _mp_on_code_lbl != null:
 		if not rc.is_empty():
 			_mp_on_code_lbl.text = "ROOM CODE:  %s   (%d/%d Riders)" % [rc, int(host_info.get("player_count", 1)), int(host_info.get("max_players", 6))]
 			_mp_on_code_lbl.add_theme_color_override("font_color", COL_VOLT)
 		else:
-			_mp_on_code_lbl.text = "ROOM CODE:  ----  (Click CREATE to open room!)"
+			_mp_on_code_lbl.text = "ROOM CODE:  ----  (Create room to share!)"
+	if _mp_on_copy_btn != null:
+		_mp_on_copy_btn.disabled = rc.is_empty()
+		if rc.is_empty() and _mp_copy_reset_t <= 0.0:
+			_mp_on_copy_btn.text = "📋 COPY CODE"
+	# Lock host-only room settings when connected as a guest
+	for hb in [_mp_on_track_btn, _mp_on_weather_btn, _mp_on_aifill_btn, _mp_on_maxp_btn, _mp_on_create_btn, _mp_track_btn, _mp_lan_weather_btn, _mp_aifill_btn, _mp_lan_maxp_btn, _mp_create_btn]:
+		if hb != null: hb.disabled = is_guest
 	if _mp_on_start_btn != null: _mp_on_start_btn.disabled = not (_mp_lobby_active and _mp_is_host)
-	if _mp_on_leave_btn != null: _mp_on_leave_btn.disabled = not _mp_lobby_active
+	if _mp_on_leave_btn != null:
+		_mp_on_leave_btn.disabled = not _mp_lobby_active
+		_mp_on_leave_btn.text = "END LOBBY" if (_mp_lobby_active and _mp_is_host) else "LEAVE"
 	if _mp_start_btn != null: _mp_start_btn.disabled = not (_mp_lobby_active and _mp_is_host)
-	if _mp_leave_btn != null: _mp_leave_btn.disabled = not _mp_lobby_active
+	if _mp_leave_btn != null:
+		_mp_leave_btn.disabled = not _mp_lobby_active
+		_mp_leave_btn.text = "END LOBBY" if (_mp_lobby_active and _mp_is_host) else "LEAVE"
+	if _mp_track_preview_tex != null:
+		var pv_i: int = clampi(int(host_info.get("map_idx", _sel_map_idx)), 0, TRACK_DATA.size() - 1)
+		_mp_track_preview_tex.texture = _load_preview_tex(String(TRACK_DATA[pv_i]["shot"]))
 	if _mp_lan_ip_lbl != null:
 		_mp_lan_ip_lbl.text = "LIVE LAN IP: %s:%d" % [String(host_info.get("lan_ip", "127.0.0.1")), int(host_info.get("port", 7777))]
+	if _mp_room_summary_lbl != null:
+		if _mp_lobby_active:
+			var sm_i: int = clampi(int(host_info.get("map_idx", _sel_map_idx)), 0, TRACK_DATA.size() - 1)
+			var sm_wx: String = _weather_label_for_id(String(host_info.get("weather_id", _sel_weather_id)))
+			var sm_ai: String = "ON" if bool(host_info.get("ai_fill", _mp_ai_fill)) else "OFF"
+			var my_rtt: int = int(host_info.get("host_rtt_ms", 0))
+			var ping_s: String = ("  •  Host Ping: %d ms" % my_rtt) if my_rtt > 0 else ""
+			_mp_room_summary_lbl.text = "ACTIVE: %s  •  %s %s  •  Weather: %s  •  AI Fill: %s%s" % [String(host_info.get("lobby_name", "Room")), String(TRACK_DATA[sm_i]["num"]), String(TRACK_DATA[sm_i]["name"]), sm_wx, sm_ai, ping_s]
+			_mp_room_summary_lbl.add_theme_color_override("font_color", COL_CYAN)
+		else:
+			_mp_room_summary_lbl.text = "No active room • Pick Track, Weather & Riders above to host, or enter a friend's code!"
+			_mp_room_summary_lbl.add_theme_color_override("font_color", COL_MUTED)
 	if not status_msg.is_empty() and _mp_status_lbl != null:
 		_mp_status_lbl.text = status_msg
 		_mp_status_lbl.add_theme_color_override("font_color", COL_RED if is_err else (COL_VOLT if _mp_lobby_active else COL_MUTED))
@@ -891,13 +1053,17 @@ func update_multiplayer_lobby(players: Dictionary, host_info: Dictionary, status
 		if players.is_empty():
 			_mp_roster_box.add_child(_lbl("No active lobby yet. Create an Online Room to get a shareable Room Code!", 10, COL_MUTED))
 		else:
+			var rtts_d: Dictionary = (host_info.get("peer_rtts", {}) as Dictionary) if host_info.get("peer_rtts", {}) is Dictionary else {}
 			var slot_n: int = 1
 			for pid in players.keys():
 				var pd: Dictionary = players[pid] as Dictionary
 				var ci: int = clampi(int(pd.get("char_idx", 0)), 0, CHAR_DATA.size() - 1)
 				var bi: int = clampi(int(pd.get("bike_idx", 0)), 0, BIKE_DATA.size() - 1)
-				var tag := " [HOST]" if bool(pd.get("is_host", false)) else " [ONLINE]"
-				_mp_roster_box.add_child(_lbl("%d.  %s%s   —   %s  •  %s" % [slot_n, String(pd.get("name", "Rider")), tag, String(CHAR_DATA[ci]["name"]), String(BIKE_DATA[bi]["name"])], 11, COL_VOLT if bool(pd.get("is_host", false)) else COL_WHITE))
+				var is_h: bool = bool(pd.get("is_host", false))
+				var p_ms: int = int(rtts_d.get(str(pid), 0))
+				var tag := " [HOST]" if is_h else ((" [ONLINE • %d ms]" % p_ms) if p_ms > 0 else " [ONLINE]")
+				var row_col: Color = COL_VOLT if is_h else (COL_ORANGE if p_ms > 160 else (COL_CYAN if p_ms > 85 else COL_WHITE))
+				_mp_roster_box.add_child(_lbl("%d.  %s%s   —   %s  •  %s" % [slot_n, String(pd.get("name", "Rider")), tag, String(CHAR_DATA[ci]["name"]), String(BIKE_DATA[bi]["name"])], 11, row_col))
 				slot_n += 1
 
 # ---------------------------------------------------------------------------
@@ -920,7 +1086,7 @@ func _build_track_view() -> void:
 	var lv := VBoxContainer.new(); lv.add_theme_constant_override("separation", 5); lcard.add_child(lv)
 	_trk_title = _lbl("01 // Condor Ridge Descent", 14, COL_WHITE); _trk_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; lv.add_child(_trk_title)
 	_trk_region = _lbl("ARGENTINA // SOUTH AMERICA", 10, COL_CYAN); lv.add_child(_trk_region)
-	_trk_preview_tex = TextureRect.new(); _trk_preview_tex.custom_minimum_size = Vector2(0.0, 90.0)
+	_trk_preview_tex = TextureRect.new(); _trk_preview_tex.custom_minimum_size = Vector2(0.0, 112.0)
 	_trk_preview_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; _trk_preview_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED; lv.add_child(_trk_preview_tex)
 	_trk_stats = _lbl("", 11, COL_WHITE); lv.add_child(_trk_stats)
 	_trk_diff = _lbl("", 11, COL_VOLT); lv.add_child(_trk_diff)
@@ -967,8 +1133,11 @@ func _build_track_view() -> void:
 	foot.anchor_left = 0.0; foot.anchor_right = 1.0; foot.anchor_top = 0.90; foot.anchor_bottom = 0.98
 	foot.offset_left = 24.0; foot.offset_right = -24.0; foot.alignment = BoxContainer.ALIGNMENT_END; foot.add_theme_constant_override("separation", 10)
 	_view_track.add_child(foot)
-	var b_gar := Button.new(); b_gar.text = "BIKE & GARAGE"; b_gar.custom_minimum_size = Vector2(140.0, 32.0); _style_btn(b_gar, _sb_btn, _sb_btn_h, 11); b_gar.pressed.connect(func(): set_view("bike")); foot.add_child(b_gar)
-	var b_go := Button.new(); b_go.text = "▶  RACE / SOLO"; b_go.custom_minimum_size = Vector2(180.0, 32.0); _style_btn(b_go, _sb_primary, _sb_primary_h, 12, HORIZONTAL_ALIGNMENT_CENTER, true); b_go.pressed.connect(func(): emit_signal("solo_race_requested")); foot.add_child(b_go)
+	_trk_setup_summary_lbl = _lbl("RIDER: Pessi Penlassino  •  BIKE: Carbon Pro", 10, COL_VOLT)
+	_trk_setup_summary_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(_trk_setup_summary_lbl)
+	var b_gar := Button.new(); b_gar.text = "←  CHANGE RIDER / BIKE"; b_gar.custom_minimum_size = Vector2(180.0, 32.0); _style_btn(b_gar, _sb_btn, _sb_btn_h, 10); b_gar.pressed.connect(func(): set_view("bike")); foot.add_child(b_gar)
+	var b_go := Button.new(); b_go.text = "▶  START SOLO RACE"; b_go.custom_minimum_size = Vector2(190.0, 32.0); _style_btn(b_go, _sb_primary, _sb_primary_h, 12, HORIZONTAL_ALIGNMENT_CENTER, true); b_go.pressed.connect(func(): _solo_wizard_active = false; emit_signal("solo_race_requested")); foot.add_child(b_go)
 
 # ---------------------------------------------------------------------------
 # 4. BIKE & GEAR CUSTOMIZATION GARAGE (Exact Match to Reference Sheet!)
@@ -981,21 +1150,35 @@ func _build_bike_view() -> void:
 	_root.add_child(_view_bike)
 	_add_sheet_header(_view_bike, "BIKE & GEAR CUSTOMIZATION  (Drag 3D to Orbit)")
 
-	# Left Compact Bike List (keeps center open for rotating 3D bike!)
+	# Left Compact Combined Bike & Rider List (keeps center open for live 3D Rider-on-Bike!)
 	var lcard := PanelContainer.new()
-	lcard.anchor_left = 0.0; lcard.anchor_right = 0.23
-	lcard.anchor_top = 0.14; lcard.anchor_bottom = 0.72
+	lcard.anchor_left = 0.0; lcard.anchor_right = 0.25
+	lcard.anchor_top = 0.13; lcard.anchor_bottom = 0.74
 	lcard.offset_left = 24.0; lcard.offset_right = 0.0
 	lcard.add_theme_stylebox_override("panel", _sb_card)
 	_view_bike.add_child(lcard)
-	var lv := VBoxContainer.new(); lv.add_theme_constant_override("separation", 6); lcard.add_child(lv)
-	lv.add_child(_lbl("FACTORY BIKES", 10, COL_CYAN))
+	var lv := VBoxContainer.new(); lv.add_theme_constant_override("separation", 4); lcard.add_child(lv)
+	_bk_header_lbl = _lbl("CHOOSE RIDER & BIKE  (LIVE 3D)", 9, COL_VOLT)
+	lv.add_child(_bk_header_lbl)
+	lv.add_child(_lbl("PRO RIDER", 9, COL_CYAN))
+	var rgrid := GridContainer.new(); rgrid.columns = 2; rgrid.add_theme_constant_override("h_separation", 4); rgrid.add_theme_constant_override("v_separation", 4); lv.add_child(rgrid)
+	_bk_rider_btns.clear()
+	for i in range(CHAR_DATA.size()):
+		var rb := Button.new()
+		rb.text = String(CHAR_DATA[i]["name"]).split(" ")[0]
+		rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rb.custom_minimum_size = Vector2(0.0, 24.0)
+		_style_btn(rb, _sb_btn, _sb_btn_h, 9)
+		var ridx := i
+		rb.pressed.connect(func(): _sel_char_idx = ridx; _refresh_all_labels(); emit_signal("character_preview_requested", ridx))
+		rgrid.add_child(rb); _bk_rider_btns.append(rb)
+	lv.add_child(_lbl("FACTORY BIKES", 9, COL_CYAN))
 	_bk_btns.clear()
 	for i in range(BIKE_DATA.size()):
 		var bb := Button.new()
 		bb.text = String(BIKE_DATA[i]["name"]).replace("BIKE-00%d " % (i + 1), "")
-		bb.custom_minimum_size = Vector2(0.0, 34.0)
-		_style_btn(bb, _sb_btn, _sb_btn_h, 10, HORIZONTAL_ALIGNMENT_LEFT)
+		bb.custom_minimum_size = Vector2(0.0, 26.0)
+		_style_btn(bb, _sb_btn, _sb_btn_h, 9, HORIZONTAL_ALIGNMENT_LEFT)
 		var idx_b := i
 		bb.pressed.connect(func(): _sel_bike_idx = idx_b; _refresh_all_labels(); emit_signal("bike_preview_requested", idx_b))
 		lv.add_child(bb); _bk_btns.append(bb)
@@ -1030,9 +1213,17 @@ func _build_bike_view() -> void:
 		r.add_child(pb)
 		_bk_bars.append(pb); _bk_vals.append(vl)
 
-	var b_go := Button.new(); b_go.text = "▶  RACE / SOLO"; b_go.custom_minimum_size = Vector2(0.0, 34.0)
-	_style_btn(b_go, _sb_primary, _sb_primary_h, 12, HORIZONTAL_ALIGNMENT_CENTER, true)
-	b_go.pressed.connect(func(): emit_signal("solo_race_requested")); rv.add_child(b_go)
+	var b_go := Button.new(); b_go.text = "NEXT: SELECT TRACK  →"; b_go.custom_minimum_size = Vector2(0.0, 34.0)
+	_style_btn(b_go, _sb_primary, _sb_primary_h, 11, HORIZONTAL_ALIGNMENT_CENTER, true)
+	b_go.pressed.connect(func():
+		if _mp_garage_return:
+			_mp_garage_return = false
+			set_view("multiplayer")
+		else:
+			set_view("track")
+	)
+	rv.add_child(b_go)
+	_bk_cta_btn = b_go
 
 	# Bottom 5-Card PART SELECTION Row (Exact Sheet: FORKS / TIRES / FRAME / DRIVETRAIN / GEAR!)
 	var part_row := HBoxContainer.new()
@@ -1193,6 +1384,10 @@ func _build_options_view() -> void:
 	_style_btn(_opt_drs_btn, _sb_btn_act, _sb_btn_h, 10)
 	_opt_drs_btn.pressed.connect(func(): _drs_on = not _drs_on; _refresh_all_labels(); emit_signal("graphics_setting_changed", "dynamic_res_enabled", _drs_on))
 	tog_row.add_child(_opt_drs_btn)
+	_opt_admin_btn = Button.new(); _opt_admin_btn.text = "Practice / Admin Shortcuts: OFF (Locked in Races)"; _opt_admin_btn.custom_minimum_size = Vector2(0.0, 25.0)
+	_style_btn(_opt_admin_btn, _sb_btn, _sb_btn_h, 9)
+	_opt_admin_btn.pressed.connect(func(): _practice_admin_on = not _practice_admin_on; _refresh_all_labels(); emit_signal("graphics_setting_changed", "practice_admin_mode", _practice_admin_on))
+	gv.add_child(_opt_admin_btn)
 	_opt_hw_lbl = _lbl("HW: Detecting GPU & CPU...", 9, COL_MUTED); gv.add_child(_opt_hw_lbl)
 
 	# Right Card: Controls Sheet
@@ -1254,9 +1449,40 @@ func _refresh_all_labels() -> void:
 	if _home_hint_lbl != null:
 		_home_hint_lbl.text = ControllerInputSetup.get_prompt_bar("menu")
 	if _mp_track_btn != null:
-		_mp_track_btn.text = "Track: %s %s (%s)  —  Cycle" % [String(td["num"]), String(td["name"]), String(td["country"])]
+		_mp_track_btn.text = "Track: %s %s (%s)" % [String(td["num"]), String(td["name"]), String(td["country"])]
 	if _mp_on_track_btn != null:
 		_mp_on_track_btn.text = "Track: %s %s (%s)" % [String(td["num"]), String(td["name"]), String(td["country"])]
+	var wx_lbl: String = _weather_label_for_id(_sel_weather_id)
+	if _mp_on_weather_btn != null:
+		_mp_on_weather_btn.text = "Wx: %s" % wx_lbl
+	if _mp_lan_weather_btn != null:
+		_mp_lan_weather_btn.text = "Wx: %s" % wx_lbl
+	if _mp_on_aifill_btn != null:
+		_mp_on_aifill_btn.text = "AI Fill: ON" if _mp_ai_fill else "AI Fill: OFF"
+		_mp_on_aifill_btn.add_theme_stylebox_override("normal", _sb_btn_act if _mp_ai_fill else _sb_btn)
+	if _mp_aifill_btn != null:
+		_mp_aifill_btn.text = "AI Fill: ON" if _mp_ai_fill else "AI Fill: OFF"
+		_mp_aifill_btn.add_theme_stylebox_override("normal", _sb_btn_act if _mp_ai_fill else _sb_btn)
+	if _mp_on_maxp_btn != null:
+		_mp_on_maxp_btn.text = "Max: %d Riders" % _mp_max_players
+	if _mp_lan_maxp_btn != null:
+		_mp_lan_maxp_btn.text = "Max: %d" % _mp_max_players
+	if _mp_my_rider_btn != null:
+		_mp_my_rider_btn.text = "Rider: %s ↻" % String(cd["name"]).split(" ")[0]
+	if _mp_my_bike_btn != null:
+		_mp_my_bike_btn.text = "Bike: %s ↻" % String(bd["name"]).replace("BIKE-00%d " % (clampi(_sel_bike_idx, 0, 5) + 1), "")
+	if _mp_track_preview_tex != null:
+		_mp_track_preview_tex.texture = _load_preview_tex(String(td["shot"]))
+	if _trk_setup_summary_lbl != null:
+		_trk_setup_summary_lbl.text = "SETUP: %s  •  %s" % [String(cd["name"]), String(bd["name"])]
+	if _bk_header_lbl != null:
+		_bk_header_lbl.text = "SOLO SETUP  //  STEP 1: RIDER & BIKE" if _solo_wizard_active else ("MULTIPLAYER  //  MY RIDER & BIKE" if _mp_garage_return else "CHOOSE RIDER & BIKE  (LIVE 3D)")
+	if _bk_cta_btn != null:
+		_bk_cta_btn.text = "←  RETURN TO LOBBY" if _mp_garage_return else "NEXT: SELECT TRACK  →"
+	_highlight_row(_bk_rider_btns, _sel_char_idx)
+	if _opt_admin_btn != null:
+		_opt_admin_btn.text = "Practice / Admin Shortcuts: ON (Solo Only)" if _practice_admin_on else "Practice / Admin Shortcuts: OFF (Locked in Races)"
+		_opt_admin_btn.add_theme_stylebox_override("normal", _sb_btn_act if _practice_admin_on else _sb_btn)
 
 	_trk_title.text = "%s // %s" % [String(td["num"]), String(td["name"])]
 	_trk_region.text = "%s // %s" % [String(td["country"]).to_upper(), String(td["region"]).to_upper()]
@@ -1348,6 +1574,7 @@ func set_graphics_state(qm: GraphicsQualityManager) -> void:
 	_sel_sfx_idx = _nearest_idx(qm.sfx_volume, SFX_VALS)
 	_haptics_on = qm.haptics_enabled
 	_drs_on = qm.dynamic_res_enabled
+	_practice_admin_on = qm.practice_admin_mode
 	if _opt_hw_lbl != null:
 		_opt_hw_lbl.text = "HW: " + qm.get_hardware_summary()
 	_sel_cam_idx = clampi(qm.camera_style, 0, 3)

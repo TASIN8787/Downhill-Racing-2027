@@ -138,7 +138,7 @@ static func _get_packed(res_path: String) -> PackedScene:
 			return ps
 	return null
 
-func load_character(slug: String, use_lod1: bool = false) -> bool:
+func load_character(slug: String, use_lod1: bool = false, lod_level: int = -1) -> bool:
 	char_slug = slug
 	for ch in get_children():
 		remove_child(ch)
@@ -169,8 +169,11 @@ func load_character(slug: String, use_lod1: bool = false) -> bool:
 	landing_squash = 0.0
 	cycle_phase = 0.0
 
-	var glb_path: String = "res://assets/characters/%s/%s%s.glb" % [slug, slug, "_lod1" if use_lod1 else ""]
-	if use_lod1 and not ResourceLoader.exists(glb_path):
+	var eff_lod: int = lod_level if lod_level >= 0 else (1 if use_lod1 else 0)
+	var glb_path: String = "res://assets/characters/%s/%s%s.glb" % [slug, slug, "" if eff_lod == 0 else ("_lod2" if eff_lod == 2 else "_lod1")]
+	if not ResourceLoader.exists(glb_path) and eff_lod == 2:
+		glb_path = "res://assets/characters/%s/%s_lod1.glb" % [slug, slug]
+	if not ResourceLoader.exists(glb_path):
 		glb_path = "res://assets/characters/%s/%s.glb" % [slug, slug]
 	var ps := _get_packed(glb_path)
 	if ps == null:
@@ -181,6 +184,17 @@ func load_character(slug: String, use_lod1: bool = false) -> bool:
 	add_child(model_root)
 	var upg_r := RacerMaterialUpgrader.upgrade_rider_materials(model_root)
 	set_meta("materials_upgraded", upg_r)
+	set_meta("lod_level", eff_lod)
+	if eff_lod == 0:
+		var r_stack: Array[Node] = [model_root]
+		while not r_stack.is_empty():
+			var rn: Node = r_stack.pop_back()
+			if rn is MeshInstance3D:
+				var low_rn: String = rn.name.to_lower()
+				if low_rn.contains("gogglelens") or low_rn.contains("helmethardware") or low_rn.contains("high-poly"):
+					(rn as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			for ch in rn.get_children():
+				r_stack.append(ch)
 
 	skeleton = _find_skeleton(model_root)
 	if skeleton == null:
@@ -450,7 +464,7 @@ func _apply_on_bike_pose(delta: float, bike: BikeRigDriver, lean_norm: float, br
 	var spine3_counter_twist: float = 0.0
 	var head_pitch: float = deg_to_rad(-38.0)
 	var head_yaw: float = lean_norm * deg_to_rad(18.0) # +yaw turns +Z forward toward +X (left apex!)
-	var head_roll: float = -visual_roll_rad * 0.56 # Horizon-stabilize helmet against bike lean!
+	var head_roll: float = -visual_roll_rad * 0.42 # Gentle horizon stabilization while shoulders carve clearly!
 	var foot_l_tgt: Vector3 = sock_pl + pedal_off
 	var foot_r_tgt: Vector3 = sock_pr + pedal_off
 	var ankle_l_deg: float = 11.0 # dropped heels brace
@@ -544,12 +558,11 @@ func _apply_on_bike_pose(delta: float, bike: BikeRigDriver, lean_norm: float, br
 			ankle_l_deg = 12.0 + downhill_f * 4.0
 			ankle_r_deg = 12.0 + downhill_f * 4.0
 		AnimState.CORNER_LEAN:
-			# TRUE MTB LEAN (ZERO INVERTED SIGN!): Bike rolls +28 deg LEFT into left turn;
-			# Rider stays smoothly INTO the turn (+22.5 deg world roll LEFT) with subtle -5.5 deg
-			# pro-MTB counter-angulation relative to the bike, shoulders rotating into the apex!
-			tgt_hip = sock_sad + Vector3(-lean_norm * 0.045, 0.125 + terrain_hip_y - arm_absorb * 0.35, 0.015 + terrain_hip_z * 0.5)
+			# TRUE MTB LEAN (ZERO INVERTED SIGN!): Bike rolls +LEFT into left turn;
+			# Rider shifts hips & torso INTO the apex (+X LEFT in skeleton space, +roll tilt LEFT)!
+			tgt_hip = sock_sad + Vector3(lean_norm * 0.042, 0.125 + terrain_hip_y - arm_absorb * 0.35, 0.015 + terrain_hip_z * 0.5)
 			torso_pitch = deg_to_rad(51.0) + terrain_pitch * 0.6 + arm_absorb * 0.38
-			torso_roll = -lean_norm * deg_to_rad(5.5)
+			torso_roll = lean_norm * deg_to_rad(5.5)
 			torso_twist = lean_norm * deg_to_rad(10.0)
 			hip_yaw = lean_norm * deg_to_rad(10.0)
 			head_pitch = deg_to_rad(-39.0)
@@ -730,10 +743,10 @@ func _apply_on_bike_pose(delta: float, bike: BikeRigDriver, lean_norm: float, br
 		head_roll -= _hit_react_side * hw * deg_to_rad(20.0)
 		tgt_hip.x += _hit_react_side * hw * 0.085
 
-	# Smooth subtle counter-angulation during mild carving in non-CORNER_LEAN states
-	if (state == AnimState.ATTACK_COAST or state == AnimState.SEATED_CRUISE or state == AnimState.HARD_BRAKING) and absf(lean_norm) > 0.04:
-		tgt_hip.x -= lean_norm * 0.032
-		torso_roll -= lean_norm * deg_to_rad(4.0)
+	# Smooth subtle lean-into-turn overlay during mild carving in non-CORNER_LEAN states
+	if (state == AnimState.ATTACK_COAST or state == AnimState.SEATED_CRUISE or state == AnimState.HARD_BRAKING or state == AnimState.SPRINT_PEDAL) and absf(lean_norm) > 0.04:
+		tgt_hip.x += lean_norm * 0.028
+		torso_roll += lean_norm * deg_to_rad(3.5)
 		hip_yaw += lean_norm * deg_to_rad(6.0)
 		head_yaw = lean_norm * deg_to_rad(16.0)
 

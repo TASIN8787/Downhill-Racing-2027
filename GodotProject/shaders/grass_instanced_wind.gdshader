@@ -16,8 +16,8 @@ uniform vec3 base_tint : source_color = vec3(0.92, 0.98, 0.80);
 uniform vec3 tip_tint : source_color = vec3(1.12, 1.08, 0.72);
 uniform vec3 backlight_col : source_color = vec3(0.55, 0.72, 0.24);
 uniform float wind_strength = 0.22;
-uniform float fade_start_m = 48.0;
-uniform float fade_end_m = 62.0;
+uniform float fade_start_m = 36.0;
+uniform float fade_end_m = 50.0;
 
 varying float v_tip;
 varying float v_tint_hash;

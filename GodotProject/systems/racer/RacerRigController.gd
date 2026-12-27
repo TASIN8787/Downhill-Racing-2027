@@ -8,6 +8,7 @@ extends Node3D
 ## while physics bodies travel along standard Godot -Z forward!
 
 signal combat_strike(side: float, kind: String, world_pos: Vector3)
+signal combat_strike_window(side: float, kind: String, world_pos: Vector3)
 
 enum Mode {
 	MODE_ON_BIKE,
@@ -20,6 +21,7 @@ enum Mode {
 
 @export var is_player_controlled: bool = true
 
+var allow_bailout_shortcut: bool = false
 var mode: Mode = Mode.MODE_ON_BIKE
 var pair_index: int = 0
 var char_index: int = 0
@@ -42,6 +44,10 @@ var wheel_vfx: WheelSurfaceVFX
 
 var _transition_t: float = 0.0
 var _combat_cd: float = 0.0
+var _active_combat_window: float = 0.0
+var _active_combat_side: float = 1.0
+var _active_combat_kind: String = ""
+var _active_combat_landed: bool = false
 var _force_state_override: int = -1 # >= 0 locks a specific AnimState for QA/verification shots
 var _last_wp_idx: int = 0
 var _ui_sprint_foot: bool = false
@@ -283,8 +289,16 @@ func trigger_combat(kind: String) -> bool:
 	bike_physics.stamina = maxf(0.0, bike_physics.stamina - 8.0)
 	rider_anim.trigger_combat_attack(kind)
 	var side: float = -1.0 if kind.ends_with("_l") else 1.0 # -1 = left (-X in Godot -Z fwd), +1 = right
+	_active_combat_window = 0.24
+	_active_combat_side = side
+	_active_combat_kind = kind
+	_active_combat_landed = false
 	emit_signal("combat_strike", side, kind, bike_physics.global_position)
 	return true
+
+func mark_combat_window_hit() -> void:
+	_active_combat_landed = true
+	_active_combat_window = 0.0
 
 func _unhandled_input(event: InputEvent) -> void:
 	if world_loading or not is_player_controlled:
@@ -345,7 +359,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			bike_physics.angular_velocity = Vector3.ZERO
 		mode = Mode.MODE_PUSHING_BIKE if new_push else Mode.MODE_ON_FOOT
 		rider_anim.set_state(RiderAnimationController.AnimState.OFF_PUSH_BIKE if new_push else RiderAnimationController.AnimState.OFF_IDLE)
-	elif event.is_action_pressed("bailout_crash") and mode == Mode.MODE_ON_BIKE:
+	elif event.is_action_pressed("bailout_crash") and mode == Mode.MODE_ON_BIKE and allow_bailout_shortcut:
 		trigger_crash_bailout(4.5)
 	elif event.is_action_pressed("emote_victory") and mode == Mode.MODE_ON_FOOT:
 		rider_anim.set_state(RiderAnimationController.AnimState.OFF_VICTORY)
@@ -379,6 +393,10 @@ func _physics_process(delta: float) -> void:
 		return
 	if _combat_cd > 0.0:
 		_combat_cd -= delta
+	if _active_combat_window > 0.0:
+		_active_combat_window = maxf(0.0, _active_combat_window - delta)
+		if not _active_combat_landed and mode == Mode.MODE_ON_BIKE:
+			emit_signal("combat_strike_window", _active_combat_side, _active_combat_kind, bike_physics.global_position)
 	_update_nearest_surface()
 
 	# Smooth natural parked bike tilt & turned wheel when off-bike (no kickstand!)
@@ -558,7 +576,7 @@ func _auto_select_anim_state() -> void:
 				rider_anim.set_state(RiderAnimationController.AnimState.START_STRADDLE)
 			elif bike_physics.is_sprinting and absf(bike_physics.lean_norm) <= 0.58:
 				rider_anim.set_state(RiderAnimationController.AnimState.SPRINT_PEDAL)
-			elif absf(bike_physics.lean_norm) > 0.48:
+			elif absf(bike_physics.lean_norm) > 0.32:
 				rider_anim.set_state(RiderAnimationController.AnimState.CORNER_LEAN)
 			elif bike_physics.standing_sprint_weight > 0.45:
 				rider_anim.set_state(RiderAnimationController.AnimState.SPRINT_PEDAL)

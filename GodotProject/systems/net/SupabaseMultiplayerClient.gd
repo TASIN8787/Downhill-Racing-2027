@@ -4,17 +4,23 @@ extends Node
 ## 24/7 Free Worldwide Online Multiplayer Client for Downhill Racing 2027.
 ## Uses ONLY the public Supabase publishable client key (never a secret/service key!).
 ## - REST Lobby Directory (`public.mp_lobbies` with strict RLS & hidden `host_token`).
-## - Supabase Realtime Phoenix Channels WebSocket (`WebSocketPeer`) for zero-port-forward
-##   worldwide room signaling, live rosters, synchronized race start, 18 Hz racer states & combat!
+## - Real room-code REST lookup validation before joining WebSocket channels.
+## - Supabase Realtime Phoenix Channels WebSocket (`WebSocketPeer`) optimized for
+##   international / high-latency connections: tuned buffers, 20s heartbeat, capped
+##   per-frame drain, and same-frame state coalescing to eliminate lag-burst spikes.
 
 signal public_lobbies_received(lobbies: Array)
 signal lobby_created_ok(code: String)
+signal lobby_lookup_result(found: bool, lobby_data: Dictionary, error_msg: String)
 signal cloud_error(msg: String)
 signal ws_connected(room_code: String)
 signal broadcast_received(event_name: String, payload: Dictionary)
 
 const SUPABASE_URL: String = "https://ouksjumdormoacdpyasm.supabase.co"
 const SUPABASE_KEY: String = "sb_publishable_D1SgaJraorHbOhtowd64bQ_HLqlV45s"
+const MAX_PACKETS_PER_FRAME: int = 32
+const WS_HEARTBEAT_SEC: float = 20.0
+const HOST_HEARTBEAT_SEC: float = 20.0
 
 var current_room_code: String = ""
 var current_host_token: String = ""
@@ -28,16 +34,24 @@ var _host_hb_accum: float = 0.0
 var _ref_counter: int = 1
 var _http_create: HTTPRequest
 var _http_list: HTTPRequest
+var _http_lookup: HTTPRequest
 var _http_patch: HTTPRequest
 var _http_del: HTTPRequest
+var _pending_lookup_code: String = ""
 var _host_hb_active: bool = false
 var _host_hb_count: int = 1
 var _host_hb_status: String = "waiting"
+var _host_lobby_name: String = ""
+var _host_map_idx: int = 0
+var _host_weather_id: String = "auto"
+var _host_ai_fill: bool = true
+var _host_max_players: int = 6
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_http_create = _make_http("HttpCreate", _on_create_done)
 	_http_list = _make_http("HttpList", _on_list_done)
+	_http_lookup = _make_http("HttpLookup", _on_lookup_done)
 	_http_patch = _make_http("HttpPatch", _on_patch_done)
 	_http_del = _make_http("HttpDelete", _on_del_done)
 
@@ -71,7 +85,7 @@ func _generate_host_token() -> String:
 		s += "abcdefghijkmnpqrstuvwxyz0123456789"[rng.randi_range(0, 33)]
 	return s
 
-func create_cloud_lobby(code: String, lobby_name: String, host_name: String, map_idx: int, weather_id: String, ai_fill: bool) -> void:
+func create_cloud_lobby(code: String, lobby_name: String, host_name: String, map_idx: int, weather_id: String, ai_fill: bool, max_players: int = 6) -> void:
 	if not is_configured():
 		emit_signal("cloud_error", "Cloud multiplayer is not configured.")
 		return
@@ -80,18 +94,23 @@ func create_cloud_lobby(code: String, lobby_name: String, host_name: String, map
 	_host_hb_active = true
 	_host_hb_count = 1
 	_host_hb_status = "waiting"
+	_host_lobby_name = lobby_name.left(48)
+	_host_map_idx = clampi(map_idx, 0, 5)
+	_host_weather_id = weather_id if not weather_id.is_empty() else "auto"
+	_host_ai_fill = ai_fill
+	_host_max_players = clampi(max_players, 2, 6)
 	_host_hb_accum = 0.0
 	var payload := {
 		"code": current_room_code,
-		"lobby_name": lobby_name.left(48),
+		"lobby_name": _host_lobby_name,
 		"host_name": host_name.left(32),
 		"host_token": current_host_token,
-		"map_idx": clampi(map_idx, 0, 5),
-		"weather_id": weather_id,
-		"ai_fill": ai_fill,
+		"map_idx": _host_map_idx,
+		"weather_id": _host_weather_id,
+		"ai_fill": _host_ai_fill,
 		"status": "waiting",
 		"player_count": 1,
-		"max_players": 6,
+		"max_players": _host_max_players,
 	}
 	var err: Error = _http_create.request(
 		SUPABASE_URL + "/rest/v1/mp_lobbies",
@@ -104,20 +123,62 @@ func create_cloud_lobby(code: String, lobby_name: String, host_name: String, map
 		return
 	connect_realtime_room(current_room_code)
 
+func lookup_lobby_by_code(code: String) -> void:
+	if not is_configured():
+		emit_signal("lobby_lookup_result", false, {}, "Cloud multiplayer is not configured.")
+		return
+	_pending_lookup_code = code.to_upper().strip_edges()
+	if _http_lookup.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		_http_lookup.cancel_request()
+	var q: String = "/rest/v1/mp_lobbies?select=code,lobby_name,host_name,map_idx,weather_id,ai_fill,status,player_count,max_players,updated_at&code=eq.%s&limit=1" % _pending_lookup_code.uri_encode()
+	var err: Error = _http_lookup.request(SUPABASE_URL + q, _base_headers(), HTTPClient.METHOD_GET)
+	if err != OK:
+		emit_signal("lobby_lookup_result", false, {}, "Could not reach server to verify room code.")
+
 func fetch_public_lobbies() -> void:
 	if not is_configured():
 		return
-	var q: String = "/rest/v1/mp_lobbies?select=code,lobby_name,host_name,map_idx,weather_id,ai_fill,status,player_count,max_players,updated_at&status=eq.waiting&order=updated_at.desc&limit=12"
+	if _http_list.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		return
+	var q: String = "/rest/v1/mp_lobbies?select=code,lobby_name,host_name,map_idx,weather_id,ai_fill,status,player_count,max_players,updated_at&status=eq.waiting&order=updated_at.desc&limit=16"
 	_http_list.request(SUPABASE_URL + q, _base_headers(), HTTPClient.METHOD_GET)
 
 func set_host_lobby_state(player_count: int, status_str: String) -> void:
-	_host_hb_count = clampi(player_count, 1, 6)
+	_host_hb_count = clampi(player_count, 1, _host_max_players)
 	_host_hb_status = status_str
 	if not _host_hb_active or current_room_code.is_empty() or current_host_token.is_empty():
+		return
+	if _http_patch.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		return
 	var body := {
 		"player_count": _host_hb_count,
 		"status": _host_hb_status,
+		"updated_at": Time.get_datetime_string_from_system(true) + "Z",
+	}
+	_http_patch.request(
+		SUPABASE_URL + "/rest/v1/mp_lobbies?code=eq." + current_room_code.uri_encode(),
+		_base_headers(PackedStringArray(["x-host-token: " + current_host_token, "Prefer: return=minimal"])),
+		HTTPClient.METHOD_PATCH,
+		JSON.stringify(body)
+	)
+
+func update_cloud_lobby_settings(p_lobby_name: String, p_map_idx: int, p_weather_id: String, p_ai_fill: bool, p_max_players: int) -> void:
+	_host_lobby_name = p_lobby_name.strip_edges().left(48) if not p_lobby_name.strip_edges().is_empty() else _host_lobby_name
+	_host_map_idx = clampi(p_map_idx, 0, 5)
+	_host_weather_id = p_weather_id if not p_weather_id.is_empty() else "auto"
+	_host_ai_fill = p_ai_fill
+	_host_max_players = clampi(p_max_players, 2, 6)
+	if not _host_hb_active or current_room_code.is_empty() or current_host_token.is_empty():
+		return
+	if _http_patch.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		_http_patch.cancel_request()
+	var body := {
+		"lobby_name": _host_lobby_name,
+		"map_idx": _host_map_idx,
+		"weather_id": _host_weather_id,
+		"ai_fill": _host_ai_fill,
+		"max_players": _host_max_players,
+		"player_count": clampi(_host_hb_count, 1, _host_max_players),
 		"updated_at": Time.get_datetime_string_from_system(true) + "Z",
 	}
 	_http_patch.request(
@@ -145,6 +206,9 @@ func connect_realtime_room(room_code: String) -> void:
 	_ws_topic = "realtime:lobby-" + current_room_code
 	var wss_url: String = SUPABASE_URL.replace("https://", "wss://") + "/realtime/v1/websocket?apikey=" + SUPABASE_KEY + "&vsn=1.0.0"
 	_ws = WebSocketPeer.new()
+	# Larger buffers absorb cross-country jitter bursts cleanly without dropping packets
+	_ws.inbound_buffer_size = 131072
+	_ws.outbound_buffer_size = 65536
 	_ws_join_sent = false
 	_ws_hb_accum = 0.0
 	is_room_joined = false
@@ -179,7 +243,7 @@ func send_broadcast(event_name: String, payload: Dictionary) -> void:
 func _process(delta: float) -> void:
 	if _host_hb_active:
 		_host_hb_accum += delta
-		if _host_hb_accum >= 20.0:
+		if _host_hb_accum >= HOST_HEARTBEAT_SEC:
 			_host_hb_accum = 0.0
 			set_host_lobby_state(_host_hb_count, _host_hb_status)
 
@@ -200,13 +264,17 @@ func _process(delta: float) -> void:
 			_ws.send_text(JSON.stringify(join_msg))
 
 		_ws_hb_accum += delta
-		if _ws_hb_accum >= 25.0:
+		if _ws_hb_accum >= WS_HEARTBEAT_SEC:
 			_ws_hb_accum = 0.0
 			var hb := {"topic": "phoenix", "event": "heartbeat", "payload": {}, "ref": str(_ref_counter)}
 			_ref_counter += 1
 			_ws.send_text(JSON.stringify(hb))
 
-		while _ws.get_available_packet_count() > 0:
+		# Cap per-frame packet drain & coalesce state packets per sender so lag bursts never hitch frame time
+		var drained: int = 0
+		var coalesced_states: Dictionary = {}
+		while _ws.get_available_packet_count() > 0 and drained < MAX_PACKETS_PER_FRAME:
+			drained += 1
 			var raw: String = _ws.get_packet().get_string_from_utf8()
 			var parsed: Variant = JSON.parse_string(raw)
 			if not (parsed is Dictionary):
@@ -223,7 +291,16 @@ func _process(delta: float) -> void:
 				var b_ev: String = String(b_pl.get("event", ""))
 				var b_data: Variant = b_pl.get("payload", {})
 				if b_data is Dictionary:
-					emit_signal("broadcast_received", b_ev, b_data as Dictionary)
+					var bd := b_data as Dictionary
+					if b_ev == "s" or b_ev == "state":
+						var sid: int = int(bd.get("i", bd.get("peer_id", 0)))
+						if sid != 0:
+							coalesced_states[sid] = {"ev": b_ev, "data": bd}
+					else:
+						emit_signal("broadcast_received", b_ev, bd)
+		for sid_k in coalesced_states.keys():
+			var cs: Dictionary = coalesced_states[sid_k] as Dictionary
+			emit_signal("broadcast_received", String(cs["ev"]), cs["data"] as Dictionary)
 	elif st == WebSocketPeer.STATE_CLOSED:
 		if is_room_joined:
 			emit_signal("cloud_error", "Disconnected from Supabase Realtime room.")
@@ -234,6 +311,20 @@ func _on_create_done(result: int, code: int, _hdrs: PackedStringArray, body: Pac
 		emit_signal("lobby_created_ok", current_room_code)
 	else:
 		emit_signal("cloud_error", "Cloud lobby create HTTP %d (%s)" % [code, body.get_string_from_utf8().left(80)])
+
+func _on_lookup_done(result: int, code: int, _hdrs: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		emit_signal("lobby_lookup_result", false, {}, "Network error verifying room %s (HTTP %d)." % [_pending_lookup_code, code])
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if parsed is Array:
+		var arr := parsed as Array
+		if arr.is_empty():
+			emit_signal("lobby_lookup_result", false, {}, "Room code %s not found or expired!" % _pending_lookup_code)
+			return
+		emit_signal("lobby_lookup_result", true, arr[0] as Dictionary, "")
+		return
+	emit_signal("lobby_lookup_result", false, {}, "Invalid server response for room %s." % _pending_lookup_code)
 
 func _on_list_done(result: int, code: int, _hdrs: PackedStringArray, body: PackedByteArray) -> void:
 	if result == HTTPRequest.RESULT_SUCCESS and code == 200:

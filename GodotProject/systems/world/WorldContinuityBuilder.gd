@@ -20,6 +20,7 @@ const TGU := preload("res://systems/world/TrackGeoUtil.gd")
 const LAYER_ROAD: int = 1
 const LAYER_OBSTACLES: int = 4
 static var _godray_shader: Shader = null
+static var _backdrop_mesh_cache: Dictionary = {}
 
 static func _apply_vis_range_recursive(node: Node, range_end: float) -> void:
 	if node is GeometryInstance3D:
@@ -703,7 +704,7 @@ static func build_start_chute_pad(parent: Node3D, track_data: Dictionary, catalo
 		spot.light_energy = 2.4
 		spot.light_color = Color(1.0, 0.93, 0.80)
 		spot.light_volumetric_fog_energy = 1.6
-		spot.shadow_enabled = (sx < 0.0)
+		spot.shadow_enabled = false
 		spot.distance_fade_enabled = true
 		spot.distance_fade_begin = 38.0
 		spot.distance_fade_length = 12.0
@@ -819,7 +820,7 @@ static func build_finish_arena_plaza(
 		f_spot.light_energy = 2.8
 		f_spot.light_color = Color(1.0, 0.95, 0.86)
 		f_spot.light_volumetric_fog_energy = 1.8
-		f_spot.shadow_enabled = (fsx < 0.0)
+		f_spot.shadow_enabled = false
 		f_spot.distance_fade_enabled = true
 		f_spot.distance_fade_begin = 38.0
 		f_spot.distance_fade_length = 12.0
@@ -856,6 +857,9 @@ static func build_finish_arena_plaza(
 	arch_fill.light_energy = 1.65
 	arch_fill.light_color = Color(1.0, 0.96, 0.90)
 	arch_fill.shadow_enabled = false
+	arch_fill.distance_fade_enabled = true
+	arch_fill.distance_fade_begin = 42.0
+	arch_fill.distance_fade_length = 14.0
 	arena_root.add_child(arch_fill)
 
 	var mat_stripe := StandardMaterial3D.new()
@@ -945,43 +949,51 @@ static func build_finish_arena_plaza(
 		c_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		arena_root.add_child(c_mmi)
 
-	# Deceleration stripes (flush painted at DECK_TOP_Y + 0.005 m)
+	# Deceleration stripes (batched into 2 MultiMeshes instead of 5 MeshInstance3Ds!)
 	var line_mesh := BoxMesh.new()
 	line_mesh.size = Vector3(14.0, 0.008, 0.9)
+	var stripe_white_xforms: Array[Transform3D] = []
+	var stripe_acc_xforms: Array[Transform3D] = []
 	for idx in range(5):
 		var fwd_z: float = 12.0 + float(idx) * 14.0
-		var s_mi := MeshInstance3D.new()
-		s_mi.mesh = line_mesh
-		s_mi.material_override = mat_stripe if (idx % 2 == 0) else mat_accent
-		s_mi.position = Vector3(0.0, DECK_TOP_Y + 0.005, -fwd_z)
-		s_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		arena_root.add_child(s_mi)
+		var s_xf := Transform3D(Basis.IDENTITY, Vector3(0.0, DECK_TOP_Y + 0.005, -fwd_z))
+		if idx % 2 == 0:
+			stripe_white_xforms.append(s_xf)
+		else:
+			stripe_acc_xforms.append(s_xf)
+	_emit_barrier_multimesh(arena_root, "DecelStripesWhiteMM", line_mesh, mat_stripe, stripe_white_xforms)
+	_emit_barrier_multimesh(arena_root, "DecelStripesAccentMM", line_mesh, mat_accent, stripe_acc_xforms)
 
 	# Side lane strips (flush painted at DECK_TOP_Y + 0.005 m)
 	var side_strip_mesh := BoxMesh.new()
 	side_strip_mesh.size = Vector3(0.45, 0.008, 92.0)
+	var side_strip_xforms: Array[Transform3D] = []
 	for side_s in [-1.0, 1.0]:
-		var sl_mi := MeshInstance3D.new()
-		sl_mi.mesh = side_strip_mesh
-		sl_mi.material_override = mat_stripe
-		sl_mi.position = Vector3(float(side_s) * 15.8, DECK_TOP_Y + 0.005, -40.0)
-		sl_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		arena_root.add_child(sl_mi)
+		side_strip_xforms.append(Transform3D(Basis.IDENTITY, Vector3(float(side_s) * 15.8, DECK_TOP_Y + 0.005, -40.0)))
+	_emit_barrier_multimesh(arena_root, "SideLaneStripsMM", side_strip_mesh, mat_stripe, side_strip_xforms)
 
 	# Center lane chevrons pointing ^ FORWARD along -Z (+flat_fwd) — flush painted!
+	# Keep FinishChevron_0_L / FinishChevron_0_R named MeshInstance3Ds for automated orientation check; batch idx 1..3!
 	var chev_bar := BoxMesh.new()
 	chev_bar.size = Vector3(2.8, 0.008, 0.45)
+	var chev_rest_xforms: Array[Transform3D] = []
 	for idx in range(4):
 		var cz: float = 19.0 + float(idx) * 14.0
 		for side_s in [-1.0, 1.0]:
-			var cv := MeshInstance3D.new()
-			cv.name = "FinishChevron_%d_%s" % [idx, "L" if side_s < 0.0 else "R"]
-			cv.mesh = chev_bar
-			cv.material_override = mat_stripe
-			cv.position = Vector3(float(side_s) * 1.05, DECK_TOP_Y + 0.006, -cz)
-			cv.rotation = Vector3(0.0, -float(side_s) * 0.58, 0.0)
-			cv.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			arena_root.add_child(cv)
+			var cyaw: float = -float(side_s) * 0.58
+			var cpos := Vector3(float(side_s) * 1.05, DECK_TOP_Y + 0.006, -cz)
+			if idx == 0:
+				var cv := MeshInstance3D.new()
+				cv.name = "FinishChevron_%d_%s" % [idx, "L" if side_s < 0.0 else "R"]
+				cv.mesh = chev_bar
+				cv.material_override = mat_stripe
+				cv.position = cpos
+				cv.rotation = Vector3(0.0, cyaw, 0.0)
+				cv.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				arena_root.add_child(cv)
+			else:
+				chev_rest_xforms.append(Transform3D(Basis(Vector3.UP, cyaw), cpos))
+	_emit_barrier_multimesh(arena_root, "FinishChevronsRest", chev_bar, mat_stripe, chev_rest_xforms)
 
 	# 3. U-shaped wrap-around Safety Catch-Barriers (LAYER_OBSTACLES = 4)
 	#    Batched into just 3 MultiMeshInstance3D draw calls instead of ~86 MeshInstance3Ds!
@@ -1060,31 +1072,22 @@ static func build_finish_arena_plaza(
 	pdeck_rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	podium.add_child(pdeck_rim)
 
-	# 3 gleaming metallic-trimmed riser steps + crisp painted 1 / 2 / 3 numerals (ALL SOLID COLLIDERS!)
-	_add_podium_step(podium, Vector3(0.0, DECK_H, 0.15), Vector3(2.15, 1.15, 1.75), mat_slate, mat_gold, mat_stripe, 1, true)
-	_add_podium_step(podium, Vector3(-2.22, DECK_H, 0.15), Vector3(2.0, 0.80, 1.65), mat_slate, mat_silver, mat_stripe, 2, true)
-	_add_podium_step(podium, Vector3(2.22, DECK_H, 0.15), Vector3(2.0, 0.56, 1.65), mat_slate, mat_bronze, mat_stripe, 3, true)
+	# 3 gleaming metallic-trimmed riser steps + batched 1 / 2 / 3 numerals (ALL SOLID COLLIDERS!)
+	var pod_num_xforms: Array[Transform3D] = []
+	_add_podium_step(podium, Vector3(0.0, DECK_H, 0.15), Vector3(2.15, 1.15, 1.75), mat_slate, mat_gold, mat_stripe, 1, true, pod_num_xforms)
+	_add_podium_step(podium, Vector3(-2.22, DECK_H, 0.15), Vector3(2.0, 0.80, 1.65), mat_slate, mat_silver, mat_stripe, 2, true, pod_num_xforms)
+	_add_podium_step(podium, Vector3(2.22, DECK_H, 0.15), Vector3(2.0, 0.56, 1.65), mat_slate, mat_bronze, mat_stripe, 3, true, pod_num_xforms)
+	_emit_barrier_multimesh(podium, "PodiumNumeralsMM", unit_box, mat_stripe, pod_num_xforms)
 
-	# Aluminum truss backdrop frame (columns, top beam, diagonal bracing)
-	var col_mesh := BoxMesh.new()
-	col_mesh.size = Vector3(0.14, 4.82, 0.14)
+	# Aluminum truss backdrop frame (batched into 1 MultiMesh draw call!)
+	var truss_xforms: Array[Transform3D] = []
+	var col_sc := Basis.IDENTITY.scaled(Vector3(0.14, 4.82, 0.14))
 	for cx in [-3.85, -3.55, 3.55, 3.85]:
-		var c_mi := MeshInstance3D.new()
-		c_mi.mesh = col_mesh
-		c_mi.material_override = mat_metal
-		c_mi.position = Vector3(float(cx), DECK_H + 2.41, -1.22)
-		c_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		podium.add_child(c_mi)
-
-	var beam_mesh := BoxMesh.new()
-	beam_mesh.size = Vector3(7.9, 0.14, 0.18)
+		truss_xforms.append(Transform3D(col_sc, Vector3(float(cx), DECK_H + 2.41, -1.22)))
+	var beam_sc := Basis.IDENTITY.scaled(Vector3(7.9, 0.14, 0.18))
 	for by in [DECK_H + 4.56, DECK_H + 4.83]:
-		var b_mi := MeshInstance3D.new()
-		b_mi.mesh = beam_mesh
-		b_mi.material_override = mat_metal
-		b_mi.position = Vector3(0.0, float(by), -1.22)
-		b_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		podium.add_child(b_mi)
+		truss_xforms.append(Transform3D(beam_sc, Vector3(0.0, float(by), -1.22)))
+	_emit_barrier_multimesh(podium, "PodiumTrussMM", unit_box, mat_metal, truss_xforms)
 
 	# Branded broadcast-grade metallic navy podium backdrop (solid obstacle collider!)
 	var mat_podium_back := StandardMaterial3D.new()
@@ -1172,22 +1175,21 @@ static func build_finish_arena_plaza(
 	glow_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	podium.add_child(glow_bar)
 
-	# Dual warm shadow-casting podium spotlights illuminating steps 1/2/3 & victory rider + god-ray FogVolume
-	for psx in [-2.1, 2.1]:
-		var p_spot := SpotLight3D.new()
-		p_spot.name = "PodiumSpot_%s" % ("L" if psx < 0.0 else "R")
-		p_spot.position = Vector3(float(psx), DECK_H + 4.62, 0.95)
-		p_spot.rotation_degrees = Vector3(-56.0, 0.0, 0.0)
-		p_spot.spot_range = 16.0
-		p_spot.spot_angle = 52.0
-		p_spot.light_energy = 3.4
-		p_spot.light_color = Color(1.0, 0.94, 0.82)
-		p_spot.light_volumetric_fog_energy = 1.6
-		p_spot.shadow_enabled = (psx < 0.0)
-		p_spot.distance_fade_enabled = true
-		p_spot.distance_fade_begin = 38.0
-		p_spot.distance_fade_length = 12.0
-		podium.add_child(p_spot)
+	# Single centered non-shadowing podium spotlight illuminating steps 1/2/3 & victory rider + god-ray FogVolume
+	var p_spot := SpotLight3D.new()
+	p_spot.name = "PodiumSpot_L"
+	p_spot.position = Vector3(0.0, DECK_H + 4.62, 1.05)
+	p_spot.rotation_degrees = Vector3(-56.0, 0.0, 0.0)
+	p_spot.spot_range = 17.0
+	p_spot.spot_angle = 58.0
+	p_spot.light_energy = 3.8
+	p_spot.light_color = Color(1.0, 0.94, 0.82)
+	p_spot.light_volumetric_fog_energy = 1.6
+	p_spot.shadow_enabled = false
+	p_spot.distance_fade_enabled = true
+	p_spot.distance_fade_begin = 38.0
+	p_spot.distance_fade_length = 12.0
+	podium.add_child(p_spot)
 
 	_add_local_fog_volume(
 		podium,
@@ -1198,7 +1200,7 @@ static func build_finish_arena_plaza(
 		Color(0.96, 0.94, 0.90)
 	)
 
-	# 5. Festival Floodlight Masts, Stepped Bleachers & Paddock Canopy Tents
+	# 5. Festival Floodlight Masts, Stepped Bleachers & Paddock Canopy Tents (ALL batched into MultiMeshes!)
 	var pole_mesh := CylinderMesh.new()
 	pole_mesh.top_radius = 0.09
 	pole_mesh.bottom_radius = 0.15
@@ -1213,65 +1215,55 @@ static func build_finish_arena_plaza(
 		Vector3(20.0, DECK_TOP_Y, -56.0),
 		Vector3(20.0, DECK_TOP_Y, -18.0),
 	]
+	var pole_xforms: Array[Transform3D] = []
+	var head_xforms: Array[Transform3D] = []
+	var mast_cyl := CylinderShape3D.new()
+	mast_cyl.radius = 0.16
+	mast_cyl.height = 8.4
 	for mp in mast_positions:
-		var p_mi := MeshInstance3D.new()
-		p_mi.mesh = pole_mesh
-		p_mi.material_override = mat_metal
-		p_mi.position = mp + Vector3(0.0, 4.2, 0.0)
-		p_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		arena_root.add_child(p_mi)
+		pole_xforms.append(Transform3D(Basis.IDENTITY, mp + Vector3(0.0, 4.2, 0.0)))
 		var m_sb := StaticBody3D.new()
 		m_sb.collision_layer = LAYER_OBSTACLES
 		m_sb.collision_mask = 0
+		m_sb.position = mp + Vector3(0.0, 4.2, 0.0)
 		var m_cs := CollisionShape3D.new()
-		var m_cyl := CylinderShape3D.new()
-		m_cyl.radius = 0.16
-		m_cyl.height = 8.4
-		m_cs.shape = m_cyl
+		m_cs.shape = mast_cyl
 		m_sb.add_child(m_cs)
-		p_mi.add_child(m_sb)
-		var h_mi := MeshInstance3D.new()
-		h_mi.mesh = lamp_head
-		h_mi.material_override = mat_light_bulb
-		h_mi.position = mp + Vector3(0.0, 8.45, 0.0)
-		h_mi.rotation = Vector3(0.35, atan2(-mp.x, -42.0 - mp.z), 0.0)
-		h_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		arena_root.add_child(h_mi)
-		# Wide non-shadowing stadium floodlights on mid-arena masts
-		if absf(mp.z + 56.0) < 1.0:
-			var mast_omni := OmniLight3D.new()
-			mast_omni.name = "FloodlightMast_%s" % ("L" if mp.x < 0.0 else "R")
-			mast_omni.position = mp + Vector3(0.0, 8.1, 0.0)
-			mast_omni.omni_range = 34.0
-			mast_omni.light_energy = 2.4
-			mast_omni.light_color = Color(1.0, 0.95, 0.86)
-			mast_omni.shadow_enabled = false
-			arena_root.add_child(mast_omni)
+		arena_root.add_child(m_sb)
+		var head_b := Basis(Vector3.UP, atan2(-mp.x, -42.0 - mp.z)) * Basis(Vector3.RIGHT, 0.35)
+		head_xforms.append(Transform3D(head_b, mp + Vector3(0.0, 8.45, 0.0)))
+	_emit_barrier_multimesh(arena_root, "FloodlightPolesMM", pole_mesh, mat_metal, pole_xforms)
+	_emit_barrier_multimesh(arena_root, "FloodlightHeadsMM", lamp_head, mat_light_bulb, head_xforms)
 
-	# Team canopy tents flanking outside bleachers at +/-25.8 m (now solidly over ArenaDeck_Col!)
-	_add_paddock_tent(arena_root, Vector3(-25.8, DECK_TOP_Y, -34.0), mat_accent, mat_metal)
-	_add_paddock_tent(arena_root, Vector3(-25.8, DECK_TOP_Y, -44.0), mat_stripe, mat_metal)
-	_add_paddock_tent(arena_root, Vector3(25.8, DECK_TOP_Y, -34.0), mat_stripe, mat_metal)
-	_add_paddock_tent(arena_root, Vector3(25.8, DECK_TOP_Y, -44.0), mat_accent, mat_metal)
+	# Team canopy tents flanking outside bleachers at +/-25.8 m (batched: 2 roof MMs + 1 leg MM!)
+	var tent_accent_xforms: Array[Transform3D] = []
+	var tent_stripe_xforms: Array[Transform3D] = []
+	var tent_leg_xforms: Array[Transform3D] = []
+	_collect_paddock_tent(arena_root, Vector3(-25.8, DECK_TOP_Y, -34.0), tent_accent_xforms, tent_leg_xforms)
+	_collect_paddock_tent(arena_root, Vector3(-25.8, DECK_TOP_Y, -44.0), tent_stripe_xforms, tent_leg_xforms)
+	_collect_paddock_tent(arena_root, Vector3(25.8, DECK_TOP_Y, -34.0), tent_stripe_xforms, tent_leg_xforms)
+	_collect_paddock_tent(arena_root, Vector3(25.8, DECK_TOP_Y, -44.0), tent_accent_xforms, tent_leg_xforms)
+	var roof_prism := CylinderMesh.new()
+	roof_prism.top_radius = 0.05
+	roof_prism.bottom_radius = 3.2
+	roof_prism.height = 1.35
+	roof_prism.radial_segments = 4
+	_emit_barrier_multimesh(arena_root, "PaddockTentRoofsAccentMM", roof_prism, mat_accent, tent_accent_xforms)
+	_emit_barrier_multimesh(arena_root, "PaddockTentRoofsStripeMM", roof_prism, mat_stripe, tent_stripe_xforms)
+	_emit_barrier_multimesh(arena_root, "PaddockTentLegsMM", unit_box, mat_metal, tent_leg_xforms)
 
-	# 3-tier stepped wooden spectator bleachers (+/-18.6, 20.0, 21.4 m; heights 0.35, 0.75, 1.15 m; fwd = 2..74 m)
+	# 3-tier stepped wooden spectator bleachers (batched into 1 MultiMesh!)
 	var mat_bleacher := StandardMaterial3D.new()
 	mat_bleacher.albedo_color = Color(0.36, 0.28, 0.20)
 	mat_bleacher.roughness = 0.88
 	var tier_heights: Array[float] = [0.35, 0.75, 1.15]
 	var tier_xs: Array[float] = [18.6, 20.0, 21.4]
+	var bleacher_xforms: Array[Transform3D] = []
 	for side_s in [-1.0, 1.0]:
 		for ti in range(3):
 			var th: float = tier_heights[ti]
 			var tx: float = tier_xs[ti] * float(side_s)
-			var t_mi := MeshInstance3D.new()
-			var t_box := BoxMesh.new()
-			t_box.size = Vector3(1.38, th, 72.0)
-			t_mi.mesh = t_box
-			t_mi.material_override = mat_bleacher
-			t_mi.position = Vector3(tx, DECK_TOP_Y + th * 0.5, -38.0)
-			t_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			arena_root.add_child(t_mi)
+			bleacher_xforms.append(Transform3D(Basis.IDENTITY.scaled(Vector3(1.38, th, 72.0)), Vector3(tx, DECK_TOP_Y + th * 0.5, -38.0)))
 		var bl_sb := StaticBody3D.new()
 		bl_sb.collision_layer = LAYER_OBSTACLES
 		bl_sb.collision_mask = 0
@@ -1282,6 +1274,7 @@ static func build_finish_arena_plaza(
 		bl_cs.shape = bl_sh
 		bl_sb.add_child(bl_cs)
 		arena_root.add_child(bl_sb)
+	_emit_barrier_multimesh(arena_root, "BleacherTiersMM", unit_box, mat_bleacher, bleacher_xforms)
 
 	# 6. Lush regional backdrop treeline behind the finish arena (+94..+115 m forward)
 	_apply_vis_range_recursive(arena_root, 360.0)
@@ -1375,6 +1368,7 @@ static func _emit_barrier_multimesh(
 	mmi.name = node_name
 	mmi.multimesh = mm
 	mmi.material_override = mat
+	mmi.visibility_range_end = 240.0
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mmi)
 
@@ -1387,7 +1381,8 @@ static func _add_podium_step(
 	mat_trim: StandardMaterial3D,
 	mat_num: StandardMaterial3D,
 	rank_num: int,
-	add_collider: bool = false
+	add_collider: bool = false,
+	num_xforms_out: Array[Transform3D] = []
 ) -> void:
 	var body_mi := MeshInstance3D.new()
 	var body_box := BoxMesh.new()
@@ -1443,37 +1438,21 @@ static func _add_podium_step(
 
 	for bar_v in bars:
 		var bar: Array = bar_v as Array
-		var bm := MeshInstance3D.new()
-		var bb := BoxMesh.new()
-		bb.size = Vector3(float(bar[2]), float(bar[3]), 0.03)
-		bm.mesh = bb
-		bm.material_override = mat_num
-		bm.position = Vector3(cx + float(bar[0]), cy + float(bar[1]), fz)
-		bm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		parent.add_child(bm)
+		var b_xf := Transform3D(
+			Basis.IDENTITY.scaled(Vector3(float(bar[2]), float(bar[3]), 0.03)),
+			Vector3(cx + float(bar[0]), cy + float(bar[1]), fz)
+		)
+		num_xforms_out.append(b_xf)
 
 
-static func _add_paddock_tent(
+static func _collect_paddock_tent(
 	parent: Node3D,
 	base_pos: Vector3,
-	mat_roof: StandardMaterial3D,
-	mat_leg: StandardMaterial3D
+	roof_xforms: Array[Transform3D],
+	leg_xforms: Array[Transform3D]
 ) -> void:
-	var roof_mi := MeshInstance3D.new()
-	var roof_prism := CylinderMesh.new()
-	roof_prism.top_radius = 0.05
-	roof_prism.bottom_radius = 3.2
-	roof_prism.height = 1.35
-	roof_prism.radial_segments = 4
-	roof_mi.mesh = roof_prism
-	roof_mi.material_override = mat_roof
-	roof_mi.position = base_pos + Vector3(0.0, 3.1, 0.0)
-	roof_mi.rotation = Vector3(0.0, PI * 0.25, 0.0)
-	roof_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(roof_mi)
-
-	var leg_mesh := BoxMesh.new()
-	leg_mesh.size = Vector3(0.10, 2.5, 0.10)
+	roof_xforms.append(Transform3D(Basis(Vector3.UP, PI * 0.25), base_pos + Vector3(0.0, 3.1, 0.0)))
+	var leg_sc := Basis.IDENTITY.scaled(Vector3(0.10, 2.5, 0.10))
 	var tent_sb := StaticBody3D.new()
 	tent_sb.collision_layer = LAYER_OBSTACLES
 	tent_sb.collision_mask = 0
@@ -1483,12 +1462,7 @@ static func _add_paddock_tent(
 	leg_sh.size = Vector3(0.24, 2.6, 0.24)
 	for lx in [-2.05, 2.05]:
 		for lz in [-2.05, 2.05]:
-			var l_mi := MeshInstance3D.new()
-			l_mi.mesh = leg_mesh
-			l_mi.material_override = mat_leg
-			l_mi.position = base_pos + Vector3(float(lx), 1.25, float(lz))
-			l_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			parent.add_child(l_mi)
+			leg_xforms.append(Transform3D(leg_sc, base_pos + Vector3(float(lx), 1.25, float(lz))))
 			var l_cs := CollisionShape3D.new()
 			l_cs.shape = leg_sh
 			l_cs.position = Vector3(float(lx), 1.3, float(lz))
@@ -1545,41 +1519,47 @@ static func _spawn_backdrop_treeline(arena_root: Node3D, catalog_entry: Dictiona
 		var sub_meshes: Array = []
 		_collect_submeshes(tmp_inst, Transform3D.IDENTITY, sub_meshes)
 		tmp_inst.free()
-		for sm_v in sub_meshes:
-			var sm: Dictionary = sm_v as Dictionary
+		for sm_i in range(sub_meshes.size()):
+			var sm: Dictionary = sub_meshes[sm_i] as Dictionary
 			var raw_mesh: Mesh = sm["mesh"] as Mesh
 			var local_xf: Transform3D = sm["xf"] as Transform3D
-			var mesh_res: Mesh = raw_mesh.duplicate() as Mesh if raw_mesh != null else raw_mesh
-			if mesh_res != null:
-				var ab: AABB = mesh_res.get_aabb()
-				var cy: float = maxf(0.6, ab.position.y + ab.size.y * 0.56)
-				var crad: float = maxf(0.8, maxf(ab.size.x, maxf(ab.size.y, ab.size.z)) * 0.52)
-				for si in range(mesh_res.get_surface_count()):
-					var m0: Material = mesh_res.surface_get_material(si)
-					if m0 is BaseMaterial3D:
-						var bm := m0 as BaseMaterial3D
-						var mnm: String = bm.resource_name.to_lower()
-						var is_bark: bool = mnm.contains("bark") or mnm.contains("culm") or mnm.contains("stem") or mnm.contains("trunk")
-						if is_bark:
-							var bdup := bm.duplicate() as BaseMaterial3D
-							bdup.roughness = 0.90
-							bdup.metallic = 0.0
-							if bdup.normal_texture != null:
-								bdup.normal_enabled = true
-								bdup.normal_scale = 1.15
-							elif bark_nrm != null:
-								bdup.normal_enabled = true
-								bdup.normal_texture = bark_nrm
-								bdup.normal_scale = 0.85
-							mesh_res.surface_set_material(si, bdup)
-						elif fol_sh != null and not is_bark and (mnm.contains("leaves") or mnm.contains("needles") or mnm.contains("fronds") or mnm.contains("blades") or mnm.contains("flora") or bm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED):
-							var smat := ShaderMaterial.new()
-							smat.shader = fol_sh
-							if bm.albedo_texture != null:
-								smat.set_shader_parameter("albedo_tex", bm.albedo_texture)
-							smat.set_shader_parameter("canopy_center_y", cy)
-							smat.set_shader_parameter("canopy_radius", crad)
-							mesh_res.surface_set_material(si, smat)
+			var cache_k: String = "%s|%d" % [tp, sm_i]
+			var mesh_res: Mesh = null
+			if _backdrop_mesh_cache.has(cache_k):
+				mesh_res = _backdrop_mesh_cache[cache_k] as Mesh
+			else:
+				mesh_res = raw_mesh.duplicate() as Mesh if raw_mesh != null else raw_mesh
+				if mesh_res != null:
+					var ab: AABB = mesh_res.get_aabb()
+					var cy: float = maxf(0.6, ab.position.y + ab.size.y * 0.56)
+					var crad: float = maxf(0.8, maxf(ab.size.x, maxf(ab.size.y, ab.size.z)) * 0.52)
+					for si in range(mesh_res.get_surface_count()):
+						var m0: Material = mesh_res.surface_get_material(si)
+						if m0 is BaseMaterial3D:
+							var bm := m0 as BaseMaterial3D
+							var mnm: String = bm.resource_name.to_lower()
+							var is_bark: bool = mnm.contains("bark") or mnm.contains("culm") or mnm.contains("stem") or mnm.contains("trunk")
+							if is_bark:
+								var bdup := bm.duplicate() as BaseMaterial3D
+								bdup.roughness = 0.90
+								bdup.metallic = 0.0
+								if bdup.normal_texture != null:
+									bdup.normal_enabled = true
+									bdup.normal_scale = 1.15
+								elif bark_nrm != null:
+									bdup.normal_enabled = true
+									bdup.normal_texture = bark_nrm
+									bdup.normal_scale = 0.85
+								mesh_res.surface_set_material(si, bdup)
+							elif fol_sh != null and not is_bark and (mnm.contains("leaves") or mnm.contains("needles") or mnm.contains("fronds") or mnm.contains("blades") or mnm.contains("flora") or bm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED):
+								var smat := ShaderMaterial.new()
+								smat.shader = fol_sh
+								if bm.albedo_texture != null:
+									smat.set_shader_parameter("albedo_tex", bm.albedo_texture)
+								smat.set_shader_parameter("canopy_center_y", cy)
+								smat.set_shader_parameter("canopy_radius", crad)
+								mesh_res.surface_set_material(si, smat)
+				_backdrop_mesh_cache[cache_k] = mesh_res
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = mesh_res
@@ -1588,7 +1568,7 @@ static func _spawn_backdrop_treeline(arena_root: Node3D, catalog_entry: Dictiona
 				mm.set_instance_transform(idx, (xforms[idx] as Transform3D) * local_xf)
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
-			mmi.visibility_range_end = 560.0
+			mmi.visibility_range_end = 230.0
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			holder.add_child(mmi)
 

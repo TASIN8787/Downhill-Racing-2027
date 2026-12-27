@@ -48,10 +48,7 @@ func spawn_grid(player_pair_idx: int, map_loader: MapLoader, start_wp_idx: int =
 		Vector2(0.0, 2.8),   # Slot 5 back-center
 		Vector2(2.6, 2.8),   # Slot 6 back-right
 	]
-	# Faster, smarter AI rival speed tiers (apex cutting + sprint bursts + rubber-banding!)
-	var speed_tiers: Array[float] = [22.8, 21.6, 20.6, 19.8, 19.0]
-	_shuffle_floats(speed_tiers)
-
+	# Each AI rival uses its own signature trait archetype speed (zero slow 19 m/s stragglers!)
 	for i in range(mini(5, unused_chars.size())):
 		var npc := NPCRacer.new()
 		var c_idx: int = unused_chars[i]
@@ -59,7 +56,7 @@ func spawn_grid(player_pair_idx: int, map_loader: MapLoader, start_wp_idx: int =
 		var slot: Vector2 = grid_slots[i]
 		var lane: float = clampf(slot.x + _rng.randf_range(-0.35, 0.35), -3.2, 3.2)
 		add_child(npc)
-		npc.setup(c_idx, b_idx, RIDER_NAMES[c_idx], lane, speed_tiers[i])
+		npc.setup(c_idx, b_idx, RIDER_NAMES[c_idx], lane, 0.0)
 		npc.place_at_waypoint(map_loader, clampi(start_wp_idx, 2, wps.size() - 6), slot.x, slot.y)
 		npc.finished.connect(_on_single_npc_finished)
 		npc.ai_struck_player.connect(_on_npc_struck_player)
@@ -144,29 +141,37 @@ func handle_player_combat_strike(side: float, kind: String, player_xform: Transf
 	var p_rgt: Vector3 = player_xform.basis.x
 	var p_fwd: Vector3 = -player_xform.basis.z
 	var is_heavy: bool = kind.begins_with("kick")
-	var reach_m: float = 3.6 if is_heavy else 3.1
+	var reach_m: float = 4.3 if is_heavy else 3.6
 	for n in npcs:
-		if not is_instance_valid(n) or n.is_finished:
+		if not is_instance_valid(n) or n.is_finished or n.knockdown_timer > 0.6:
 			continue
 		var rel: Vector3 = n.global_position - p_pos
+		var rel_y: float = rel.y
 		rel.y = 0.0
 		var d_lat: float = rel.dot(p_rgt)
 		var d_fwd: float = rel.dot(p_fwd)
 		var dist: float = rel.length()
-		if dist <= reach_m and absf(d_fwd) <= 2.4 and (d_lat * side >= -0.45):
+		if dist <= reach_m and absf(d_fwd) <= 3.4 and absf(rel_y) <= 2.2 and (d_lat * side >= -0.65):
 			if dist < best_d:
 				best_d = dist
 				best_npc = n
 	if best_npc != null:
-		best_npc.receive_combat_hit(p_rgt * side, is_heavy)
-		return {"hit": true, "name": best_npc.display_name, "heavy": is_heavy}
-	return {"hit": false, "name": "", "heavy": is_heavy}
+		var did_kd: bool = best_npc.receive_combat_hit(p_rgt * side, is_heavy)
+		return {"hit": true, "name": best_npc.display_name, "trait": best_npc.trait_label, "heavy": is_heavy, "knockdown": did_kd}
+	return {"hit": false, "name": "", "trait": "", "heavy": is_heavy, "knockdown": false}
 
 func get_npc_progress_fracs() -> PackedFloat32Array:
 	var arr := PackedFloat32Array()
 	for n in npcs:
 		if is_instance_valid(n):
 			arr.append(clampf(n.progress_01, 0.0, 1.0))
+	return arr
+
+func get_npc_xz_positions() -> PackedVector2Array:
+	var arr := PackedVector2Array()
+	for n in npcs:
+		if is_instance_valid(n):
+			arr.append(Vector2(n.global_position.x, n.global_position.z))
 	return arr
 
 func get_live_standings(player_name: String, player_prog: float, player_finished: bool, player_fin_t: float) -> Array:
@@ -181,6 +186,7 @@ func get_live_standings(player_name: String, player_prog: float, player_finished
 		if is_instance_valid(n):
 			rows.append({
 				"name": n.display_name,
+				"trait": n.trait_label,
 				"is_player": false,
 				"progress_01": n.progress_01,
 				"finished": n.is_finished,

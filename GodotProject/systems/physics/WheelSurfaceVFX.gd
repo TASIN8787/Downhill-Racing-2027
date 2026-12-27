@@ -116,7 +116,6 @@ func _ready() -> void:
 	_trail_mi = MeshInstance3D.new()
 	_trail_mi.name = "RearTireTrailRibbon"
 	_trail_mi.mesh = _trail_mesh
-	_trail_mi.material_override = _trail_mat
 	_trail_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_trail_mi.top_level = true
 	_trail_mi.visible = false
@@ -225,7 +224,7 @@ func _update_trail_ribbon(rear_p: Vector3, right_v: Vector3, active: bool, vfx_k
 	elif vfx_kind == "wet_mud":
 		base_c = Color(0.14, 0.09, 0.06, 0.52)
 	_trail_mat.albedo_color = base_c
-	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, _trail_mat)
 	for i in range(n):
 		var u: float = float(i) / float(n - 1)
 		_trail_mesh.surface_set_color(Color(1.0, 1.0, 1.0, u))

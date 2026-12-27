@@ -18,7 +18,7 @@ const TGU := preload("res://systems/world/TrackGeoUtil.gd")
 const LAYER_GROUND: int = 3 # LAYER_ROAD (1) | LAYER_TERRAIN (2)
 const LAYER_OBSTACLES: int = 4
 const NUM_CHUNKS: int = 12
-const VIS_END_BASE: float = 175.0
+const VIS_END_BASE: float = 135.0
 
 const WOOD_ALB_PATH: String = "res://assets/textures/pbr_2026/dark_wooden_planks/dark_wooden_planks_1K_Color.png"
 const WOOD_NRM_PATH: String = "res://assets/textures/pbr_2026/dark_wooden_planks/dark_wooden_planks_1K_NormalGL.png"
