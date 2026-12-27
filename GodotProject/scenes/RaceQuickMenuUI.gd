@@ -240,6 +240,7 @@ var _hud_cp_label: Label
 var _hud_tr_timer: Label
 var _hud_splits_panel: PanelContainer
 var _hud_splits_box: VBoxContainer
+var _last_splits_key: String = ""
 var _hud_fps_panel: PanelContainer
 var _hud_fps_lbl: Label
 var _fps_accum: float = 0.0
@@ -930,12 +931,15 @@ func update_telemetry(data: Dictionary) -> void:
 	if data.has("split_deltas") and _hud_splits_box != null:
 		var splits: Array = data["split_deltas"] as Array
 		_hud_splits_panel.visible = not splits.is_empty()
-		if not splits.is_empty():
+		var s_key: String = str(splits.size()) + ":" + (str(snappedf(float(splits[splits.size() - 1]), 0.01)) if not splits.is_empty() else "")
+		if s_key != _last_splits_key:
+			_last_splits_key = s_key
 			for ch in _hud_splits_box.get_children(): ch.queue_free()
-			var start_si: int = maxi(0, splits.size() - 2)
-			for si in range(start_si, splits.size()):
-				var d_s: float = float(splits[si])
-				_hud_splits_box.add_child(_lbl("%+.2fs" % d_s, 11, COL_VOLT if d_s <= 0.0 else COL_ORANGE))
+			if not splits.is_empty():
+				var start_si: int = maxi(0, splits.size() - 2)
+				for si in range(start_si, splits.size()):
+					var d_s: float = float(splits[si])
+					_hud_splits_box.add_child(_lbl("%+.2fs" % d_s, 11, COL_VOLT if d_s <= 0.0 else COL_ORANGE))
 	if data.has("npc_fracs"): _minimap.npc_fracs = data["npc_fracs"] as PackedFloat32Array
 	_minimap.progress_01 = prog_01; _minimap.queue_redraw()
 	if _hud_elev != null: _hud_elev.progress_01 = prog_01; _hud_elev.queue_redraw()

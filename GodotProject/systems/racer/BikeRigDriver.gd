@@ -181,6 +181,36 @@ func _build_bone_sockets() -> void:
 	rear_axle_socket = _attach_socket_on_bone("swingarm", "RearAxleSocket", ra)
 	_attach_wheel_blur_disc(front_axle_socket, "FrontBlurDisc", true)
 	_attach_wheel_blur_disc(rear_axle_socket, "RearBlurDisc", false)
+	_attach_contact_shadow_blob()
+
+func _attach_contact_shadow_blob() -> void:
+	if get_node_or_null("ContactShadowBlob") != null:
+		return
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color(0.0, 0.0, 0.0, 0.42), Color(0.0, 0.0, 0.0, 0.0)])
+	grad.offsets = PackedFloat32Array([0.0, 1.0])
+	var gtex := GradientTexture2D.new()
+	gtex.gradient = grad
+	gtex.fill = GradientTexture2D.FILL_RADIAL
+	gtex.fill_from = Vector2(0.5, 0.5)
+	gtex.fill_to = Vector2(0.5, 0.0)
+	gtex.width = 64
+	gtex.height = 64
+	var sm := StandardMaterial3D.new()
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.albedo_texture = gtex
+	sm.render_priority = -1
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.95, 2.05)
+	var blob := MeshInstance3D.new()
+	blob.name = "ContactShadowBlob"
+	blob.mesh = qm
+	blob.material_override = sm
+	blob.position = Vector3(0.0, 0.025, 0.0)
+	blob.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
+	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(blob)
 
 func _attach_wheel_blur_disc(sock: Marker3D, nm: String, is_front: bool) -> void:
 	if sock == null or not ResourceLoader.exists(SPIN_BLUR_SHADER):

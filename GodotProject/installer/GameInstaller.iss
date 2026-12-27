@@ -1,9 +1,9 @@
-; Inno Setup 6 Installer Script for Downhill Racing 2027 v1.0.0 (Windows x64)
+; Inno Setup 6 Installer Script for Downhill Racing 2027 v1.0.1 (Windows x64)
 ; Per-user default install (no admin required unless user chooses all-users in dialog).
 ; Saves & settings remain safely in %APPDATA%\Godot\app_userdata\Downhill Racing 2027\
 
 #define MyAppName "Downhill Racing 2027"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "Downhill Racing 2027 Studio"
 #define MyAppURL "https://github.com/TASIN8787/Downhill-Racing-2027"
 #define MyAppExeName "DownhillRacing2027.exe"
@@ -21,9 +21,9 @@ AppUpdatesURL={#MyAppURL}/releases
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
-LicenseFile=..\ASSETS_LICENSES.md
+LicenseFile=..\build\windows\LICENSES.txt
 OutputDir=..\artifacts\release
-OutputBaseFilename=DownhillRacing2027-Setup-1.0.0-win64
+OutputBaseFilename=DownhillRacing2027-Setup-1.0.1-win64
 SetupIconFile=app_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 WizardImageFile=wizard_banner.bmp
@@ -31,9 +31,6 @@ WizardSmallImageFile=wizard_small.bmp
 WizardStyle=modern
 Compression=lzma2/fast
 SolidCompression=yes
-DiskSpanning=yes
-SlicesPerDisk=1
-DiskSliceSize=1900000000
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible

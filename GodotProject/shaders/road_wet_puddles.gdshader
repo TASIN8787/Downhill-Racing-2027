@@ -234,8 +234,9 @@ void fragment() {
 		vec3 snow_nrm = final_n;
 		if (snow_global > 0.01) {
 			float snow_shoulder = smoothstep(0.30, 0.74, abs_lat);
-			snow_w = clamp(snow_global * (0.48 + 0.58 * snow_shoulder) * (0.65 + 0.35 * p_noise) * (1.0 - puddle_mask * 0.85), 0.0, 1.0);
-			snow_col = texture(tex_snow_albedo, t_uv * 1.1).rgb;
+			// Keep dark packed dirt / grey slush visible inside wheel ruts for clear trail reading!
+			snow_w = clamp(snow_global * (0.48 + 0.58 * snow_shoulder) * (0.65 + 0.35 * p_noise) * (1.0 - puddle_mask * 0.85) * (1.0 - rut_mask * 0.42), 0.0, 1.0);
+			snow_col = texture(tex_snow_albedo, t_uv * 1.1).rgb * vec3(0.74, 0.79, 0.87);
 			snow_nrm = texture(tex_snow_normal, t_uv * 1.1).rgb * 2.0 - 1.0;
 		}
 

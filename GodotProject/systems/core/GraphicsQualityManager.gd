@@ -58,8 +58,16 @@ func _init() -> void:
 
 func _detect_default_tier() -> int:
 	var low_gpu: String = detected_gpu_name.to_lower()
-	if low_gpu.contains("rtx") or low_gpu.contains("rx 7") or low_gpu.contains("rx 6") or low_gpu.contains("radeon rx") or low_gpu.contains("geforce gtx 16") or low_gpu.contains("geforce rtx"):
+	if (
+		low_gpu.contains("rtx 3080") or low_gpu.contains("rtx 3090")
+		or low_gpu.contains("rtx 4070") or low_gpu.contains("rtx 4080") or low_gpu.contains("rtx 4090")
+		or low_gpu.contains("rtx 50")
+		or low_gpu.contains("rx 7800") or low_gpu.contains("rx 7900")
+		or low_gpu.contains("rx 6800") or low_gpu.contains("rx 6900")
+	):
 		return QualityTier.ULTRA_RTX
+	if low_gpu.contains("rtx") or low_gpu.contains("gtx 16") or low_gpu.contains("rx 7") or low_gpu.contains("rx 6") or low_gpu.contains("radeon rx") or low_gpu.contains("arc "):
+		return QualityTier.HIGH
 	if low_gpu.contains("intel") or low_gpu.contains("iris") or low_gpu.contains("uhd") or low_gpu.contains("vega"):
 		return QualityTier.LOW_IRIS_XE
 	return QualityTier.MEDIUM
@@ -84,7 +92,7 @@ func _load_or_detect() -> void:
 		white_balance_mode = clampi(int(cfg.get_value("graphics", "white_balance_mode", 0)), 0, 3)
 		motion_blur_level = clampi(int(cfg.get_value("graphics", "motion_blur_level", 1)), 0, 2)
 		motion_blur_enabled = (motion_blur_level > 0)
-		bloom_level = clampi(int(cfg.get_value("graphics", "bloom_level", 2)), 0, 3)
+		bloom_level = clampi(int(cfg.get_value("graphics", "bloom_level", 1)), 0, 3)
 		camera_style = clampi(int(cfg.get_value("graphics", "camera_style", 0)), 0, 3)
 		camera_fov = clampf(float(cfg.get_value("graphics", "camera_fov", 64.0)), 58.0, 78.0)
 		show_fps = bool(cfg.get_value("graphics", "show_fps", false))
@@ -98,13 +106,13 @@ func _load_or_detect() -> void:
 func _populate_defaults_for_tier(t: int) -> void:
 	match clampi(t, 0, 3):
 		QualityTier.LOW_IRIS_XE:
-			render_scale = 0.85; shadow_quality = 1; vegetation_density = 0.80; draw_distance_scale = 0.85; pom_quality = 0; cloud_quality = 1; bloom_level = 2; motion_blur_level = 1; anisotropic_level = 2; aa_mode = 1
+			render_scale = 0.85; shadow_quality = 1; vegetation_density = 0.78; draw_distance_scale = 0.85; pom_quality = 0; cloud_quality = 1; bloom_level = 1; motion_blur_level = 1; anisotropic_level = 2; aa_mode = 1
 		QualityTier.MEDIUM:
-			render_scale = 0.95; shadow_quality = 2; vegetation_density = 0.90; draw_distance_scale = 1.00; pom_quality = 1; cloud_quality = 2; bloom_level = 2; motion_blur_level = 1; anisotropic_level = 3; aa_mode = 1
+			render_scale = 0.95; shadow_quality = 2; vegetation_density = 0.85; draw_distance_scale = 0.95; pom_quality = 0; cloud_quality = 1; bloom_level = 1; motion_blur_level = 1; anisotropic_level = 3; aa_mode = 1
 		QualityTier.HIGH:
-			render_scale = 1.00; shadow_quality = 3; vegetation_density = 1.00; draw_distance_scale = 1.25; pom_quality = 2; cloud_quality = 3; bloom_level = 2; motion_blur_level = 2; anisotropic_level = 4; aa_mode = 2
+			render_scale = 1.00; shadow_quality = 2; vegetation_density = 0.90; draw_distance_scale = 1.05; pom_quality = 1; cloud_quality = 2; bloom_level = 1; motion_blur_level = 1; anisotropic_level = 3; aa_mode = 1
 		QualityTier.ULTRA_RTX:
-			render_scale = 1.00; shadow_quality = 4; vegetation_density = 1.00; draw_distance_scale = 1.50; pom_quality = 2; cloud_quality = 3; bloom_level = 3; motion_blur_level = 2; anisotropic_level = 4; aa_mode = 3
+			render_scale = 1.00; shadow_quality = 3; vegetation_density = 1.00; draw_distance_scale = 1.20; pom_quality = 1; cloud_quality = 2; bloom_level = 1; motion_blur_level = 1; anisotropic_level = 4; aa_mode = 2
 	motion_blur_enabled = (motion_blur_level > 0)
 
 func save_settings() -> void:
@@ -171,16 +179,9 @@ func apply_display_settings(skip_window_resize: bool = false) -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 func set_rtx_forward_plus_launch(enabled: bool) -> void:
+	# Kept strictly in user://settings.cfg (never writes override.cfg into read-only Program Files install dirs!)
 	prefer_forward_plus_rtx = enabled
 	save_settings()
-	var ov_path: String = OS.get_executable_path().get_base_dir().path_join("override.cfg")
-	if enabled:
-		var ov := ConfigFile.new()
-		ov.set_value("rendering", "renderer/rendering_method", "forward_plus")
-		ov.set_value("application", "config/features", PackedStringArray(["4.8", "Forward Plus"]))
-		ov.save(ov_path)
-	elif FileAccess.file_exists(ov_path):
-		DirAccess.remove_absolute(ov_path)
 
 func get_tier_display_name(tier: int = -1) -> String:
 	var t: int = current_tier if tier < 0 else clampi(tier, 0, 3)
@@ -206,9 +207,9 @@ func apply_all_settings(
 	viewport: Viewport = null
 ) -> void:
 	motion_blur_enabled = (motion_blur_level > 0)
-	var particle_budget: int = [96, 160, 280, 440][clampi(current_tier, 0, 3)]
-	var road_pom: int = [0, 4, 10][clampi(pom_quality, 0, 2)]
-	var terr_pom: int = [0, 0, 6][clampi(pom_quality, 0, 2)]
+	var particle_budget: int = [96, 160, 260, 380][clampi(current_tier, 0, 3)]
+	var road_pom: int = [0, 4, 6][clampi(pom_quality, 0, 2)]
+	var terr_pom: int = 0 # Disable terrain POM on hillsides to prevent RTX & iGPU stutter
 
 	if weather_sys != null:
 		weather_sys.set_shadow_quality(shadow_quality)
@@ -220,16 +221,13 @@ func apply_all_settings(
 			if current_tier >= QualityTier.HIGH:
 				env.ssao_enabled = true
 				env.volumetric_fog_enabled = true
-				env.volumetric_fog_density = 0.012
+				env.volumetric_fog_density = 0.006
 			else:
 				env.ssao_enabled = false
 				env.volumetric_fog_enabled = false
-			if current_tier >= QualityTier.ULTRA_RTX:
-				env.ssil_enabled = true
-				env.sdfgi_enabled = true
-			else:
-				env.ssil_enabled = false
-				env.sdfgi_enabled = false
+			# Keep SDFGI & SSIL OFF on all tiers to eliminate high-speed cascade scroll stutters & snow blow-out!
+			env.ssil_enabled = false
+			env.sdfgi_enabled = false
 
 	if viewport != null:
 		viewport.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)

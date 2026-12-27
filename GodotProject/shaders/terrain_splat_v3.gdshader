@@ -152,9 +152,23 @@ void fragment() {
 	vec3 c_lush_grass = c_meadow_raw * mix(0.88, 1.14, micro_n * 0.5 + mid_n * 0.5);
 	vec3 c_meadow = mix(c_lush_grass, mix(c_meadow_raw, dry_straw_color, 0.62), straw_patch * 0.58);
 
-	vec3 c_snow = texture(tex_snow_albedo, tiled_uv).rgb;
-	vec3 c_sig = texture(tex_signature_albedo, tiled_uv).rgb;
-	vec3 c_mud = texture(tex_mud_albedo, tiled_uv * 1.15).rgb * mud_tint;
+	float wet_g = clamp(weather_wetness, 0.0, 1.0);
+	float pud_g = clamp(weather_puddle_level, 0.0, 1.0);
+	float snow_g = clamp(weather_snow_cover, 0.0, 1.0);
+	float rain_g = clamp(weather_rain_intensity, 0.0, 1.0);
+
+	vec3 c_snow = vec3(0.75, 0.80, 0.88);
+	if (s2.r > 0.01 || snow_g > 0.01) {
+		c_snow = texture(tex_snow_albedo, tiled_uv).rgb * vec3(0.75, 0.80, 0.88) * mix(0.86, 1.02, mid_n);
+	}
+	vec3 c_sig = vec3(0.0);
+	if (s2.g > 0.01) {
+		c_sig = texture(tex_signature_albedo, tiled_uv).rgb;
+	}
+	vec3 c_mud = c_track;
+	if (wet_g > 0.01 || (v_world_pos.y > shoreline_y - 0.5 && v_world_pos.y < shoreline_y + 3.2)) {
+		c_mud = texture(tex_mud_albedo, tiled_uv * 1.15).rgb * mud_tint;
+	}
 
 	// Blend small pebble scatter on dirt/forest/mud edges
 	c_track = mix(c_track, c_rock_uv * 0.88, pebble_n * 0.24);
@@ -166,11 +180,6 @@ void fragment() {
 
 	vec3 mac = texture(macro_albedo, UV).rgb;
 	base_col = mix(base_col, mac, macro_blend * (1.0 - rock_slope_mask * 0.65));
-
-	float wet_g = clamp(weather_wetness, 0.0, 1.0);
-	float pud_g = clamp(weather_puddle_level, 0.0, 1.0);
-	float snow_g = clamp(weather_snow_cover, 0.0, 1.0);
-	float rain_g = clamp(weather_rain_intensity, 0.0, 1.0);
 
 	// Procedural rut & crevice mask for mud wetness accumulation
 	float mud_noise = fbm2(v_world_pos.xz * 0.11);
@@ -209,24 +218,30 @@ void fragment() {
 	float snow_w = clamp(max(s2.r, dyn_snow), 0.0, 1.0) * (1.0 - puddle_w * 0.75);
 	ALBEDO = mix(base_col, c_snow, snow_w);
 
-	// Tangent-space detail normals for flat/gentle slopes + micro-rut/pebble relief
+	// Tangent-space detail normals for flat/gentle slopes + micro-rut/pebble relief (branch-guarded!)
 	vec3 n_rock = texture(tex_rock_normal, tiled_uv).rgb * 2.0 - 1.0;
 	vec3 n_meadow = texture(tex_meadow_normal, tiled_uv).rgb * 2.0 - 1.0;
-	vec3 n_snow = texture(tex_snow_normal, tiled_uv).rgb * 2.0 - 1.0;
-	vec3 n_mud = texture(tex_mud_normal, tiled_uv * 1.15).rgb * 2.0 - 1.0;
-
-	vec3 detail_n = normalize(mix(mix(n_meadow, n_rock, max(s1.g, rock_slope_mask * 0.55)), n_mud, mud_w));
+	vec3 detail_n = mix(n_meadow, n_rock, max(s1.g, rock_slope_mask * 0.55));
+	if (mud_w > 0.01) {
+		vec3 n_mud = texture(tex_mud_normal, tiled_uv * 1.15).rgb * 2.0 - 1.0;
+		detail_n = mix(detail_n, n_mud, mud_w);
+	}
 	detail_n = normalize(mix(detail_n, n_rock, shore_mask * 0.48));
 	float eps_mb = 0.20;
 	float h_cx = vnoise((v_world_pos.xz + vec2(eps_mb, 0.0)) * 3.0) - vnoise((v_world_pos.xz - vec2(eps_mb, 0.0)) * 3.0);
 	float h_cz = vnoise((v_world_pos.xz + vec2(0.0, eps_mb)) * 3.0) - vnoise((v_world_pos.xz - vec2(0.0, eps_mb)) * 3.0);
 	detail_n = normalize(detail_n + vec3(-h_cx * 0.26, -h_cz * 0.26, 0.0));
-	float rip = sin(v_world_pos.x * 5.0 + TIME * 4.5) * cos(v_world_pos.z * 5.5 - TIME * 3.8) * (0.04 + rain_g * 0.08);
-	vec3 water_n = normalize(vec3(rip, -rip * 0.8, 1.0));
-	detail_n = normalize(mix(detail_n, water_n, puddle_w));
-	detail_n = normalize(mix(detail_n, n_snow, snow_w));
+	if (puddle_w > 0.01) {
+		float rip = sin(v_world_pos.x * 5.0 + TIME * 4.5) * cos(v_world_pos.z * 5.5 - TIME * 3.8) * (0.04 + rain_g * 0.08);
+		vec3 water_n = normalize(vec3(rip, -rip * 0.8, 1.0));
+		detail_n = normalize(mix(detail_n, water_n, puddle_w));
+	}
+	if (snow_w > 0.01) {
+		vec3 n_snow = texture(tex_snow_normal, tiled_uv).rgb * 2.0 - 1.0;
+		detail_n = normalize(mix(detail_n, n_snow, snow_w));
+	}
 	NORMAL_MAP = detail_n * 0.5 + 0.5;
-	NORMAL_MAP_DEPTH = mix(0.76, 0.35, rock_slope_mask * (1.0 - snow_w));
+	NORMAL_MAP_DEPTH = mix(mix(0.76, 0.35, rock_slope_mask * (1.0 - snow_w)), 1.05, snow_w);
 
 	// Apply true triplanar rock normals in view space on steep rock cliffs (>35 deg)
 	if (rock_slope_mask > 0.04 && snow_w < 0.85) {

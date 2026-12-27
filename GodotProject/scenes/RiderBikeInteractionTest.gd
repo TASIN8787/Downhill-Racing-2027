@@ -48,6 +48,7 @@ var _verify_part: int = 0
 var _verify_out_dir: String = ""
 var _ui_accum: float = 0.0
 var _shaders_prewarmed: bool = false
+var _last_puddle_fog_col: Color = Color(-1.0, -1.0, -1.0)
 
 # Live race & pause stats
 var _is_paused: bool = false
@@ -80,10 +81,20 @@ func _prewarm_shaders_once() -> void:
 		return
 	_shaders_prewarmed = true
 	for sp in [
+		"res://shaders/road_wet_puddles.gdshader",
+		"res://shaders/terrain_splat_v3.gdshader",
+		"res://shaders/bike_clearcoat_flake.gdshader",
+		"res://shaders/rider_fabric_pbr.gdshader",
+		"res://shaders/motion_blur_post.gdshader",
+		"res://shaders/volumetric_cloud_sky.gdshader",
+		"res://shaders/water_ripples.gdshader",
+		"res://shaders/grass_instanced_wind.gdshader",
+		"res://shaders/crowd_cheer.gdshader",
+		"res://shaders/race_flag_wind.gdshader",
+		"res://shaders/wheel_spin_blur.gdshader",
 		"res://shaders/light_beam_godray.gdshader",
 		"res://shaders/tree_impostor_billboard.gdshader",
 		"res://shaders/foliage_3d_canopy.gdshader",
-		"res://shaders/rider_fabric_pbr.gdshader",
 	]:
 		if ResourceLoader.exists(sp):
 			load(sp)
@@ -225,6 +236,9 @@ func _ready() -> void:
 		racer.bike_physics.stunt_completed.connect(_on_stunt_completed)
 		racer.bike_physics.landed.connect(_on_player_bike_landed)
 		racer.bike_physics.crashed.connect(_on_player_bike_crashed)
+		racer.bike_physics.obstacle_collided.connect(_on_player_obstacle_collided)
+		racer.bike_physics.bike_bumped.connect(_on_player_bike_bumped)
+		racer.bike_physics.hopped.connect(_on_player_bike_hopped)
 	if is_instance_valid(racer.foot_body):
 		racer.foot_body.out_of_bounds_recovered.connect(_on_oob_recovered)
 	if is_instance_valid(racer):
@@ -489,6 +503,24 @@ func _on_player_bike_landed(impact_v: float) -> void:
 	if cam_rig != null and impact_v > 2.2:
 		cam_rig.trigger_camera_shake(clampf(impact_v / 14.0, 0.14, 0.62))
 
+func _on_player_obstacle_collided(impact_v: float, is_soft: bool, _side: float) -> void:
+	if haptics != null:
+		haptics.pulse_collision(impact_v, is_soft)
+	if cam_rig != null and impact_v > 2.5:
+		cam_rig.trigger_camera_shake(clampf(impact_v / (24.0 if is_soft else 14.0), 0.10, 0.48))
+	if audio_engine != null and not is_soft and impact_v > 2.2:
+		audio_engine.play_landing(impact_v * 0.75)
+
+func _on_player_bike_bumped(intensity: float, _side: float) -> void:
+	if haptics != null:
+		haptics.pulse_bike_bump(intensity)
+	if cam_rig != null:
+		cam_rig.trigger_camera_shake(clampf(intensity * 0.28, 0.08, 0.28))
+
+func _on_player_bike_hopped() -> void:
+	if haptics != null:
+		haptics.pulse_hop()
+
 func _on_graphics_setting_changed(key: String, value: Variant) -> void:
 	if quality_mgr == null:
 		return
@@ -716,6 +748,8 @@ func _on_stunt_completed(stunt_name: String, pts: int) -> void:
 func _on_combat_strike(side: float, kind: String, _world_pos: Vector3) -> void:
 	if audio_engine != null:
 		audio_engine.play_combat_whoosh()
+	if haptics != null:
+		haptics.pulse_combat_swing(kind.begins_with("kick"))
 	if npc_mgr == null:
 		return
 	var res: Dictionary = npc_mgr.handle_player_combat_strike(side, kind, racer.bike_physics.global_transform)
@@ -1066,8 +1100,11 @@ func _process(delta: float) -> void:
 		return
 	_ui_accum = 0.0
 
-	# Keep puddle sky reflection synced live during gradual weather transitions
-	map_loader.set_puddle_sky_reflect(weather_sys.get_effective_fog_color())
+	# Keep puddle sky reflection synced only when fog color actually shifts (eliminates redundant shader updates!)
+	var cur_fog_c: Color = weather_sys.get_effective_fog_color()
+	if _last_puddle_fog_col.r < 0.0 or not cur_fog_c.is_equal_approx(_last_puddle_fog_col):
+		_last_puddle_fog_col = cur_fog_c
+		map_loader.set_puddle_sky_reflect(cur_fog_c)
 
 	var bp := racer.bike_physics
 	var speed_kmh: float = (racer.foot_body.horizontal_speed if (racer.mode == RacerRigController.Mode.MODE_ON_FOOT or racer.mode == RacerRigController.Mode.MODE_PUSHING_BIKE) else bp.speed_mps) * 3.6
@@ -1513,6 +1550,8 @@ func _run_automated_verification() -> void:
 	var resolution_settings_ok: bool = bool(prev_phys.get("resolution_settings_ok", false))
 	var supabase_mp_configured_ok: bool = bool(prev_phys.get("supabase_mp_configured_ok", false))
 	var zero_shattered_saplings_ok: bool = bool(prev_phys.get("zero_shattered_saplings_ok", false))
+	var bloom_tamed_ok: bool = bool(prev_phys.get("bloom_tamed_ok", false))
+	var haptics_full_suite_ok: bool = bool(prev_phys.get("haptics_full_suite_ok", false))
 
 	if _verify_part == 0 or _verify_part == 2:
 		# Capture SHOT 09: Finish Arena looking THROUGH overhead FinishArch_Arena gantry!
@@ -1894,6 +1933,21 @@ func _run_automated_verification() -> void:
 			not FileAccess.file_exists("res://assets/open_assets/optimized/fir_sapling_opt.glb")
 			and not FileAccess.file_exists("res://assets/open_assets/optimized/fern_02_opt.glb")
 		)
+		bloom_tamed_ok = (
+			weather_sys.env_res != null
+			and weather_sys.env_res.glow_hdr_threshold >= 1.30
+			and weather_sys.env_res.glow_bloom <= 0.08
+		)
+		if haptics != null:
+			var h0: int = haptics.pulse_count
+			haptics.pulse_collision(6.0, false)
+			haptics.pulse_collision(4.0, true)
+			haptics.pulse_bike_bump(0.7)
+			haptics.pulse_combat_swing(false)
+			haptics.pulse_combat_hit(true)
+			haptics.pulse_got_hit(true)
+			haptics_full_suite_ok = (haptics.pulse_count >= h0 + 6)
+			haptics.stop_all()
 		if _mblur_mat != null and _mblur_layer != null:
 			_mblur_layer.visible = true
 			_mblur_mat.set_shader_parameter("blur_strength", 0.011)
@@ -2001,6 +2055,8 @@ func _run_automated_verification() -> void:
 		p2_phys["resolution_settings_ok"] = resolution_settings_ok
 		p2_phys["supabase_mp_configured_ok"] = supabase_mp_configured_ok
 		p2_phys["zero_shattered_saplings_ok"] = zero_shattered_saplings_ok
+		p2_phys["bloom_tamed_ok"] = bloom_tamed_ok
+		p2_phys["haptics_full_suite_ok"] = haptics_full_suite_ok
 		report["physics"] = p2_phys
 		report["world_screenshots_saved"] = world_shots
 		report["midtrack_screenshots_saved"] = mid_shots
@@ -2452,6 +2508,8 @@ func _run_automated_verification() -> void:
 		"resolution_settings_ok": resolution_settings_ok,
 		"supabase_mp_configured_ok": supabase_mp_configured_ok,
 		"zero_shattered_saplings_ok": zero_shattered_saplings_ok,
+		"bloom_tamed_ok": bloom_tamed_ok,
+		"haptics_full_suite_ok": haptics_full_suite_ok,
 	}
 	var env_g: Environment = weather_sys.env_res
 	var gfx_counts: Dictionary = _count_lights_and_fog(map_loader.current_root)

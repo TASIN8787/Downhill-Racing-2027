@@ -1589,7 +1589,8 @@ func _emit_edge_glb_multimesh(holder: Node3D, res_p: String, xforms: Array, vis_
 		mmi.visibility_range_end = vis_end + chunk_r
 		if with_impostor:
 			mmi.visibility_range_end_margin = 10.0
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Cast shadows ONLY from trunk/branches (sm_idx == 0) — skips costly alpha-scissor foliage cascades!
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if (cast_shadow and sm_idx == 0) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.set_meta("local_xf", local_xf)
 		mmi.set_meta("y_sink", y_sink)
 		holder.add_child(mmi)
@@ -1714,7 +1715,8 @@ func _spawn_chunked_multimesh_group(
 				if group_name == "Trees":
 					mmi.visibility_range_begin = 0.0
 					mmi.visibility_range_end_margin = 10.0
-				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow_near else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				# Cast shadows ONLY from trunk/branches (sm_idx == 0) — massive RTX & iGPU shadow speedup!
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if (cast_shadow_near and sm_idx == 0) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			else:
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if (cast_shadow_near and sm_idx == 0) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			holder.add_child(mmi)

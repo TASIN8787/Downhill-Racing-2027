@@ -97,7 +97,7 @@ def make_wizard_bmps(icon_rgba: Image.Image) -> None:
     d.text((w // 2 - 2, 210), "RACING", font=f_t, fill=COL_CYAN, anchor="mm")
     d.rounded_rectangle([w // 2 - 32, 224, w // 2 + 28, 246], radius=4, fill=COL_VOLT)
     d.text((w // 2 - 2, 235), "2027", font=load_font(15, True), fill=COL_DARK, anchor="mm")
-    d.text((w // 2 - 2, 278), "RELEASE v1.0.0", font=f_s, fill=COL_MUTED, anchor="mm")
+    d.text((w // 2 - 2, 278), "RELEASE v1.0.1", font=f_s, fill=COL_MUTED, anchor="mm")
     d.text((w // 2 - 2, 294), "WINDOWS x64", font=load_font(9, True), fill=COL_CYAN, anchor="mm")
     bg.convert("RGB").save(INSTALLER / "wizard_banner.bmp", "BMP")
 
@@ -148,7 +148,7 @@ def make_github_hero_banner(icon_rgba: Image.Image) -> None:
     f_tag = load_font(22, True)
     d.text((62, 424), "NATIVE WINDOWS 3D DOWNHILL MOUNTAIN-BIKE RACING", font=f_tag, fill=COL_WHITE)
     pills = [
-        ("RELEASE v1.0.0", COL_VOLT, COL_DARK),
+        ("RELEASE v1.0.1", COL_VOLT, COL_DARK),
         ("6 GLOBAL TRACKS", COL_CYAN, COL_DARK),
         ("24/7 ONLINE MULTIPLAYER", COL_SLATE, COL_WHITE),
         ("XBOX / PS CONTROLLER", COL_SLATE, COL_WHITE),
@@ -195,7 +195,7 @@ def make_grid_showcase(
     d.rectangle([hx, 24, hx + 3, 72], fill=COL_VOLT)
     d.text((hx + 18, 22), title, font=load_font(28, True), fill=COL_WHITE)
     d.text((hx + 18, 56), subtitle, font=load_font(15, True), fill=COL_CYAN)
-    d.text((w - 32, 48), "RELEASE v1.0.0  •  WINDOWS x64", font=load_font(16, True), fill=COL_VOLT, anchor="rm")
+    d.text((w - 32, 48), "RELEASE v1.0.1  •  WINDOWS x64", font=load_font(16, True), fill=COL_VOLT, anchor="rm")
 
     # Grid layout
     pad_x, pad_y = 32, 24
@@ -230,7 +230,7 @@ def make_grid_showcase(
         d.text((x0 + 16, y0 + img_h + 34), label_sub, font=f_cs, fill=COL_VOLT)
 
     # Footer
-    d.text((w // 2, h - 17), "DOWNHILL RACING 2027  •  371/371 AUTOMATED AUDIT PASS  •  56–60 FPS @ 1280×720 (INTEL IRIS XE SAFE)", font=load_font(12, True), fill=COL_MUTED, anchor="mm")
+    d.text((w // 2, h - 17), "DOWNHILL RACING 2027  •  375/375 AUTOMATED AUDIT PASS  •  57–60 FPS @ 1280×720  •  VRAM OPTIMIZED", font=load_font(12, True), fill=COL_MUTED, anchor="mm")
     out = MKT / out_name
     canvas.convert("RGB").save(out, "PNG", optimize=True)
     print(f"[SHOWCASE] Saved {out}")
@@ -269,7 +269,7 @@ def make_promo_poster(raw_poster: Path, icon_rgba: Image.Image) -> None:
 
     # Bottom promo callouts
     d.rounded_rectangle([w // 2 - 170, h - 332, w // 2 + 170, h - 278], radius=6, fill=COL_VOLT)
-    d.text((w // 2, h - 305), "OUT NOW  •  RELEASE v1.0.0", font=load_font(22, True), fill=COL_DARK, anchor="mm")
+    d.text((w // 2, h - 305), "OUT NOW  •  RELEASE v1.0.1", font=load_font(22, True), fill=COL_DARK, anchor="mm")
     d.text((w // 2, h - 224), "CONQUER 6 GLOBAL MOUNTAINS", font=load_font(34, True), fill=COL_WHITE, anchor="mm")
     d.text((w // 2, h - 170), "ARGENTINA  •  BANGLADESH  •  BRAZIL  •  INDIA  •  ITALY  •  ENGLAND", font=load_font(18, True), fill=COL_CYAN, anchor="mm")
     d.line([(120, h - 128), (w - 120, h - 128)], fill=(0, 229, 255, 160), width=2)

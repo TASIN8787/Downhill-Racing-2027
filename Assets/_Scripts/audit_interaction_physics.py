@@ -217,6 +217,26 @@ def main() -> None:
         check("CloudMultiplayer", "Zero service_role secret key in client", "service_role" not in sup_txt)
         check("ReferenceUIUX", "Reference palette #00E5FF & #DFFF00 in MainMenuUI", "#00E5FF" in mm_txt and "#DFFF00" in mm_txt)
         check("ReferenceUIUX", "Reference palette #00E5FF & #DFFF00 in RaceQuickMenuUI", "#00E5FF" in pq_txt and "#DFFF00" in pq_txt)
+        check("V101Polish", "Bloom tamed (threshold >= 1.30, bloom <= 0.08)", bool(ph.get("bloom_tamed_ok", False)))
+        check("V101Polish", "Full multi-stage haptics suite verified", bool(ph.get("haptics_full_suite_ok", False)))
+        rf_txt = (ROOT / "shaders/rider_fabric_pbr.gdshader").read_text(encoding="utf-8")
+        check("SnowRiderVisibility", "Rider silhouette contrast on snow active", "weather_snow_cover" in rf_txt and "sil_rim" in rf_txt)
+        vram_tot = 0
+        vram_ok = 0
+        for sd in ["bikes", "characters", "environment", "props"]:
+            sd_p = ROOT / "assets" / sd
+            if not sd_p.exists():
+                continue
+            for imp in sd_p.rglob("*.import"):
+                il = imp.name.lower()
+                if not (il.endswith(".png.import") or il.endswith(".jpg.import")):
+                    continue
+                if "splatmap" in il or "heightmap" in il:
+                    continue
+                vram_tot += 1
+                if "compress/mode=2" in imp.read_text(encoding="utf-8", errors="ignore"):
+                    vram_ok += 1
+        check("VRAMCompression", ">= 90% 3D textures VRAM compressed (S3TC/BPTC)", vram_tot > 0 and (vram_ok / vram_tot) >= 0.90, f"{vram_ok}/{vram_tot}")
         check("WorldTour2026", "TrackGuardrailBuilder.gd exists", (ROOT / "systems/world/TrackGuardrailBuilder.gd").exists())
         check("WorldTour2026", "GraphicsQualityManager.gd exists", (ROOT / "systems/core/GraphicsQualityManager.gd").exists())
         check("WorldTour2026", "Launch_Ultra_RTX_ForwardPlus.bat exists", (ROOT / "Launch_Ultra_RTX_ForwardPlus.bat").exists())

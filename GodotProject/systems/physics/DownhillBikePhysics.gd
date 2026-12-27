@@ -12,6 +12,9 @@ extends RigidBody3D
 
 signal crashed(impact_speed_mps: float, impact_pos: Vector3)
 signal landed(impact_speed_mps: float)
+signal obstacle_collided(impact_speed_mps: float, is_soft: bool, side_sign: float)
+signal bike_bumped(intensity: float, side_sign: float)
+signal hopped()
 signal out_of_bounds_recovered(reason: String)
 signal stunt_completed(stunt_name: String, points: int)
 
@@ -124,6 +127,7 @@ var _prev_vert_vel: float = 0.0
 var _external_input: Dictionary = {}
 var _use_external_input: bool = false
 var _crash_cooldown: float = 0.0
+var _obs_hit_cd: float = 0.0
 var _no_ground_time: float = 0.0
 var _oob_check_tick: int = 0
 var _pedal_phase_lock: float = 0.0
@@ -451,6 +455,7 @@ func apply_external_bump(lateral_n: Vector3, push_m: float, wobble_roll: float, 
 	fwd_speed_mps = maxf(0.0, fwd_speed_mps * clampf(speed_mul, 0.35, 1.0))
 	front_comp_vel += absf(wobble_roll) * 0.18
 	rear_comp_vel += absf(wobble_roll) * 0.14
+	emit_signal("bike_bumped", clampf(push_m * 1.4 + absf(wobble_roll) * 0.14, 0.35, 1.0), signf(wobble_roll))
 
 func _award_stunt(stunt_name: String, base_pts: int) -> void:
 	trick_combo = mini(trick_combo + 1, 6)
@@ -467,6 +472,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if _crash_cooldown > 0.0:
 		_crash_cooldown -= delta
+	if _obs_hit_cd > 0.0:
+		_obs_hit_cd -= delta
 	if combo_timer > 0.0:
 		combo_timer -= delta
 		if combo_timer <= 0.0:
@@ -684,7 +691,11 @@ func _physics_process(delta: float) -> void:
 			var abs_frac: float = clampf(v_into / 18.0, 0.08, 0.42) if is_soft_rail else clampf(v_into / 9.5, 0.15, 0.92)
 			fwd_speed_mps *= (1.0 - abs_frac)
 			front_comp_vel += v_into * (0.22 if is_soft_rail else 0.45)
-			steer_rad += signf(flat_fwd.cross(n_obs).y) * clampf(v_into * (0.024 if is_soft_rail else 0.018), 0.0, 0.12)
+			var obs_side: float = signf(flat_fwd.cross(n_obs).y)
+			steer_rad += obs_side * clampf(v_into * (0.024 if is_soft_rail else 0.018), 0.0, 0.12)
+			if v_into > 1.2 and _obs_hit_cd <= 0.0:
+				_obs_hit_cd = 0.18
+				emit_signal("obstacle_collided", v_into, is_soft_rail, obs_side)
 		else:
 			pos += move_vec
 
@@ -809,6 +820,7 @@ func _physics_process(delta: float) -> void:
 				_was_airborne = true
 				airtime_sec = 0.0
 				hop_charge = 0.0
+				emit_signal("hopped")
 			else:
 				hop_charge = 0.0
 

@@ -8,6 +8,7 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 // - Procedural height-masked dirt & mud splatter near boots & lower legs, scaled by weather_wetness
 
 global uniform float weather_wetness;
+global uniform float weather_snow_cover;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 albedo_tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
@@ -54,6 +55,10 @@ void fragment() {
 
 	// Height-masked organic dirt & mud splatter near boots & shins
 	float wet_g = clamp(weather_wetness, 0.0, 1.0);
+	float snow_g = clamp(weather_snow_cover, 0.0, 1.0);
+	// Anchor overly bright white jerseys/helmets so riders always stay readable against snowy/bright maps!
+	float base_luma = dot(base_col, vec3(0.299, 0.587, 0.114));
+	base_col *= mix(1.0, 0.80, smoothstep(0.62, 0.94, base_luma) * (0.65 + snow_g * 0.35));
 	float h_mask = 1.0 - smoothstep(0.08, mud_height_max, v_local_y);
 	float sp_n = vnoise(v_local_pos.xz * 24.0 + vec2(v_local_y * 12.0, 3.1));
 	float sp_fine = vnoise(v_local_pos.xz * 58.0 - vec2(1.7, v_local_y * 28.0));
@@ -64,10 +69,11 @@ void fragment() {
 	mud_col *= mix(1.0, 0.62, wet_g);
 
 	vec3 final_col = mix(base_col, mud_col, mud_w);
-	// Soft grazing fabric micro-sheen
+	// Subtle dark figure-ground silhouette rim contour so white-jersey riders pop crisply on snow & fog!
 	float ndv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
-	float rim_sheen = pow(1.0 - ndv, 3.5) * sheen_amount * (1.0 - mud_w * 0.8);
-	final_col += base_col * rim_sheen;
+	float sil_rim = pow(1.0 - ndv, 2.2);
+	final_col *= mix(1.0, 0.64, sil_rim * (0.45 + snow_g * 0.55));
+	final_col += base_col * (pow(1.0 - ndv, 3.8) * sheen_amount * 0.35 * (1.0 - snow_g * 0.85));
 
 	ALBEDO = final_col;
 	NORMAL_MAP = f_nrm * 0.5 + 0.5;

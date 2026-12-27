@@ -74,8 +74,8 @@ func _init_presets() -> void:
 			"clear", "Clear Alpine (Golden Hour)",
 			0.48, 1.04, Vector3(4.5, 0.0, 1.8),
 			0.00, 0.00, 0.00, 0.00, 0.00,
-			1.65, Color(1.0, 0.91, 0.76), -24.0, -50.0,
-			Color(0.62, 0.74, 0.89), 0.00024, 0.0082, Color(0.84, 0.88, 0.95), 0.16, 0.96
+			1.36, Color(1.0, 0.91, 0.78), -24.0, -50.0,
+			Color(0.58, 0.70, 0.85), 0.00022, 0.0065, Color(0.80, 0.85, 0.92), 0.14, 0.90
 		),
 		"overcast": WeatherPreset.make_preset(
 			"overcast", "Overcast Ridge",
@@ -102,15 +102,15 @@ func _init_presets() -> void:
 			"alpine_snow", "Alpine Snowfall",
 			0.78, 1.08, Vector3(7.2, 0.0, -3.5),
 			0.18, 0.00, 0.00, 0.88, 0.95,
-			1.18, Color(0.86, 0.92, 1.00), -30.0, -56.0,
-			Color(0.68, 0.76, 0.86), 0.00072, 0.0120, Color(0.84, 0.89, 0.96), 0.44, 0.95
+			0.98, Color(0.84, 0.90, 0.98), -30.0, -56.0,
+			Color(0.54, 0.63, 0.75), 0.00062, 0.0090, Color(0.72, 0.79, 0.88), 0.36, 0.85
 		),
 		"valley_fog": WeatherPreset.make_preset(
 			"valley_fog", "Low Valley Cloud & Mist",
 			0.58, 0.88, Vector3(2.8, 0.0, 1.2),
 			0.48, 0.30, 0.06, 0.00, 0.00,
-			1.42, Color(1.0, 0.92, 0.80), -20.0, -60.0,
-			Color(0.74, 0.78, 0.84), 0.00140, 0.0180, Color(0.84, 0.88, 0.93), 0.88, 1.00
+			1.18, Color(0.96, 0.90, 0.80), -20.0, -60.0,
+			Color(0.64, 0.70, 0.78), 0.00120, 0.0135, Color(0.76, 0.82, 0.89), 0.72, 0.90
 		),
 	}
 
@@ -124,7 +124,7 @@ func _ensure_environment_and_sun() -> void:
 	env_res = Environment.new()
 	env_res.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	sky_material = ShaderMaterial.new()
 	sky_material.shader = load(SKY_SHADER_PATH) as Shader
@@ -138,20 +138,20 @@ func _ensure_environment_and_sun() -> void:
 	env_res.ambient_light_color = Color(0.52, 0.64, 0.82)
 	env_res.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
-	# ACES Filmic tonemapping + subtle HDR bloom
+	# ACES Filmic tonemapping + tightly controlled anti-whiteout HDR bloom
 	env_res.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env_res.tonemap_white = 6.0
-	env_res.tonemap_exposure = 0.94
+	env_res.tonemap_white = 6.5
+	env_res.tonemap_exposure = 0.88
 	env_res.glow_enabled = true
-	env_res.glow_hdr_threshold = 1.05
-	env_res.glow_hdr_scale = 1.85
-	env_res.glow_intensity = 0.34
-	env_res.glow_bloom = 0.10
+	env_res.glow_hdr_threshold = 1.48
+	env_res.glow_hdr_scale = 2.0
+	env_res.glow_intensity = 0.14
+	env_res.glow_bloom = 0.02
 	env_res.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env_res.glow_normalized = true
-	env_res.set_glow_level(0, 0.55)
-	env_res.set_glow_level(1, 0.35)
-	env_res.set_glow_level(2, 0.18)
+	env_res.set_glow_level(0, 0.40)
+	env_res.set_glow_level(1, 0.22)
+	env_res.set_glow_level(2, 0.08)
 	env_res.set_glow_level(3, 0.0)
 	env_res.set_glow_level(4, 0.0)
 	env_res.set_glow_level(5, 0.0)
@@ -174,19 +174,12 @@ func _ensure_environment_and_sun() -> void:
 		env_res.ssao_detail = 0.65
 		env_res.ssao_horizon = 0.08
 
-		env_res.ssil_enabled = true
-		env_res.ssil_radius = 4.5
-		env_res.ssil_intensity = 0.65
-		env_res.ssil_sharpness = 0.92
-		env_res.ssil_normal_rejection = 1.0
-
-		# Real-time indirect bounce via SSIL + cool sky hemisphere bounce.
-		# SDFGI is disabled on Intel Iris Xe D3D12 due to Cascade 0 cyan-white blow-out & VRAM leak.
+		env_res.ssil_enabled = false
 		env_res.sdfgi_enabled = false
 
-		# Forward+ Volumetric Fog with sun-scattering anisotropy (crisp foreground, economical Iris Xe depth)
+		# Forward+ Volumetric Fog with sun-scattering anisotropy (crisp foreground, smooth RTX pacing)
 		env_res.volumetric_fog_enabled = true
-		env_res.volumetric_fog_density = 0.0080
+		env_res.volumetric_fog_density = 0.0060
 		env_res.volumetric_fog_anisotropy = 0.65
 		env_res.volumetric_fog_length = 96.0
 		env_res.volumetric_fog_detail_spread = 2.0
@@ -233,11 +226,11 @@ func set_bloom_level(level: int) -> void:
 		0:
 			env_res.glow_enabled = false
 		1:
-			env_res.glow_enabled = true; env_res.glow_intensity = 0.18; env_res.glow_bloom = 0.04
+			env_res.glow_enabled = true; env_res.glow_intensity = 0.14; env_res.glow_bloom = 0.02; env_res.glow_hdr_threshold = 1.52
 		2:
-			env_res.glow_enabled = true; env_res.glow_intensity = 0.34; env_res.glow_bloom = 0.10
+			env_res.glow_enabled = true; env_res.glow_intensity = 0.24; env_res.glow_bloom = 0.045; env_res.glow_hdr_threshold = 1.40
 		3:
-			env_res.glow_enabled = true; env_res.glow_intensity = 0.54; env_res.glow_bloom = 0.19
+			env_res.glow_enabled = true; env_res.glow_intensity = 0.34; env_res.glow_bloom = 0.075; env_res.glow_hdr_threshold = 1.30
 
 func set_shadow_quality(level: int) -> void:
 	if sun_light == null:
@@ -257,7 +250,7 @@ func set_shadow_quality(level: int) -> void:
 func set_cloud_quality(level: int) -> void:
 	if sky_material == null:
 		return
-	var st_tbl := [0, 5, 9, 15]
+	var st_tbl := [0, 4, 8, 10]
 	sky_material.set_shader_parameter("cloud_steps", st_tbl[clampi(level, 0, 3)])
 
 func _kelvin_to_wb_gain(temp_k: float, tint_shift: float) -> Color:
