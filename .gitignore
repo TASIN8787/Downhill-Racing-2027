@@ -1,0 +1,67 @@
+# Godot 4 cache & local builds
+GodotProject/.godot/
+GodotProject/build/
+GodotProject/artifacts/
+GodotProject/addons/
+GodotProject/qa_interaction/
+GodotProject/qa_renders/
+GodotProject/bk_assets/
+
+# Large binary game assets (packed inside GitHub Release v1.0.0 Windows installer!)
+GodotProject/assets/audio/
+GodotProject/assets/bikes/
+GodotProject/assets/characters/
+GodotProject/assets/environment/
+GodotProject/assets/maps/
+GodotProject/assets/open_assets/
+GodotProject/assets/props/
+GodotProject/assets/textures/
+Assets/*.blend
+Assets/**/*.blend
+Assets/**/*.blend1
+Assets/**/*.glb
+Assets/**/*.fbx
+Assets/**/*.wav
+Assets/**/*.mp4
+Assets/**/*.zip
+Assets/**/*.7z
+Assets/Maps/
+Assets/World environments/
+Assets/Characters/
+Assets/Bikes/
+Assets/Environment/
+Assets/Props/
+Assets/Textures/
+Assets/Renders/
+Assets/QA/
+*.exe
+*.pck
+*.bin
+*.msi
+*.pdb
+*.dmp
+override.cfg
+Assets/**/raw*/
+Assets/_Outputs/
+
+# Keep small UI art & track previews tracked for source completeness
+!GodotProject/assets/ui_art/
+!GodotProject/assets/ui_art/**/*.png
+
+# Secrets & OS temp
+.env
+.env.*
+*.pfx
+*.key
+*.pem
+*.crt
+*.cer
+*.p12
+*.jks
+*.keystore
+*.log
+__pycache__/
+*.pyc
+Thumbs.db
+desktop.ini
+*.tmp

@@ -1,0 +1,64 @@
+{
+  "id": "BIKE-006",
+  "slug": "BIKE-006_rijlo_puff",
+  "version": "V2_upgraded_lod",
+  "rider_id": "CHAR-006",
+  "rider_name": "Rijlo Puff",
+  "country": "England",
+  "country_code": "ENG 06",
+  "accent_hex": "#C8102E",
+  "length_m": 1.999,
+  "height_m": 1.086,
+  "width_m": 0.814,
+  "min_z": 0.0,
+  "triangles": 73500,
+  "triangles_lod1": 23274,
+  "triangles_lod2": 5514,
+  "bones": 11,
+  "blend_path": "C:\\Antigravity\\Downhill Racing 2027\\Assets\\Vehicles\\BIKE-006_rijlo_puff\\BIKE-006_rijlo_puff.blend",
+  "glb_path": "C:\\Antigravity\\Downhill Racing 2027\\Assets\\Vehicles\\BIKE-006_rijlo_puff\\BIKE-006_rijlo_puff.glb",
+  "glb_lod1_path": "C:\\Antigravity\\Downhill Racing 2027\\Assets\\Vehicles\\BIKE-006_rijlo_puff\\BIKE-006_rijlo_puff_lod1.glb",
+  "glb_lod2_path": "C:\\Antigravity\\Downhill Racing 2027\\Assets\\Vehicles\\BIKE-006_rijlo_puff\\BIKE-006_rijlo_puff_lod2.glb",
+  "stage3_rider_sockets_blender": {
+    "grip_l": [
+      0.3333,
+      -0.2686,
+      1.0641
+    ],
+    "grip_r": [
+      -0.3333,
+      -0.2686,
+      1.0641
+    ],
+    "pedal_l": [
+      0.124,
+      0.35,
+      0.3494
+    ],
+    "pedal_r": [
+      -0.124,
+      0.02,
+      0.3494
+    ],
+    "saddle_top": [
+      0.0,
+      0.34,
+      0.9214
+    ],
+    "bb_center": [
+      0.0,
+      0.185,
+      0.3494
+    ],
+    "front_axle": [
+      0.0,
+      -0.64,
+      0.3594
+    ],
+    "rear_axle": [
+      0.0,
+      0.64,
+      0.3594
+    ]
+  }
+}

@@ -1,0 +1,555 @@
+"""Authoritative 6-Map World Environment & Racetrack Specifications for Downhill Racing 2027.
+
+Matches all 12 reference sheets in `Assets/World environments/` and `Assets/Racetracks/`:
+  - MAP-ARG-01: Condor Ridge Descent (Cerro Catedral, Bariloche, Patagonia, Argentina)
+  - MAP-BGD-02: Sangu Ridge Run (Bandarban, Chittagong Hill Tracts, Bangladesh)
+  - MAP-BRA-03: Araucaria Rush (Serra da Mantiqueira, Campos do Jordão, Brazil)
+  - MAP-IND-04: Deodar Descent (Manali, Kullu Valley, Himachal Pradesh, India)
+  - MAP-ITA-05: Pale Spire Downhill (Dolomites, Val di Sole, Italy)
+  - MAP-ENG-06: Slate & Fell (Grizedale, Lake District, Cumbria, England)
+"""
+
+from __future__ import annotations
+from typing import Dict, Any
+
+MAP_SPECS: Dict[str, Dict[str, Any]] = {
+    "MAP-ARG-01": {
+        "id": "MAP-ARG-01",
+        "track_id": "TRK-ARG-01",
+        "slug": "MAP-ARG-01_condor_ridge",
+        "name": "Condor Ridge Descent",
+        "country": "Argentina",
+        "location": "Cerro Catedral, Bariloche, Patagonia",
+        "target_length_m": 2250.0,
+        "elevation_drop_m": 420.0,
+        "basin_size_m": 1360.0,
+        "accent_hex": "#4DA8DA",
+        "geology_style": "andes_spires",
+        "has_lake": True,
+        "has_chairlift": True,
+        "has_terraces": False,
+        "has_quarry": False,
+        "has_dry_stone_walls": False,
+        "water_color": (0.08, 0.28, 0.36),
+        "pbr_layers": {
+            "track": ("Ground037", (0.86, 0.74, 0.60)),
+            "rock": ("Rock020", (0.86, 0.84, 0.82)),
+            "forest": ("Ground033", (0.76, 0.68, 0.56)),
+            "meadow": ("Grass001", (0.98, 0.92, 0.62)),
+        },
+        "bridge_asset": r"Props\Bridges\PROP_Bridge_TimberMTB.glb",
+        "arch_asset": r"Environment\Architecture\ARCH_AlpineRefugio.glb",
+        "rock_asset": r"Environment\Rocks\ENV_Rock_GraniteBoulder.glb",
+        "trees_high": [r"Environment\Vegetation\ENV_Tree_LengaBeech.glb"],
+        "trees_mid": [r"Environment\Vegetation\ENV_Tree_CoihueConifer.glb", r"Environment\Vegetation\ENV_Tree_LengaBeech.glb"],
+        "trees_low": [r"Environment\Vegetation\ENV_Tree_CoihueConifer.glb", r"Environment\Vegetation\ENV_Tree_LengaBeech.glb"],
+        "shrub_asset": r"Environment\Vegetation\ENV_Flora_TussockGrass.glb",
+        "discipline": "Alpine Ridge & Lake Bowl",
+        "difficulty": "MEDIUM",
+        "target_gold_sec": 230.0,
+        "target_length_m": 6100.0,
+        "elevation_drop_m": 820.0,
+        "basin_size_m": 2720.0,
+        "n_wp": 960,
+        "sections": [
+            ("S1", "The Summit Gate", 0.00, 0.14, 8.0, "gravel"),
+            ("S2", "Alpine Ridge Flow", 0.14, 0.32, 9.4, "dirt"),
+            ("S3", "Lenga Hairpin Ladders", 0.32, 0.48, 6.2, "forest"),
+            ("S4", "Granite Chute", 0.48, 0.66, 4.9, "rock"),
+            ("S5", "Condor Sweeps", 0.66, 0.84, 8.2, "dirt"),
+            ("S6", "Glacial Lake Sprint", 0.84, 1.00, 10.2, "dirt"),
+        ],
+        "bridge_t": 0.76,
+        "rock_garden_t": (0.48, 0.66),
+        # NW -> SE sweeping crescent ridge + banked hairpin ladders -> glacial lake bowl (30 smooth pts)
+        "waypoints_norm": [
+            (-0.39, +0.39), (-0.31, +0.38), (-0.21, +0.37), (-0.11, +0.35), (-0.01, +0.33),
+            (+0.09, +0.30), (+0.18, +0.26), (+0.23, +0.18), (+0.14, +0.13), (+0.03, +0.14),
+            (-0.08, +0.16), (-0.18, +0.13), (-0.22, +0.05), (-0.13, +0.00), (-0.02, +0.02),
+            (+0.09, +0.01), (+0.19, -0.02), (+0.24, -0.09), (+0.15, -0.14), (+0.04, -0.12),
+            (-0.07, -0.14), (-0.14, -0.20), (-0.05, -0.26), (+0.06, -0.24), (+0.17, -0.23),
+            (+0.27, -0.25), (+0.32, -0.30), (+0.28, -0.36), (+0.34, -0.39), (+0.39, -0.39),
+        ],
+        "seed": 101,
+    },
+    "MAP-BGD-02": {
+        "id": "MAP-BGD-02",
+        "track_id": "TRK-BGD-02",
+        "slug": "MAP-BGD-02_sangu_ridge",
+        "name": "Sangu Ridge Run",
+        "country": "Bangladesh",
+        "location": "Bandarban, Chittagong Hill Tracts",
+        "target_length_m": 2150.0,
+        "elevation_drop_m": 200.0,
+        "basin_size_m": 1300.0,
+        "accent_hex": "#D92732",
+        "geology_style": "tropical_ridges",
+        "has_lake": False,
+        "has_chairlift": False,
+        "has_terraces": True,
+        "has_quarry": False,
+        "has_dry_stone_walls": False,
+        "water_color": (0.10, 0.26, 0.24),
+        "pbr_layers": {
+            "track": ("Ground048", (1.05, 0.66, 0.48)),   # Rich Bandarban compacted red-brown clay!
+            "rock": ("Rock028", (0.88, 0.84, 0.74)),
+            "forest": ("Ground033", (0.64, 0.62, 0.46)),
+            "meadow": ("Grass001", (0.64, 0.86, 0.46)),
+        },
+        "bridge_asset": r"Props\Bridges\PROP_Bridge_BambooSuspension.glb",
+        "arch_asset": r"Environment\Architecture\ARCH_HillsideStiltHouse.glb",
+        "rock_asset": r"Environment\Rocks\ENV_Rock_SedimentaryOutcrop.glb",
+        "trees_high": [r"Environment\Vegetation\ENV_Tree_TropicalBroadleaf.glb", r"Environment\Vegetation\ENV_Tree_BananaPlant.glb"],
+        "trees_mid": [r"Environment\Vegetation\ENV_Tree_BambooGrove.glb", r"Environment\Vegetation\ENV_Tree_TreeFern.glb"],
+        "trees_low": [r"Environment\Vegetation\ENV_Tree_TropicalBroadleaf.glb", r"Environment\Vegetation\ENV_Tree_BambooGrove.glb", r"Environment\Vegetation\ENV_Tree_BananaPlant.glb"],
+        "shrub_asset": r"Environment\Vegetation\ENV_Tree_TreeFern.glb",
+        "discipline": "Technical Bamboo Switchbacks",
+        "difficulty": "HARD",
+        "target_gold_sec": 215.0,
+        "target_length_m": 5250.0,
+        "elevation_drop_m": 650.0,
+        "basin_size_m": 2420.0,
+        "n_wp": 860,
+        "sections": [
+            ("S1", "Ridgeline Start", 0.00, 0.12, 5.6, "dirt"),
+            ("S2", "Terraced Clay Switchbacks", 0.12, 0.30, 4.8, "dirt"),
+            ("S3", "Bamboo Tunnel", 0.30, 0.50, 4.5, "forest"),
+            ("S4", "Jungle Hairpin Ladder", 0.50, 0.68, 4.6, "forest"),
+            ("S5", "Sangu Gorge Approach", 0.68, 0.84, 7.2, "dirt"),
+            ("S6", "Valley Rush", 0.84, 1.00, 7.8, "dirt"),
+        ],
+        "bridge_t": 0.74,
+        "rock_garden_t": (0.54, 0.67),
+        # N -> S serpentine smooth E/W switchback ladder down terraced jungle slopes (30 wide smooth pts)
+        "waypoints_norm": [
+            (-0.06, +0.41), (+0.10, +0.39), (+0.26, +0.34), (+0.26, +0.24), (+0.08, +0.22),
+            (-0.12, +0.23), (-0.28, +0.19), (-0.28, +0.10), (-0.08, +0.08), (+0.12, +0.09),
+            (+0.28, +0.05), (+0.28, -0.04), (+0.08, -0.06), (-0.12, -0.05), (-0.28, -0.09),
+            (-0.28, -0.18), (-0.08, -0.20), (+0.12, -0.19), (+0.26, -0.23), (+0.22, -0.31),
+            (+0.08, -0.34), (+0.02, -0.37), (+0.04, -0.40), (+0.05, -0.41),
+        ],
+        "seed": 202,
+    },
+    "MAP-BRA-03": {
+        "id": "MAP-BRA-03",
+        "track_id": "TRK-BRA-03",
+        "slug": "MAP-BRA-03_araucaria_rush",
+        "name": "Araucaria Rush",
+        "country": "Brazil",
+        "location": "Serra da Mantiqueira, Campos do Jordão",
+        "target_length_m": 2200.0,
+        "elevation_drop_m": 320.0,
+        "basin_size_m": 1340.0,
+        "accent_hex": "#F7C600",
+        "geology_style": "granite_massifs",
+        "has_lake": False,
+        "has_chairlift": False,
+        "has_terraces": False,
+        "has_quarry": False,
+        "has_dry_stone_walls": False,
+        "water_color": (0.10, 0.28, 0.34),
+        "pbr_layers": {
+            "track": ("Ground048", (0.98, 0.68, 0.48)),
+            "rock": ("Rock020", (0.84, 0.82, 0.78)),
+            "forest": ("Ground033", (0.68, 0.62, 0.48)),
+            "meadow": ("Grass001", (0.82, 0.86, 0.52)),
+        },
+        "bridge_asset": r"Props\Bridges\PROP_Bridge_TimberMTB.glb",
+        "arch_asset": r"Environment\Architecture\ARCH_BrazilChaletSitio.glb",
+        "rock_asset": r"Environment\Rocks\ENV_Rock_GraniteBoulder.glb",
+        "trees_high": [r"Environment\Vegetation\ENV_Tree_AraucariaPine.glb"],
+        "trees_mid": [r"Environment\Vegetation\ENV_Tree_AraucariaPine.glb", r"Environment\Vegetation\ENV_Tree_TropicalBroadleaf.glb"],
+        "trees_low": [r"Environment\Vegetation\ENV_Tree_TropicalBroadleaf.glb", r"Environment\Vegetation\ENV_Tree_TreeFern.glb"],
+        "shrub_asset": r"Environment\Vegetation\ENV_Tree_TreeFern.glb",
+        "discipline": "Wide Freeride & Big-Air Flow",
+        "difficulty": "MEDIUM",
+        "target_gold_sec": 240.0,
+        "target_length_m": 6500.0,
+        "elevation_drop_m": 740.0,
+        "basin_size_m": 2850.0,
+        "n_wp": 1020,
+        "sections": [
+            ("S1", "Highland Gate", 0.00, 0.12, 9.6, "dirt"),
+            ("S2", "Araucaria Flow Park", 0.12, 0.30, 11.2, "dirt"),
+            ("S3", "Monolith S-Canyon", 0.30, 0.48, 9.4, "rock"),
+            ("S4", "Giant Red-Earth Berms", 0.48, 0.68, 10.6, "dirt"),
+            ("S5", "Rainforest Big-Air Run", 0.68, 0.84, 8.4, "forest"),
+            ("S6", "Green Valley Bowl", 0.84, 1.00, 11.2, "dirt"),
+        ],
+        "bridge_t": 0.78,
+        "rock_garden_t": (0.30, 0.46),
+        # NE -> SW giant sweeping S-canyon around granite monoliths (30 smooth pts)
+        "waypoints_norm": [
+            (+0.39, +0.38), (+0.30, +0.36), (+0.19, +0.33), (+0.07, +0.30), (-0.05, +0.28),
+            (-0.17, +0.26), (-0.27, +0.22), (-0.31, +0.14), (-0.24, +0.07), (-0.12, +0.06),
+            (+0.01, +0.09), (+0.14, +0.10), (+0.26, +0.07), (+0.31, -0.01), (+0.25, -0.09),
+            (+0.13, -0.10), (+0.00, -0.06), (-0.13, -0.05), (-0.25, -0.08), (-0.31, -0.16),
+            (-0.24, -0.23), (-0.11, -0.22), (+0.02, -0.20), (+0.14, -0.23), (+0.18, -0.30),
+            (+0.08, -0.35), (-0.05, -0.35), (-0.18, -0.36), (-0.29, -0.37), (-0.39, -0.38),
+        ],
+        "seed": 303,
+    },
+    "MAP-IND-04": {
+        "id": "MAP-IND-04",
+        "track_id": "TRK-IND-04",
+        "slug": "MAP-IND-04_deodar_descent",
+        "name": "Deodar Descent",
+        "country": "India",
+        "location": "Manali, Kullu Valley, Himachal Pradesh",
+        "target_length_m": 2250.0,
+        "elevation_drop_m": 400.0,
+        "basin_size_m": 1360.0,
+        "accent_hex": "#F26D21",
+        "geology_style": "himalayan_ridge",
+        "has_lake": False,
+        "has_chairlift": False,
+        "has_terraces": True,
+        "has_quarry": False,
+        "has_dry_stone_walls": False,
+        "water_color": (0.14, 0.34, 0.40),
+        "pbr_layers": {
+            "track": ("Ground037", (0.78, 0.68, 0.56)),
+            "rock": ("Rock035", (0.84, 0.86, 0.88)),
+            "forest": ("Ground033", (0.68, 0.62, 0.50)),
+            "meadow": ("Grass001", (0.82, 0.88, 0.54)),
+        },
+        "bridge_asset": r"Props\Bridges\PROP_Bridge_TimberMTB.glb",
+        "arch_asset": r"Environment\Architecture\ARCH_HimachaliKathKuni.glb",
+        "rock_asset": r"Environment\Rocks\ENV_Rock_GraniteBoulder.glb",
+        "trees_high": [r"Environment\Vegetation\ENV_Tree_BluePine.glb", r"Environment\Vegetation\ENV_Tree_DeodarCedar.glb"],
+        "trees_mid": [r"Environment\Vegetation\ENV_Tree_DeodarCedar.glb", r"Environment\Vegetation\ENV_Tree_BluePine.glb"],
+        "trees_low": [r"Environment\Vegetation\ENV_Tree_DeodarCedar.glb", r"Environment\Vegetation\ENV_Tree_LengaBeech.glb"],
+        "shrub_asset": r"Environment\Vegetation\ENV_Flora_Rhododendron.glb",
+        "discipline": "Mega Himalayan Endurance",
+        "difficulty": "EXPERT",
+        "target_gold_sec": 275.0,
+        "target_length_m": 7200.0,
+        "elevation_drop_m": 960.0,
+        "basin_size_m": 3100.0,
+        "n_wp": 1120,
+        "sections": [
+            ("S1", "Himalayan Snowfield", 0.00, 0.14, 8.6, "gravel"),
+            ("S2", "High Traverse East", 0.14, 0.30, 7.2, "dirt"),
+            ("S3", "Exposed Cliff Shelves", 0.30, 0.48, 4.6, "rock"),
+            ("S4", "Deodar Cedar Gorge", 0.48, 0.68, 5.4, "forest"),
+            ("S5", "Glacial Stream Bridge", 0.68, 0.84, 6.8, "dirt"),
+            ("S6", "Kullu Valley Sweep", 0.84, 1.00, 9.6, "dirt"),
+        ],
+        "bridge_t": 0.72,
+        "rock_garden_t": (0.34, 0.52),
+        # W -> E/SE epic multi-stage expedition across snowfields, wide cliff switchbacks & cedar gorge (28 clean pts)
+        "waypoints_norm": [
+            (-0.42, +0.20), (-0.30, +0.30), (-0.14, +0.36), (+0.06, +0.37), (+0.26, +0.35),
+            (+0.38, +0.28), (+0.34, +0.18), (+0.16, +0.16), (-0.06, +0.18), (-0.26, +0.16),
+            (-0.34, +0.07), (-0.22, +0.00), (+0.00, +0.02), (+0.22, +0.02), (+0.35, -0.04),
+            (+0.28, -0.14), (+0.06, -0.14), (-0.16, -0.13), (-0.30, -0.19), (-0.22, -0.28),
+            (+0.00, -0.27), (+0.16, -0.26), (+0.30, -0.28), (+0.38, -0.28), (+0.41, -0.28),
+        ],
+        "seed": 404,
+    },
+    "MAP-ITA-05": {
+        "id": "MAP-ITA-05",
+        "track_id": "TRK-ITA-05",
+        "slug": "MAP-ITA-05_pale_spire",
+        "name": "Pale Spire Downhill",
+        "country": "Italy",
+        "location": "Dolomites, Val di Sole, Italy",
+        "target_length_m": 2200.0,
+        "elevation_drop_m": 420.0,
+        "basin_size_m": 1350.0,
+        "accent_hex": "#008C45",
+        "geology_style": "dolomite_spires",
+        "has_lake": False,
+        "has_chairlift": True,
+        "has_terraces": False,
+        "has_quarry": False,
+        "has_dry_stone_walls": False,
+        "water_color": (0.12, 0.32, 0.38),
+        "pbr_layers": {
+            "track": ("Gravel021", (0.98, 0.96, 0.92)),   # Pale Dolomite limestone scree & alpine dirt!
+            "rock": ("Rock030", (1.16, 1.15, 1.12)),      # Signature towering pale grey Dolomites!
+            "forest": ("Ground033", (0.78, 0.66, 0.50)),
+            "meadow": ("Grass001", (0.84, 0.90, 0.56)),
+        },
+        "bridge_asset": r"Props\Bridges\PROP_Bridge_TimberMTB.glb",
+        "arch_asset": r"Environment\Architecture\ARCH_AlpineRefugio.glb",
+        "rock_asset": r"Environment\Rocks\ENV_Rock_DolomiteLimestone.glb",
+        "trees_high": [r"Environment\Vegetation\ENV_Tree_AlpineLarch.glb"],
+        "trees_mid": [r"Environment\Vegetation\ENV_Tree_AlpineLarch.glb", r"Environment\Vegetation\ENV_Tree_NorwaySpruce.glb"],
+        "trees_low": [r"Environment\Vegetation\ENV_Tree_NorwaySpruce.glb", r"Environment\Vegetation\ENV_Tree_AlpineLarch.glb"],
+        "shrub_asset": r"Environment\Vegetation\ENV_Flora_Rhododendron.glb",
+        "discipline": "World Cup Steep Scree Chutes",
+        "difficulty": "HARD",
+        "target_gold_sec": 225.0,
+        "target_length_m": 5800.0,
+        "elevation_drop_m": 880.0,
+        "basin_size_m": 2640.0,
+        "n_wp": 920,
+        "sections": [
+            ("S1", "Limestone Couloir Start", 0.00, 0.12, 5.8, "gravel"),
+            ("S2", "Stepped Scree Zigzag", 0.12, 0.30, 4.7, "rock"),
+            ("S3", "World Cup Speed Chute", 0.30, 0.46, 8.4, "gravel"),
+            ("S4", "Dolomite Stone Garden", 0.46, 0.66, 4.8, "rock"),
+            ("S5", "Larch Forest S-Bends", 0.66, 0.84, 6.2, "forest"),
+            ("S6", "Val di Sole Arena Sprint", 0.84, 1.00, 9.0, "dirt"),
+        ],
+        "bridge_t": 0.75,
+        "rock_garden_t": (0.46, 0.64),
+        # N-NE -> S-SW steep limestone couloir zigzag + screaming fast center chute (34 smooth pts)
+        "waypoints_norm": [
+            (+0.18, +0.41), (+0.08, +0.39), (-0.03, +0.36), (-0.14, +0.33), (-0.23, +0.28),
+            (-0.18, +0.21), (-0.06, +0.22), (+0.06, +0.24), (+0.18, +0.23), (+0.27, +0.18),
+            (+0.22, +0.11), (+0.10, +0.11), (-0.02, +0.10), (-0.13, +0.06), (-0.19, -0.02),
+            (-0.12, -0.09), (+0.00, -0.07), (+0.12, -0.05), (+0.23, -0.08), (+0.27, -0.15),
+            (+0.18, -0.20), (+0.06, -0.18), (-0.06, -0.19), (-0.18, -0.21), (-0.26, -0.26),
+            (-0.19, -0.32), (-0.07, -0.30), (+0.05, -0.29), (+0.12, -0.33), (+0.05, -0.38),
+            (-0.04, -0.39), (-0.11, -0.40), (-0.16, -0.41), (-0.20, -0.41),
+        ],
+        "seed": 505,
+    },
+    "MAP-ENG-06": {
+        "id": "MAP-ENG-06",
+        "track_id": "TRK-ENG-06",
+        "slug": "MAP-ENG-06_slate_and_fell",
+        "name": "Slate & Fell",
+        "country": "England",
+        "location": "Grizedale, Lake District, Cumbria",
+        "target_length_m": 2200.0,
+        "elevation_drop_m": 280.0,
+        "basin_size_m": 1340.0,
+        "accent_hex": "#C8102E",
+        "geology_style": "cumbrian_quarry",
+        "has_lake": False,
+        "has_chairlift": False,
+        "has_terraces": False,
+        "has_quarry": True,
+        "has_dry_stone_walls": True,
+        "water_color": (0.10, 0.20, 0.24),
+        "pbr_layers": {
+            "track": ("Ground037", (0.64, 0.56, 0.48)),   # Dark peaty Lake District hardpack + crushed slate!
+            "rock": ("Rock035", (0.76, 0.80, 0.85)),      # Iconic Cumbrian blue-grey slate!
+            "forest": ("Ground033", (0.62, 0.54, 0.44)),
+            "meadow": ("Grass001", (0.76, 0.78, 0.52)),   # Moorland fell turf & golden bracken
+        },
+        "bridge_asset": r"Props\Bridges\PROP_Bridge_StonePackhorse.glb",
+        "arch_asset": r"Environment\Architecture\ARCH_CumbrianSlateCottage.glb",
+        "rock_asset": r"Environment\Rocks\ENV_Rock_LakeSlateSlab.glb",
+        "trees_high": [r"Environment\Vegetation\ENV_Tree_SilverBirch.glb"],
+        "trees_mid": [r"Environment\Vegetation\ENV_Tree_SessileOak.glb", r"Environment\Vegetation\ENV_Tree_NorwaySpruce.glb"],
+        "trees_low": [r"Environment\Vegetation\ENV_Tree_SessileOak.glb", r"Environment\Vegetation\ENV_Tree_SilverBirch.glb"],
+        "shrub_asset": r"Environment\Vegetation\ENV_Flora_HeatherBracken.glb",
+        "discipline": "Wet Slate Quarry & Moorland",
+        "difficulty": "HARD",
+        "target_gold_sec": 220.0,
+        "target_length_m": 5500.0,
+        "elevation_drop_m": 680.0,
+        "basin_size_m": 2560.0,
+        "n_wp": 880,
+        "sections": [
+            ("S1", "Heather Moor Start", 0.00, 0.12, 6.2, "dirt"),
+            ("S2", "Rutted Peat Flow", 0.12, 0.30, 5.2, "dirt"),
+            ("S3", "Bracken Woods", 0.30, 0.48, 4.8, "forest"),
+            ("S4", "Slate Quarry Spiral", 0.48, 0.68, 4.6, "rock"),
+            ("S5", "Packhorse Bridge Trail", 0.68, 0.84, 5.8, "dirt"),
+            ("S6", "Windermere Tarn Finish", 0.84, 1.00, 7.6, "dirt"),
+        ],
+        "bridge_t": 0.78,
+        "rock_garden_t": (0.48, 0.66),
+        # SW -> NE/E non-overlapping moorland S-bends & quarry zigzags -> Windermere tarn (24 clean pts)
+        "waypoints_norm": [
+            (-0.39, -0.34), (-0.30, -0.24), (-0.33, -0.08), (-0.29, +0.10), (-0.22, +0.26),
+            (-0.08, +0.34), (+0.04, +0.26), (-0.02, +0.12), (-0.14, +0.00), (-0.10, -0.14),
+            (+0.04, -0.14), (+0.14, -0.02), (+0.16, +0.14), (+0.26, +0.22), (+0.34, +0.12),
+            (+0.28, -0.04), (+0.24, -0.20), (+0.34, -0.26), (+0.40, -0.14), (+0.40, +0.04),
+            (+0.39, +0.20), (+0.39, +0.32),
+        ],
+        "seed": 606,
+    },
+}
+
+
+# ---------------------------------------------------------------------------------------------
+# V2 "DOWNHILL DOMINATION" UPGRADE (Dec 2026)
+# Inspiration bible: Downhill Domination (Incognito, PS2 2003) -> every race is a summit-to-valley
+# expedition with towering mountains, big verticality swings (steep chutes vs. fast flowing
+# traverses), and a unique visual identity per location.
+# All heights are metres above the valley-floor datum (finish arena sits at ~18 m).
+#   elevation_drop_m : start gate -> finish arena vertical drop (was 200-420 m, now 460-690 m)
+#   grade            : relative steepness weight per section S1..S6 (>1 = steeper chute)
+#   drops_t          : normalized track positions of short steep chutes / rock rolls
+#   edge_mountain_m  : extra relief raised along the basin rim (frames the valley)
+#   hero_scale       : multiplier on in-basin landmark formations (spires / domes / fells)
+#   treeline_m       : no forest above this height (None = forested to the summit)
+#   snowline_m / snow_full_m : permanent geographic snow (NOT weather) start / full cover heights
+#   horizon          : distant mountain ring (peak height above start gate, profile style, snow)
+#   signature        : the identity layer painted into splat2.G + baked albedo
+#   haze             : Cycles atmosphere density (1/m), scatter tint, Godot fog colour
+# ---------------------------------------------------------------------------------------------
+V2_OVERRIDES: Dict[str, Dict[str, Any]] = {
+    "MAP-ARG-01": {
+        "elevation_drop_m": 820.0,
+        "grade": (1.30, 0.85, 1.10, 1.55, 0.95, 0.50),
+        "drops_t": (0.08, 0.24, 0.38, 0.55, 0.63, 0.76),
+        "edge_mountain_m": 255.0,
+        "hero_scale": 1.48,
+        "treeline_m": 410.0,
+        "snowline_m": 500.0,
+        "snow_full_m": 740.0,
+        "river_w": 20.0,
+        "lake": {"cx": 0.72, "cy": -0.68, "r": 0.28},
+        "water_color": (0.03, 0.30, 0.36),           # glacial turquoise Nahuel Huapi
+        "pbr_layers": {
+            "track": ("Ground054", (0.80, 0.68, 0.54)),
+            "rock": ("Rock020", (0.76, 0.74, 0.72)),
+            "forest": ("Ground037", (0.58, 0.52, 0.40)),
+            "meadow": ("Grass004", (0.94, 0.86, 0.56)),  # Golden-ochre Patagonian tussock!
+            "snow": ("Snow006", (0.96, 0.98, 1.02)),
+            "signature": ("Gravel021", (1.42, 1.36, 1.28)),
+        },
+        "signature": {"kind": "scree", "label": "Serrated Cerro Catedral granite teeth, golden tussock meadows & glacial lake"},
+        "horizon": {"peak_m": 1680.0, "style": "jagged", "snow": True, "rock": "Rock020"},
+        "haze": {"density": 0.00009, "tint": (0.62, 0.76, 0.96), "fog": (0.72, 0.80, 0.92)},
+        "exposure_override": -0.38,
+        "tree_count": 6000,
+        "rock_count": 155,
+    },
+    "MAP-BGD-02": {
+        "elevation_drop_m": 650.0,
+        "grade": (1.10, 0.90, 1.35, 1.45, 0.90, 0.55),
+        "drops_t": (0.14, 0.28, 0.42, 0.54, 0.64, 0.78),
+        "edge_mountain_m": 215.0,
+        "hero_scale": 1.35,
+        "treeline_m": None,
+        "snowline_m": None,
+        "snow_full_m": None,
+        "river_w": 38.0,
+        "lake": None,
+        "water_color": (0.11, 0.20, 0.14),           # silty jungle river (Sangu)
+        "pbr_layers": {
+            "track": ("Ground054", (0.74, 0.34, 0.20)),  # Rich deep terracotta Bandarban clay!
+            "rock": ("Rock028", (0.76, 0.70, 0.58)),
+            "forest": ("Ground048", (0.56, 0.48, 0.36)),
+            "meadow": ("Grass004", (0.44, 0.62, 0.30)),  # Deep lush tropical jungle greens!
+            "snow": ("Snow006", (1.0, 1.0, 1.0)),
+            "signature": ("Grass004", (0.58, 0.78, 0.30)),  # Vivid emerald jhum terraces!
+        },
+        "signature": {"kind": "terraces", "label": "Stepped emerald jhum terraces, deep terracotta clay & dense bamboo jungle"},
+        "horizon": {"peak_m": 1120.0, "style": "layered", "snow": False, "rock": "Rock028"},
+        "haze": {"density": 0.00022, "tint": (0.70, 0.82, 0.84), "fog": (0.70, 0.79, 0.77)},
+        "exposure_override": -0.34,
+        "tree_count": 6800,
+        "rock_count": 145,
+    },
+    "MAP-BRA-03": {
+        "elevation_drop_m": 740.0,
+        "grade": (1.15, 0.90, 1.45, 1.20, 1.00, 0.55),
+        "drops_t": (0.10, 0.24, 0.36, 0.46, 0.64, 0.74),
+        "edge_mountain_m": 225.0,
+        "hero_scale": 1.48,
+        "treeline_m": None,
+        "snowline_m": None,
+        "snow_full_m": None,
+        "river_w": 22.0,
+        "lake": None,
+        "water_color": (0.08, 0.24, 0.26),
+        "pbr_layers": {
+            "track": ("Ground054", (0.86, 0.54, 0.36)),  # Deep red-ochre highland dirt
+            "rock": ("Rock028", (0.82, 0.80, 0.78)),
+            "forest": ("Ground048", (0.64, 0.56, 0.44)),
+            "meadow": ("Grass004", (0.72, 0.80, 0.46)),
+            "snow": ("Snow006", (1.0, 1.0, 1.0)),
+            "signature": ("Grass004", (1.06, 0.84, 0.40)),  # Rich golden campos highlands
+        },
+        "signature": {"kind": "campos", "label": "Sheer Pedra do Bau granite monolith spires, golden campos & Araucaria forest"},
+        "horizon": {"peak_m": 1280.0, "style": "domes", "snow": False, "rock": "Rock028"},
+        "haze": {"density": 0.00014, "tint": (0.68, 0.80, 0.96), "fog": (0.72, 0.80, 0.88)},
+        "exposure_override": -0.38,
+        "tree_count": 6400,
+        "rock_count": 165,
+    },
+    "MAP-IND-04": {
+        "elevation_drop_m": 960.0,
+        "grade": (1.35, 0.85, 1.10, 1.60, 0.95, 0.50),
+        "drops_t": (0.07, 0.22, 0.35, 0.46, 0.58, 0.66, 0.79),
+        "edge_mountain_m": 285.0,
+        "hero_scale": 1.56,
+        "treeline_m": 470.0,
+        "snowline_m": 480.0,
+        "snow_full_m": 660.0,
+        "river_w": 24.0,
+        "lake": None,
+        "water_color": (0.16, 0.34, 0.38),           # glacial blue-grey Beas river
+        "pbr_layers": {
+            "track": ("Ground037", (0.60, 0.50, 0.40)),  # Dark Himalayan earth trail (distinct from ARG!)
+            "rock": ("Rock035", (0.68, 0.74, 0.82)),     # Cool blue-slate Himalayan rock!
+            "forest": ("Ground037", (0.46, 0.46, 0.34)),
+            "meadow": ("Grass004", (0.48, 0.64, 0.36)),  # Deep evergreen Himalayan green (distinct from ARG gold!)
+            "snow": ("Snow006", (0.98, 1.00, 1.04)),
+            "signature": ("Gravel021", (1.35, 1.38, 1.44)),  # Cool glacial moraine scree
+        },
+        "signature": {"kind": "scree", "label": "Towering snow-capped Himalayan crags, blue-slate rock & evergreen Deodar forest"},
+        "horizon": {"peak_m": 2300.0, "style": "himalayan", "snow": True, "rock": "Rock035"},
+        "haze": {"density": 0.00009, "tint": (0.58, 0.74, 0.98), "fog": (0.68, 0.78, 0.92)},
+        "exposure_override": -0.38,
+        "tree_count": 6200,
+        "rock_count": 150,
+    },
+    "MAP-ITA-05": {
+        "elevation_drop_m": 880.0,
+        "grade": (1.40, 1.15, 1.05, 1.50, 0.90, 0.50),
+        "drops_t": (0.06, 0.18, 0.32, 0.44, 0.54, 0.68, 0.78),
+        "edge_mountain_m": 250.0,
+        "hero_scale": 1.50,
+        "treeline_m": 450.0,
+        "snowline_m": 700.0,
+        "snow_full_m": 960.0,
+        "river_w": 18.0,
+        "lake": None,
+        "water_color": (0.05, 0.30, 0.32),
+        "pbr_layers": {
+            "track": ("Ground054", (0.82, 0.78, 0.70)),  # Earthy tan-grey alpine trail
+            "rock": ("Rock023", (0.94, 0.91, 0.86)),     # Pale cream stratified Dolomite limestone
+            "forest": ("Ground037", (0.54, 0.50, 0.38)),
+            "meadow": ("Grass004", (0.54, 0.74, 0.36)),  # Rich deep emerald alpine pastures!
+            "snow": ("Snow006", (0.96, 0.98, 1.02)),
+            "signature": ("Gravel021", (1.45, 1.42, 1.35)),  # Crisp pale limestone scree fans
+        },
+        "signature": {"kind": "scree", "label": "Pointed pale Tre Cime limestone towers, scree fans & emerald alpine meadows"},
+        "horizon": {"peak_m": 1850.0, "style": "towers", "snow": True, "rock": "Rock023"},
+        "haze": {"density": 0.00010, "tint": (0.62, 0.76, 0.96), "fog": (0.70, 0.79, 0.90)},
+        "exposure_override": -0.44,
+        "tree_count": 5800,
+        "rock_count": 185,
+    },
+    "MAP-ENG-06": {
+        "elevation_drop_m": 680.0,
+        "grade": (1.10, 1.25, 1.00, 1.55, 0.90, 0.55),
+        "drops_t": (0.15, 0.26, 0.40, 0.52, 0.62, 0.74),
+        "edge_mountain_m": 205.0,
+        "hero_scale": 1.12,
+        "treeline_m": 320.0,
+        "snowline_m": None,
+        "snow_full_m": None,
+        "river_w": 20.0,
+        "lake": {"cx": 0.72, "cy": 0.62, "r": 0.28},
+        "has_lake": True,
+        "water_color": (0.05, 0.12, 0.16),           # dark peaty tarn / Windermere arm
+        "pbr_layers": {
+            "track": ("Ground037", (0.56, 0.48, 0.40)),  # Dark peaty Lake District trail
+            "rock": ("Rock035", (0.96, 1.02, 1.10)),     # Moody blue-grey Cumbrian slate
+            "forest": ("Ground048", (0.54, 0.46, 0.38)),
+            "meadow": ("Grass004", (0.52, 0.58, 0.36)),  # Muted British fell green
+            "snow": ("Snow006", (1.0, 1.0, 1.0)),
+            "signature": ("Grass004", (0.64, 0.46, 0.42)),  # Muted purple-brown heather & olive-russet bracken!
+        },
+        "signature": {"kind": "bracken", "label": "Muted heather & bracken fells, stepped blue-grey slate quarry & dry-stone walls"},
+        "horizon": {"peak_m": 1060.0, "style": "fells", "snow": False, "rock": "Rock035"},
+        "haze": {"density": 0.00019, "tint": (0.72, 0.80, 0.88), "fog": (0.70, 0.75, 0.81)},
+        "exposure_override": -0.42,
+        "tree_count": 5800,
+        "rock_count": 175,
+    },
+}
+
+for _mid, _ov in V2_OVERRIDES.items():
+    MAP_SPECS[_mid].update(_ov)

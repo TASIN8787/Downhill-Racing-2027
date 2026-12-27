@@ -1,0 +1,279 @@
+class_name GraphicsQualityManager
+extends RefCounted
+
+## Scalable Graphics Quality Tier Manager for Downhill Racing 2027.
+## Supports Anisotropic Filtering (Off..16x), Anti-Aliasing (Off/FXAA/MSAA 2x/4x),
+## calibrated White Balance (per-map cinematic color grading is automatic!),
+## Audio volumes, Controller Haptics, and FPS counter hidden by default.
+
+enum QualityTier { LOW_IRIS_XE, MEDIUM, HIGH, ULTRA_RTX }
+
+const SETTINGS_PATH: String = "user://settings.cfg"
+const TIER_NAMES: Array[String] = [
+	"Low (Iris Xe Safe)",
+	"Medium",
+	"High",
+	"Ultra (RTX / Forward+)",
+]
+const RESOLUTION_PRESETS: Array[Vector2i] = [
+	Vector2i(1280, 720),
+	Vector2i(1366, 768),
+	Vector2i(1600, 900),
+	Vector2i(1920, 1080),
+	Vector2i(2560, 1440),
+]
+const RESOLUTION_LABELS: Array[String] = ["1280×720", "1366×768", "1600×900", "1920×1080", "2560×1440"]
+const DISPLAY_MODE_NAMES: Array[String] = ["Windowed", "Borderless", "Fullscreen"]
+
+var current_tier: int = QualityTier.LOW_IRIS_XE
+var current_vsync_mode: int = DisplayServer.VSYNC_ADAPTIVE
+var prefer_forward_plus_rtx: bool = false
+var resolution_idx: int = 0
+var display_mode: int = 0 # 0=Windowed, 1=Borderless, 2=Fullscreen
+var render_scale: float = 0.85
+var shadow_quality: int = 1
+var vegetation_density: float = 0.80
+var draw_distance_scale: float = 0.85
+var pom_quality: int = 0
+var cloud_quality: int = 1
+var anisotropic_level: int = 2 # 0=Off, 1=2x, 2=4x, 3=8x, 4=16x
+var aa_mode: int = 1 # 0=Off, 1=FXAA, 2=MSAA 2x, 3=MSAA 4x
+var white_balance_mode: int = 0 # 0=Auto Map, 1=Cool, 2=Warm, 3=Daylight
+var motion_blur_level: int = 1
+var motion_blur_enabled: bool = true
+var bloom_level: int = 2
+var camera_style: int = 0 # 0=NFS Action, 1=NFS Close, 2=Bumper, 3=Cinematic Drift
+var camera_fov: float = 64.0
+var show_fps: bool = false # HIDDEN by default per user request!
+var music_volume: float = 0.75
+var sfx_volume: float = 0.90
+var haptics_enabled: bool = true
+var detected_gpu_name: String = ""
+var is_forward_plus: bool = false
+
+func _init() -> void:
+	detected_gpu_name = RenderingServer.get_video_adapter_name()
+	is_forward_plus = (RenderingServer.get_current_rendering_method() == "forward_plus")
+	_load_or_detect()
+
+func _detect_default_tier() -> int:
+	var low_gpu: String = detected_gpu_name.to_lower()
+	if low_gpu.contains("rtx") or low_gpu.contains("rx 7") or low_gpu.contains("rx 6") or low_gpu.contains("radeon rx") or low_gpu.contains("geforce gtx 16") or low_gpu.contains("geforce rtx"):
+		return QualityTier.ULTRA_RTX
+	if low_gpu.contains("intel") or low_gpu.contains("iris") or low_gpu.contains("uhd") or low_gpu.contains("vega"):
+		return QualityTier.LOW_IRIS_XE
+	return QualityTier.MEDIUM
+
+func _load_or_detect() -> void:
+	var def_tier: int = _detect_default_tier()
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		current_tier = clampi(int(cfg.get_value("graphics", "quality_tier", def_tier)), 0, 3)
+		current_vsync_mode = clampi(int(cfg.get_value("graphics", "vsync_mode", DisplayServer.VSYNC_ADAPTIVE)), 0, 2)
+		prefer_forward_plus_rtx = bool(cfg.get_value("graphics", "prefer_forward_plus_rtx", false))
+		resolution_idx = clampi(int(cfg.get_value("display", "resolution_idx", 0)), 0, RESOLUTION_PRESETS.size() - 1)
+		display_mode = clampi(int(cfg.get_value("display", "display_mode", 0)), 0, 2)
+		render_scale = clampf(float(cfg.get_value("graphics", "render_scale", 0.85 if def_tier == 0 else 1.0)), 0.5, 1.0)
+		shadow_quality = clampi(int(cfg.get_value("graphics", "shadow_quality", 1 if def_tier == 0 else 3)), 0, 4)
+		vegetation_density = clampf(float(cfg.get_value("graphics", "vegetation_density", 0.80 if def_tier == 0 else 1.0)), 0.25, 1.0)
+		draw_distance_scale = clampf(float(cfg.get_value("graphics", "draw_distance_scale", 0.85 if def_tier == 0 else 1.0)), 0.55, 1.6)
+		pom_quality = clampi(int(cfg.get_value("graphics", "pom_quality", 0 if def_tier == 0 else 2)), 0, 2)
+		cloud_quality = clampi(int(cfg.get_value("graphics", "cloud_quality", 1 if def_tier == 0 else 3)), 0, 3)
+		anisotropic_level = clampi(int(cfg.get_value("graphics", "anisotropic_level", 2 if def_tier == 0 else 4)), 0, 4)
+		aa_mode = clampi(int(cfg.get_value("graphics", "aa_mode", 1 if def_tier <= 1 else 2)), 0, 3)
+		white_balance_mode = clampi(int(cfg.get_value("graphics", "white_balance_mode", 0)), 0, 3)
+		motion_blur_level = clampi(int(cfg.get_value("graphics", "motion_blur_level", 1)), 0, 2)
+		motion_blur_enabled = (motion_blur_level > 0)
+		bloom_level = clampi(int(cfg.get_value("graphics", "bloom_level", 2)), 0, 3)
+		camera_style = clampi(int(cfg.get_value("graphics", "camera_style", 0)), 0, 3)
+		camera_fov = clampf(float(cfg.get_value("graphics", "camera_fov", 64.0)), 58.0, 78.0)
+		show_fps = bool(cfg.get_value("graphics", "show_fps", false))
+		music_volume = clampf(float(cfg.get_value("audio", "music_volume", 0.75)), 0.0, 1.0)
+		sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.90)), 0.0, 1.0)
+		haptics_enabled = bool(cfg.get_value("controls", "haptics_enabled", true))
+	else:
+		current_tier = def_tier
+		_populate_defaults_for_tier(current_tier)
+
+func _populate_defaults_for_tier(t: int) -> void:
+	match clampi(t, 0, 3):
+		QualityTier.LOW_IRIS_XE:
+			render_scale = 0.85; shadow_quality = 1; vegetation_density = 0.80; draw_distance_scale = 0.85; pom_quality = 0; cloud_quality = 1; bloom_level = 2; motion_blur_level = 1; anisotropic_level = 2; aa_mode = 1
+		QualityTier.MEDIUM:
+			render_scale = 0.95; shadow_quality = 2; vegetation_density = 0.90; draw_distance_scale = 1.00; pom_quality = 1; cloud_quality = 2; bloom_level = 2; motion_blur_level = 1; anisotropic_level = 3; aa_mode = 1
+		QualityTier.HIGH:
+			render_scale = 1.00; shadow_quality = 3; vegetation_density = 1.00; draw_distance_scale = 1.25; pom_quality = 2; cloud_quality = 3; bloom_level = 2; motion_blur_level = 2; anisotropic_level = 4; aa_mode = 2
+		QualityTier.ULTRA_RTX:
+			render_scale = 1.00; shadow_quality = 4; vegetation_density = 1.00; draw_distance_scale = 1.50; pom_quality = 2; cloud_quality = 3; bloom_level = 3; motion_blur_level = 2; anisotropic_level = 4; aa_mode = 3
+	motion_blur_enabled = (motion_blur_level > 0)
+
+func save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("graphics", "quality_tier", current_tier)
+	cfg.set_value("graphics", "vsync_mode", current_vsync_mode)
+	cfg.set_value("graphics", "prefer_forward_plus_rtx", prefer_forward_plus_rtx)
+	cfg.set_value("display", "resolution_idx", resolution_idx)
+	cfg.set_value("display", "display_mode", display_mode)
+	cfg.set_value("graphics", "render_scale", render_scale)
+	cfg.set_value("graphics", "shadow_quality", shadow_quality)
+	cfg.set_value("graphics", "vegetation_density", vegetation_density)
+	cfg.set_value("graphics", "draw_distance_scale", draw_distance_scale)
+	cfg.set_value("graphics", "pom_quality", pom_quality)
+	cfg.set_value("graphics", "cloud_quality", cloud_quality)
+	cfg.set_value("graphics", "anisotropic_level", anisotropic_level)
+	cfg.set_value("graphics", "aa_mode", aa_mode)
+	cfg.set_value("graphics", "white_balance_mode", white_balance_mode)
+	cfg.set_value("graphics", "motion_blur_level", motion_blur_level)
+	cfg.set_value("graphics", "motion_blur_enabled", motion_blur_enabled)
+	cfg.set_value("graphics", "bloom_level", bloom_level)
+	cfg.set_value("graphics", "camera_style", camera_style)
+	cfg.set_value("graphics", "camera_fov", camera_fov)
+	cfg.set_value("graphics", "show_fps", show_fps)
+	cfg.set_value("audio", "music_volume", music_volume)
+	cfg.set_value("audio", "sfx_volume", sfx_volume)
+	cfg.set_value("controls", "haptics_enabled", haptics_enabled)
+	cfg.save(SETTINGS_PATH)
+
+func get_motion_blur_taps() -> int:
+	match current_tier:
+		QualityTier.LOW_IRIS_XE: return 4
+		QualityTier.MEDIUM: return 6
+		QualityTier.HIGH: return 8
+		_: return 12
+
+func set_vsync_mode(mode: int) -> void:
+	current_vsync_mode = clampi(mode, 0, 2)
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_vsync_mode(current_vsync_mode as DisplayServer.VSyncMode)
+	save_settings()
+
+func apply_display_settings(skip_window_resize: bool = false) -> void:
+	save_settings()
+	if skip_window_resize or DisplayServer.get_name() == "headless":
+		return
+	var target_res: Vector2i = RESOLUTION_PRESETS[clampi(resolution_idx, 0, RESOLUTION_PRESETS.size() - 1)]
+	match clampi(display_mode, 0, 2):
+		0: # Windowed (clamped to screen usable area & centered!)
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			var usable: Rect2i = DisplayServer.screen_get_usable_rect()
+			var fit := Vector2i(mini(target_res.x, usable.size.x), mini(target_res.y, usable.size.y))
+			DisplayServer.window_set_size(fit)
+			DisplayServer.window_set_position(usable.position + (usable.size - fit) / 2)
+		1: # Borderless Windowed Fullscreen
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+			var scr_r: Rect2i = DisplayServer.screen_get_usable_rect()
+			DisplayServer.window_set_position(scr_r.position)
+			DisplayServer.window_set_size(scr_r.size)
+		2: # Fullscreen
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+func set_rtx_forward_plus_launch(enabled: bool) -> void:
+	prefer_forward_plus_rtx = enabled
+	save_settings()
+	var ov_path: String = OS.get_executable_path().get_base_dir().path_join("override.cfg")
+	if enabled:
+		var ov := ConfigFile.new()
+		ov.set_value("rendering", "renderer/rendering_method", "forward_plus")
+		ov.set_value("application", "config/features", PackedStringArray(["4.8", "Forward Plus"]))
+		ov.save(ov_path)
+	elif FileAccess.file_exists(ov_path):
+		DirAccess.remove_absolute(ov_path)
+
+func get_tier_display_name(tier: int = -1) -> String:
+	var t: int = current_tier if tier < 0 else clampi(tier, 0, 3)
+	return TIER_NAMES[t]
+
+func apply_tier(
+	tier: int,
+	weather_sys: WeatherSystem,
+	map_loader: MapLoader,
+	wheel_vfx: WheelSurfaceVFX = null,
+	viewport: Viewport = null,
+	reset_subsettings: bool = false
+) -> void:
+	current_tier = clampi(tier, 0, 3)
+	if reset_subsettings:
+		_populate_defaults_for_tier(current_tier)
+	apply_all_settings(weather_sys, map_loader, wheel_vfx, viewport)
+
+func apply_all_settings(
+	weather_sys: WeatherSystem,
+	map_loader: MapLoader,
+	wheel_vfx: WheelSurfaceVFX = null,
+	viewport: Viewport = null
+) -> void:
+	motion_blur_enabled = (motion_blur_level > 0)
+	var particle_budget: int = [96, 160, 280, 440][clampi(current_tier, 0, 3)]
+	var road_pom: int = [0, 4, 10][clampi(pom_quality, 0, 2)]
+	var terr_pom: int = [0, 0, 6][clampi(pom_quality, 0, 2)]
+
+	if weather_sys != null:
+		weather_sys.set_shadow_quality(shadow_quality)
+		weather_sys.set_cloud_quality(cloud_quality)
+		weather_sys.set_bloom_level(bloom_level)
+		weather_sys.set_white_balance_mode(white_balance_mode)
+		if weather_sys.env_res != null and is_forward_plus:
+			var env := weather_sys.env_res
+			if current_tier >= QualityTier.HIGH:
+				env.ssao_enabled = true
+				env.volumetric_fog_enabled = true
+				env.volumetric_fog_density = 0.012
+			else:
+				env.ssao_enabled = false
+				env.volumetric_fog_enabled = false
+			if current_tier >= QualityTier.ULTRA_RTX:
+				env.ssil_enabled = true
+				env.sdfgi_enabled = true
+			else:
+				env.ssil_enabled = false
+				env.sdfgi_enabled = false
+
+	if viewport != null:
+		viewport.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
+		var aniso_enums := [
+			Viewport.ANISOTROPY_DISABLED,
+			Viewport.ANISOTROPY_2X,
+			Viewport.ANISOTROPY_4X,
+			Viewport.ANISOTROPY_8X,
+			Viewport.ANISOTROPY_16X,
+		]
+		viewport.anisotropic_filtering_level = aniso_enums[clampi(anisotropic_level, 0, 4)] as Viewport.AnisotropicFiltering
+		match clampi(aa_mode, 0, 3):
+			0:
+				if is_forward_plus:
+					viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+				viewport.msaa_3d = Viewport.MSAA_DISABLED
+			1:
+				if is_forward_plus:
+					viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+					viewport.msaa_3d = Viewport.MSAA_DISABLED
+				else:
+					# GL Compatibility does not implement screen-space FXAA; store FXAA intent
+					# and cleanly apply crisp lightweight MSAA 2x hardware AA fallback!
+					viewport.msaa_3d = Viewport.MSAA_2X
+			2:
+				if is_forward_plus:
+					viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+				viewport.msaa_3d = Viewport.MSAA_2X
+			3:
+				if is_forward_plus:
+					viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+				viewport.msaa_3d = Viewport.MSAA_4X
+
+	if map_loader != null:
+		if map_loader.has_method("apply_lod_scale"):
+			map_loader.call("apply_lod_scale", draw_distance_scale)
+		if map_loader.has_method("apply_vegetation_density"):
+			map_loader.call("apply_vegetation_density", vegetation_density)
+		if map_loader.road_material != null:
+			map_loader.road_material.set_shader_parameter("pom_steps", road_pom)
+		if map_loader.terrain_material != null:
+			map_loader.terrain_material.set_shader_parameter("pom_steps", terr_pom)
+
+	if wheel_vfx != null and wheel_vfx.has_method("set_quality_particle_budget"):
+		wheel_vfx.call("set_quality_particle_budget", particle_budget)
+
+	save_settings()

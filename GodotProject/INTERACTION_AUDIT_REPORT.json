@@ -1,0 +1,2233 @@
+{
+  "passed": 371,
+  "total": 371,
+  "all_pass": true,
+  "results": [
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/racer/BikeRigDriver.gd",
+      "pass": true,
+      "detail": "9566 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/racer/TwoBoneIK.gd",
+      "pass": true,
+      "detail": "11731 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/racer/RiderAnimationController.gd",
+      "pass": true,
+      "detail": "52164 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/racer/RacerRigController.gd",
+      "pass": true,
+      "detail": "25030 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/racer/RacerCameraRig.gd",
+      "pass": true,
+      "detail": "13969 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/race/NPCRacer.gd",
+      "pass": true,
+      "detail": "18331 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/race/NPCRacerManager.gd",
+      "pass": true,
+      "detail": "6866 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/physics/DownhillBikePhysics.gd",
+      "pass": true,
+      "detail": "47143 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/physics/OffBikeCharacterController.gd",
+      "pass": true,
+      "detail": "5674 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/physics/CrashPhysicsController.gd",
+      "pass": true,
+      "detail": "11549 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/physics/WheelSurfaceVFX.gd",
+      "pass": true,
+      "detail": "8893 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/core/GraphicsQualityManager.gd",
+      "pass": true,
+      "detail": "13183 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/core/ControllerInputSetup.gd",
+      "pass": true,
+      "detail": "6697 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/core/ControllerHaptics.gd",
+      "pass": true,
+      "detail": "3183 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/audio/DownhillAudioEngine.gd",
+      "pass": true,
+      "detail": "11714 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/net/SupabaseMultiplayerClient.gd",
+      "pass": true,
+      "detail": "8868 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/net/MultiplayerManager.gd",
+      "pass": true,
+      "detail": "17054 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/world/TrackGeoUtil.gd",
+      "pass": true,
+      "detail": "3132 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/world/WorldContinuityBuilder.gd",
+      "pass": true,
+      "detail": "63540 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/world/RaceAudienceSystem.gd",
+      "pass": true,
+      "detail": "47053 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: systems/world/MapLoader.gd",
+      "pass": true,
+      "detail": "90439 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: scenes/RaceQuickMenuUI.gd",
+      "pass": true,
+      "detail": "66566 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: scenes/MainMenuUI.gd",
+      "pass": true,
+      "detail": "75449 B"
+    },
+    {
+      "category": "Scripts",
+      "test": "Exists: scenes/RiderBikeInteractionTest.gd",
+      "pass": true,
+      "detail": "111716 B"
+    },
+    {
+      "category": "Scene",
+      "test": "RiderBikeInteractionTest.tscn exists",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Project",
+      "test": "Main scene points to RiderBikeInteractionTest",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Project",
+      "test": "Renderer is GL Compatibility (Iris Xe Safe)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Project",
+      "test": "Jolt Physics configured",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Project",
+      "test": "Physics interpolation enabled",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "PhysicsLayers",
+      "test": "Layer defined: Road",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "PhysicsLayers",
+      "test": "Layer defined: Terrain",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "PhysicsLayers",
+      "test": "Layer defined: Obstacles",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "PhysicsLayers",
+      "test": "Layer defined: Bikes",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "PhysicsLayers",
+      "test": "Layer defined: Riders",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: throttle_forward",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: brake_rear",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: brake_front",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: steer_left",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: steer_right",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: sprint_tuck",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: jump_hop",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: trick_whip",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: mount_dismount",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: push_bike",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: bailout_crash",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: respawn_reset",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: emote_victory",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: cam_cycle",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: racer_cycle",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: map_cycle",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: handbrake_drift",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: trick_wheelie",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: trick_stoppie",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: stunt_special",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: attack_punch_l",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: attack_punch_r",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: attack_kick_l",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "InputMap",
+      "test": "Action defined: attack_kick_r",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Assets",
+      "test": "6 upgraded character dirs present",
+      "pass": true,
+      "detail": "count=6"
+    },
+    {
+      "category": "Assets",
+      "test": "6 upgraded bike dirs present",
+      "pass": true,
+      "detail": "count=6"
+    },
+    {
+      "category": "BikeSockets",
+      "test": "Sockets manifest: BIKE-001_pessi_penlassino",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "BikeSockets",
+      "test": "Sockets manifest: BIKE-002_shahi_padnan",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "BikeSockets",
+      "test": "Sockets manifest: BIKE-003_tassi_junior",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "BikeSockets",
+      "test": "Sockets manifest: BIKE-004_samira_samiri",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "BikeSockets",
+      "test": "Sockets manifest: BIKE-005_anito_papareo",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "BikeSockets",
+      "test": "Sockets manifest: BIKE-006_rijlo_puff",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "CharGLB",
+      "test": "Character GLB present: CHAR-001_pessi_penlassino",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "CharGLB",
+      "test": "Character GLB present: CHAR-002_shahi_padnan",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "CharGLB",
+      "test": "Character GLB present: CHAR-003_tassi_junior",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "CharGLB",
+      "test": "Character GLB present: CHAR-004_samira_samiri",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "CharGLB",
+      "test": "Character GLB present: CHAR-005_anito_papareo",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "CharGLB",
+      "test": "Character GLB present: CHAR-006_rijlo_puff",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Telemetry",
+      "test": "interaction_telemetry.json exists",
+      "pass": true,
+      "detail": "renderer=gl_compatibility"
+    },
+    {
+      "category": "Telemetry",
+      "test": "Renderer ran on gl_compatibility",
+      "pass": true,
+      "detail": "gl_compatibility"
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: START_STRADDLE",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: MOUNT_BIKE",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: DISMOUNT_BIKE",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: ATTACK_COAST",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: SEATED_CRUISE",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: SPRINT_PEDAL",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: CORNER_LEAN",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: HARD_BRAKING",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: MANUAL_WHEELIE",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: BUNNY_HOP_PRELOAD",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: AIRBORNE_NEUTRAL",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: AIRBORNE_WHIP",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: LANDING_ABSORB",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: CRASH_RAGDOLL",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: STOPPIE_ENDO",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: HANDBRAKE_DRIFT",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: AIRBORNE_SUPERMAN",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "VehicleAnim",
+      "test": "State exercised: AIRBORNE_NO_HANDER",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "NonVehicleAnim",
+      "test": "State exercised: OFF_IDLE",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "NonVehicleAnim",
+      "test": "State exercised: OFF_WALK",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "NonVehicleAnim",
+      "test": "State exercised: OFF_RUN",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "NonVehicleAnim",
+      "test": "State exercised: OFF_PUSH_BIKE",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "NonVehicleAnim",
+      "test": "State exercised: OFF_JUMP",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "NonVehicleAnim",
+      "test": "State exercised: OFF_GET_UP",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "NonVehicleAnim",
+      "test": "State exercised: OFF_VICTORY",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "NonVehicleAnim",
+      "test": "State exercised: OFF_LOOK_BACK",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "IK",
+      "test": "All 6 rider+bike pairs tested",
+      "pass": true,
+      "detail": "count=6"
+    },
+    {
+      "category": "IK",
+      "test": "Contact <= 0.08m: CHAR-001_pessi_penlassino",
+      "pass": true,
+      "detail": "HL=0.0 HR=0.0 FL=0.0 FR=0.0 max=0.0"
+    },
+    {
+      "category": "IK",
+      "test": "Contact <= 0.08m: CHAR-002_shahi_padnan",
+      "pass": true,
+      "detail": "HL=0.0 HR=0.0 FL=0.0 FR=0.0 max=0.0"
+    },
+    {
+      "category": "IK",
+      "test": "Contact <= 0.08m: CHAR-003_tassi_junior",
+      "pass": true,
+      "detail": "HL=0.0 HR=0.0 FL=0.0 FR=0.0 max=0.0"
+    },
+    {
+      "category": "IK",
+      "test": "Contact <= 0.08m: CHAR-004_samira_samiri",
+      "pass": true,
+      "detail": "HL=0.0 HR=0.0 FL=0.0 FR=0.0 max=0.0"
+    },
+    {
+      "category": "IK",
+      "test": "Contact <= 0.08m: CHAR-005_anito_papareo",
+      "pass": true,
+      "detail": "HL=0.0 HR=0.0 FL=0.0 FR=0.0 max=0.0"
+    },
+    {
+      "category": "IK",
+      "test": "Contact <= 0.08m: CHAR-006_rijlo_puff",
+      "pass": true,
+      "detail": "HL=0.0 HR=0.0 FL=0.0 FR=0.0 max=0.0"
+    },
+    {
+      "category": "WeatherGrip",
+      "test": "dry_traction > wet_mud_traction",
+      "pass": true,
+      "detail": "1.0 vs 0.7064"
+    },
+    {
+      "category": "WeatherGrip",
+      "test": "wet_mud_traction > snow_traction",
+      "pass": true,
+      "detail": "0.7064 vs 0.5872"
+    },
+    {
+      "category": "WeatherGrip",
+      "test": "dry_lateral > snow_lateral",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Physics",
+      "test": "Zero NaNs during live simulation",
+      "pass": true,
+      "detail": "nan=0"
+    },
+    {
+      "category": "Physics",
+      "test": "Bike achieved downhill speed (>15 km/h)",
+      "pass": true,
+      "detail": "62.72 km/h"
+    },
+    {
+      "category": "Physics",
+      "test": "Front suspension compressed (>0.01 m)",
+      "pass": true,
+      "detail": "0.0201 m"
+    },
+    {
+      "category": "Physics",
+      "test": "Rear suspension compressed (>0.01 m)",
+      "pass": true,
+      "detail": "0.0694 m"
+    },
+    {
+      "category": "Physics",
+      "test": "Bunny-hop achieved airtime (>0.38 s)",
+      "pass": true,
+      "detail": "0.717 s"
+    },
+    {
+      "category": "Physics",
+      "test": "Off-bike walk displaced (>0.5 m)",
+      "pass": true,
+      "detail": "1.893 m"
+    },
+    {
+      "category": "Physics",
+      "test": "Off-bike jump lifted (>0.25 m)",
+      "pass": true,
+      "detail": "1.086 m"
+    },
+    {
+      "category": "Ragdoll",
+      "test": "Ragdoll displaced (>0.4 m)",
+      "pass": true,
+      "detail": "3.265 m"
+    },
+    {
+      "category": "Ragdoll",
+      "test": "Ragdoll zero NaNs",
+      "pass": true,
+      "detail": "nan=0"
+    },
+    {
+      "category": "Ragdoll",
+      "test": "Ragdoll pelvis world pos recorded",
+      "pass": true,
+      "detail": "[-626.59, 696.84, 543.71]"
+    },
+    {
+      "category": "Grounding",
+      "test": "Static bike both wheels grounded (Y/Y)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Grounding",
+      "test": "Zero wheel sink across all modes (<= 0.045m)",
+      "pass": true,
+      "detail": "max=0.0308 m"
+    },
+    {
+      "category": "Grounding",
+      "test": "Zero wheel sink during crash tumble (<= 0.045m)",
+      "pass": true,
+      "detail": "max=0.0088 m"
+    },
+    {
+      "category": "RoadFlush",
+      "test": "Road flush with terrain (<= 0.15m)",
+      "pass": true,
+      "detail": "delta=0.1149 m"
+    },
+    {
+      "category": "DrivePhysics",
+      "test": "W-drive reaches >= 24 km/h",
+      "pass": true,
+      "detail": "54.6 km/h"
+    },
+    {
+      "category": "DrivePhysics",
+      "test": "W-drive zero unwanted jumps",
+      "pass": true,
+      "detail": "jumps=0"
+    },
+    {
+      "category": "DrivePhysics",
+      "test": "W-drive zero spurious crash",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "ChaseCam",
+      "test": "Steering turns bike >= 15 deg",
+      "pass": true,
+      "detail": "30.0 deg"
+    },
+    {
+      "category": "ChaseCam",
+      "test": "Chase camera stays locked behind bike (>= 0.80)",
+      "pass": true,
+      "detail": "dot=0.987"
+    },
+    {
+      "category": "OffBikeAnim",
+      "test": "OFF_IDLE arms relaxed below shoulders",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Ragdoll",
+      "test": "11-body IK human ragdoll active",
+      "pass": true,
+      "detail": "count=11"
+    },
+    {
+      "category": "IK",
+      "test": "Push-bike hand IK <= 0.12m",
+      "pass": true,
+      "detail": "max=0.0"
+    },
+    {
+      "category": "StateMachine",
+      "test": "Crash recovery -> visible OFF_GET_UP",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "StateMachine",
+      "test": "Load pair during crash safe (no dangling skel)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Contact",
+      "test": "Compressed-suspension tire gap <= 0.04m",
+      "pass": true,
+      "detail": "gap=0.0045 m"
+    },
+    {
+      "category": "Contact",
+      "test": "Boot sole contact error <= 0.04m",
+      "pass": true,
+      "detail": "err=0.0082 m"
+    },
+    {
+      "category": "World",
+      "test": "Camera far >= 9000m (no mountain clipping)",
+      "pass": true,
+      "detail": "far=10000.0 m"
+    },
+    {
+      "category": "Biomechanics",
+      "test": "Left turn leans LEFT (roll > +6 deg)",
+      "pass": true,
+      "detail": "roll=23.2 deg"
+    },
+    {
+      "category": "Biomechanics",
+      "test": "Left turn yaws LEFT (> +10 deg)",
+      "pass": true,
+      "detail": "yaw=30.0 deg"
+    },
+    {
+      "category": "Biomechanics",
+      "test": "Right turn leans RIGHT (roll < -6 deg)",
+      "pass": true,
+      "detail": "roll=-22.4 deg"
+    },
+    {
+      "category": "Drivetrain",
+      "test": "Pedaling spins crankset (> 1.5 rad)",
+      "pass": true,
+      "detail": "d=7.47 rad"
+    },
+    {
+      "category": "Drivetrain",
+      "test": "Freewheel coasts cleanly (< 40% pedal rate)",
+      "pass": true,
+      "detail": "coast=0.36 vs ped=7.47"
+    },
+    {
+      "category": "Braking",
+      "test": "Front fork dives under braking (+15mm)",
+      "pass": true,
+      "detail": "brk=0.1491 vs cst=0.0"
+    },
+    {
+      "category": "Collisions",
+      "test": "Finish chevrons point FORWARD",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Collisions",
+      "test": "Podium blocks bike solidly",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Collisions",
+      "test": "Podium blocks off-bike rider solidly",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Collisions",
+      "test": "Boulder convex collider blocks/supports rider",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "ProofShots",
+      "test": "Valid PNG: 13_corner_lean_left.png",
+      "pass": true,
+      "detail": "676 KB"
+    },
+    {
+      "category": "ProofShots",
+      "test": "Valid PNG: 14_offbike_walk_hands_feet.png",
+      "pass": true,
+      "detail": "845 KB"
+    },
+    {
+      "category": "ProofShots",
+      "test": "Valid PNG: 15_3d_trees_shrubs_rocks_fences.png",
+      "pass": true,
+      "detail": "620 KB"
+    },
+    {
+      "category": "ProofShots",
+      "test": "Valid PNG: 16_mega_obstacle_ramp.png",
+      "pass": true,
+      "detail": "765 KB"
+    },
+    {
+      "category": "ProofShots",
+      "test": "Valid PNG: 17_pedaling_and_sprint_stamina.png",
+      "pass": true,
+      "detail": "821 KB"
+    },
+    {
+      "category": "ProofShots",
+      "test": "Valid PNG: 18_pause_menu_aaa.png",
+      "pass": true,
+      "detail": "455 KB"
+    },
+    {
+      "category": "ProofShots",
+      "test": "Valid PNG: 19_guardrails_soft_hard.png",
+      "pass": true,
+      "detail": "847 KB"
+    },
+    {
+      "category": "ProofShots",
+      "test": "Valid PNG: 20_npc_race_start_countdown.png",
+      "pass": true,
+      "detail": "723 KB"
+    },
+    {
+      "category": "ProofShots",
+      "test": "Valid PNG: 21_stunts_combat_wheelie_stoppie.png",
+      "pass": true,
+      "detail": "879 KB"
+    },
+    {
+      "category": "ProofShots",
+      "test": "Valid PNG: 22_main_menu_home.png",
+      "pass": true,
+      "detail": "640 KB"
+    },
+    {
+      "category": "ProofShots",
+      "test": "Valid PNG: 23_select_track_worldmap.png",
+      "pass": true,
+      "detail": "264 KB"
+    },
+    {
+      "category": "ProofShots",
+      "test": "Valid PNG: 24_garage_bike_character.png",
+      "pass": true,
+      "detail": "528 KB"
+    },
+    {
+      "category": "ProofShots",
+      "test": "Valid PNG: 25_ultra_graphics_vfx_blur.png",
+      "pass": true,
+      "detail": "855 KB"
+    },
+    {
+      "category": "ProofShots",
+      "test": "Valid PNG: 26_multiplayer_lobby_menu.png",
+      "pass": true,
+      "detail": "370 KB"
+    },
+    {
+      "category": "ProofShots",
+      "test": "Valid PNG: 27_indepth_graphics_options.png",
+      "pass": true,
+      "detail": "346 KB"
+    },
+    {
+      "category": "ProofShots",
+      "test": "Valid PNG: 28_nfs_camera_ai_combat.png",
+      "pass": true,
+      "detail": "841 KB"
+    },
+    {
+      "category": "AAAUpgrade",
+      "test": "AI combat hits player + camera shake",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "AAAUpgrade",
+      "test": "NFS Action Chase Camera tight framing (2.0\u20133.65m)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "AAAUpgrade",
+      "test": "Color Grading 1D LUT active on Environment",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "AAAUpgrade",
+      "test": "Multiplayer Create Lobby ENet server live",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "AAAUpgrade",
+      "test": "Xbox & PlayStation joypad bindings (>= 18 actions)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "DominationPolish",
+      "test": "Anisotropic filtering active (4x default)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "DominationPolish",
+      "test": "Anti-aliasing active (FXAA default)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "DominationPolish",
+      "test": "FPS counter hidden by default",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "DominationPolish",
+      "test": "Sound engine loaded >= 20 WAV clips",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "DominationPolish",
+      "test": "Controller haptics pulses fire on impacts",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "DominationPolish",
+      "test": "Stylized logo, crest & keyart loaded",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "DominationPolish",
+      "test": "COLOR GRADING LUT removed from MainMenuUI",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "DominationPolish",
+      "test": "COLOR GRADING LUT removed from RaceQuickMenuUI",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "DominationPolish",
+      "test": "Anisotropic sampler in road_wet_puddles.gdshader",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "DominationPolish",
+      "test": "Anisotropic sampler in terrain_splat_v3.gdshader",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "DominationPolish",
+      "test": "Anisotropic sampler in bike_clearcoat_flake.gdshader",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "DominationPolish",
+      "test": "Anisotropic sampler in rider_fabric_pbr.gdshader",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "AudioAssets",
+      "test": "WAV exists: bgm_menu_anthem.wav",
+      "pass": true,
+      "detail": "2575 KB"
+    },
+    {
+      "category": "AudioAssets",
+      "test": "WAV exists: bgm_race_adrenaline.wav",
+      "pass": true,
+      "detail": "2227 KB"
+    },
+    {
+      "category": "AudioAssets",
+      "test": "WAV exists: bgm_race_summit_dnb.wav",
+      "pass": true,
+      "detail": "1985 KB"
+    },
+    {
+      "category": "AudioAssets",
+      "test": "WAV exists: sfx_freewheel_hub_loop.wav",
+      "pass": true,
+      "detail": "82 KB"
+    },
+    {
+      "category": "AudioAssets",
+      "test": "WAV exists: sfx_tire_dirt_loop.wav",
+      "pass": true,
+      "detail": "196 KB"
+    },
+    {
+      "category": "AudioAssets",
+      "test": "WAV exists: sfx_combat_hit.wav",
+      "pass": true,
+      "detail": "25 KB"
+    },
+    {
+      "category": "AudioAssets",
+      "test": "WAV exists: sfx_landing_thud.wav",
+      "pass": true,
+      "detail": "38 KB"
+    },
+    {
+      "category": "AudioAssets",
+      "test": "WAV exists: sfx_finish_fanfare.wav",
+      "pass": true,
+      "detail": "142 KB"
+    },
+    {
+      "category": "StylizedArt",
+      "test": "Art PNG exists: logo_downhill_2027.png",
+      "pass": true,
+      "detail": "213 KB"
+    },
+    {
+      "category": "StylizedArt",
+      "test": "Art PNG exists: emblem_world_tour.png",
+      "pass": true,
+      "detail": "115 KB"
+    },
+    {
+      "category": "StylizedArt",
+      "test": "Art PNG exists: keyart_hero_banner.png",
+      "pass": true,
+      "detail": "1724 KB"
+    },
+    {
+      "category": "PerfOptimization",
+      "test": "Decimated photo-scanned GLB exists: boulder_01_opt.glb",
+      "pass": true,
+      "detail": "2208 KB"
+    },
+    {
+      "category": "PerfOptimization",
+      "test": "Decimated photo-scanned GLB exists: dead_tree_trunk_opt.glb",
+      "pass": true,
+      "detail": "1824 KB"
+    },
+    {
+      "category": "TreeArtifactsFixed",
+      "test": "Shattered fir_sapling_opt removed from MapLoader",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "TreeArtifactsFixed",
+      "test": "Shattered fern_02_opt removed from MapLoader",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "TreeArtifactsFixed",
+      "test": "Zero shattered saplings/ferns on disk",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "DisplaySettings",
+      "test": "Resolution & Display Mode presets active",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "DisplaySettings",
+      "test": "RESOLUTION control in MainMenuUI",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "DisplaySettings",
+      "test": "RESOLUTION control in RaceQuickMenuUI",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "CloudMultiplayer",
+      "test": "Supabase 24/7 Cloud Multiplayer configured",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "CloudMultiplayer",
+      "test": "Zero service_role secret key in client",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "ReferenceUIUX",
+      "test": "Reference palette #00E5FF & #DFFF00 in MainMenuUI",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "ReferenceUIUX",
+      "test": "Reference palette #00E5FF & #DFFF00 in RaceQuickMenuUI",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "WorldTour2026",
+      "test": "TrackGuardrailBuilder.gd exists",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "WorldTour2026",
+      "test": "GraphicsQualityManager.gd exists",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "WorldTour2026",
+      "test": "Launch_Ultra_RTX_ForwardPlus.bat exists",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "WorldTour2026",
+      "test": "ASSETS_LICENSES.md logs Poly Haven CC0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Obstacles",
+      "test": "Mega kicker ramp launched airtime (>= 0.42s)",
+      "pass": true,
+      "detail": "air=1.45 s"
+    },
+    {
+      "category": "Obstacles",
+      "test": "Mega kicker ramp zero snag crash",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "PedalSprint",
+      "test": "High-speed pedaling spins crank (>= 2.0 rad)",
+      "pass": true,
+      "detail": "d=5.95 rad"
+    },
+    {
+      "category": "PedalSprint",
+      "test": "Sprint speed exceeds normal pedal (+3 km/h)",
+      "pass": true,
+      "detail": "spr=90.81 vs nrm=78.16"
+    },
+    {
+      "category": "PedalSprint",
+      "test": "Standing SPRINT_PEDAL anim engaged",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Stamina",
+      "test": "Sprint drains stamina (< 85%)",
+      "pass": true,
+      "detail": "stam=78.0%"
+    },
+    {
+      "category": "Stamina",
+      "test": "Coasting regenerates stamina (+6%)",
+      "pass": true,
+      "detail": "regen=98.2% vs post=78.0%"
+    },
+    {
+      "category": "Stamina",
+      "test": "Exhaustion locks sprint at 0%",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Stamina",
+      "test": "HUD Sprint button activates sprint & drains",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "NPCRacing",
+      "test": "5 randomized AI rival bikers spawned",
+      "pass": true,
+      "detail": "npc_count=5"
+    },
+    {
+      "category": "Combat",
+      "test": "Punch/kick combat strike hits adjacent NPC",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Stunts",
+      "test": "Wheelie pitches nose up (> +10 deg)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Stunts",
+      "test": "Stoppie pitches nose down (< -8 deg)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Stunts",
+      "test": "Handbrake drift slides tail (> 6 deg)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Stunts",
+      "test": "Mid-air spin accumulates yaw (> 45 deg)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "FinishLine",
+      "test": "Does NOT trigger finish before arch (-15m)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "FinishLine",
+      "test": "Triggers finish cleanly past arch (+2.5m)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Graphics2026",
+      "test": "Shader exists: bike_clearcoat_flake.gdshader",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Graphics2026",
+      "test": "Shader exists: grass_instanced_wind.gdshader",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Graphics2026",
+      "test": "Shader exists: wheel_spin_blur.gdshader",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Graphics2026",
+      "test": "Shader exists: motion_blur_post.gdshader",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "OpenAssetsCC0",
+      "test": "Logged in ASSETS_LICENSES.md: boulder_01",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "OpenAssetsCC0",
+      "test": "Logged in ASSETS_LICENSES.md: fern_02",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "OpenAssetsCC0",
+      "test": "Logged in ASSETS_LICENSES.md: aerial_grass_rock",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "OpenAssetsCC0",
+      "test": "Logged in ASSETS_LICENSES.md: brown_mud_leaves_01",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "OpenAssetsCC0",
+      "test": "Logged in ASSETS_LICENSES.md: snow_02",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "MapsSweep",
+      "test": "All 6 maps swept",
+      "pass": true,
+      "detail": "count=6"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ARG-01: spawned on Layer-1 road (no void)",
+      "pass": true,
+      "detail": "gap=0.1876 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ARG-01: both wheels grounded at spawn",
+      "pass": true,
+      "detail": "tire_gap=0.0025 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ARG-01: trees loaded (>= 500)",
+      "pass": true,
+      "detail": "trees=1993.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ARG-01: rocks loaded (>= 100)",
+      "pass": true,
+      "detail": "rocks=155.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ARG-01: shrubs loaded (>= 200)",
+      "pass": true,
+      "detail": "shrubs=666.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ARG-01: audience populated (>= 200)",
+      "pass": true,
+      "detail": "aud=332.0 flags=38.0 tents=6.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ARG-01: finish arena grounded (zero void)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ARG-01: rocks resnapped onto terrain (> 0)",
+      "pass": true,
+      "detail": "resnapped=155.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ARG-01: tree trunk colliders (>= 500)",
+      "pass": true,
+      "detail": "tree_cols=930.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ARG-01: rock colliders == rocks",
+      "pass": true,
+      "detail": "rock_cols=155.0 vs rocks=155.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ARG-01: big obstacles grounded (>= 6)",
+      "pass": true,
+      "detail": "obs=17.0/17.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ARG-01: longer track (>= 5000m)",
+      "pass": true,
+      "detail": "len=6128.5 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ARG-01: rich curves (>= 800 deg)",
+      "pass": true,
+      "detail": "turns=1128.5 deg"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ARG-01: soft & hard guardrails populated",
+      "pass": true,
+      "detail": "soft=961.0 hard=602.0"
+    },
+    {
+      "category": "RoadClearance",
+      "test": "MAP-ARG-01: zero trees/rocks/flora intruding on road",
+      "pass": true,
+      "detail": "intrusions=0.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BGD-02: spawned on Layer-1 road (no void)",
+      "pass": true,
+      "detail": "gap=0.2046 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BGD-02: both wheels grounded at spawn",
+      "pass": true,
+      "detail": "tire_gap=0.0021 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BGD-02: trees loaded (>= 500)",
+      "pass": true,
+      "detail": "trees=2258.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BGD-02: rocks loaded (>= 100)",
+      "pass": true,
+      "detail": "rocks=145.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BGD-02: shrubs loaded (>= 200)",
+      "pass": true,
+      "detail": "shrubs=661.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BGD-02: audience populated (>= 200)",
+      "pass": true,
+      "detail": "aud=265.0 flags=32.0 tents=6.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BGD-02: finish arena grounded (zero void)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BGD-02: rocks resnapped onto terrain (> 0)",
+      "pass": true,
+      "detail": "resnapped=145.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BGD-02: tree trunk colliders (>= 500)",
+      "pass": true,
+      "detail": "tree_cols=818.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BGD-02: rock colliders == rocks",
+      "pass": true,
+      "detail": "rock_cols=145.0 vs rocks=145.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BGD-02: big obstacles grounded (>= 6)",
+      "pass": true,
+      "detail": "obs=16.0/16.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BGD-02: longer track (>= 5000m)",
+      "pass": true,
+      "detail": "len=5271.6 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BGD-02: rich curves (>= 800 deg)",
+      "pass": true,
+      "detail": "turns=1077.9 deg"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BGD-02: soft & hard guardrails populated",
+      "pass": true,
+      "detail": "soft=1024.0 hard=327.0"
+    },
+    {
+      "category": "RoadClearance",
+      "test": "MAP-BGD-02: zero trees/rocks/flora intruding on road",
+      "pass": true,
+      "detail": "intrusions=0.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BRA-03: spawned on Layer-1 road (no void)",
+      "pass": true,
+      "detail": "gap=0.1852 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BRA-03: both wheels grounded at spawn",
+      "pass": true,
+      "detail": "tire_gap=0.0026 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BRA-03: trees loaded (>= 500)",
+      "pass": true,
+      "detail": "trees=2128.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BRA-03: rocks loaded (>= 100)",
+      "pass": true,
+      "detail": "rocks=164.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BRA-03: shrubs loaded (>= 200)",
+      "pass": true,
+      "detail": "shrubs=664.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BRA-03: audience populated (>= 200)",
+      "pass": true,
+      "detail": "aud=360.0 flags=46.0 tents=8.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BRA-03: finish arena grounded (zero void)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BRA-03: rocks resnapped onto terrain (> 0)",
+      "pass": true,
+      "detail": "resnapped=164.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BRA-03: tree trunk colliders (>= 500)",
+      "pass": true,
+      "detail": "tree_cols=971.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BRA-03: rock colliders == rocks",
+      "pass": true,
+      "detail": "rock_cols=164.0 vs rocks=164.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BRA-03: big obstacles grounded (>= 6)",
+      "pass": true,
+      "detail": "obs=19.0/19.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BRA-03: longer track (>= 5000m)",
+      "pass": true,
+      "detail": "len=6519.1 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BRA-03: rich curves (>= 800 deg)",
+      "pass": true,
+      "detail": "turns=839.1 deg"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-BRA-03: soft & hard guardrails populated",
+      "pass": true,
+      "detail": "soft=996.0 hard=636.0"
+    },
+    {
+      "category": "RoadClearance",
+      "test": "MAP-BRA-03: zero trees/rocks/flora intruding on road",
+      "pass": true,
+      "detail": "intrusions=0.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-IND-04: spawned on Layer-1 road (no void)",
+      "pass": true,
+      "detail": "gap=0.296 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-IND-04: both wheels grounded at spawn",
+      "pass": true,
+      "detail": "tire_gap=0.0028 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-IND-04: trees loaded (>= 500)",
+      "pass": true,
+      "detail": "trees=2066.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-IND-04: rocks loaded (>= 100)",
+      "pass": true,
+      "detail": "rocks=150.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-IND-04: shrubs loaded (>= 200)",
+      "pass": true,
+      "detail": "shrubs=673.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-IND-04: audience populated (>= 200)",
+      "pass": true,
+      "detail": "aud=250.0 flags=24.0 tents=4.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-IND-04: finish arena grounded (zero void)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-IND-04: rocks resnapped onto terrain (> 0)",
+      "pass": true,
+      "detail": "resnapped=150.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-IND-04: tree trunk colliders (>= 500)",
+      "pass": true,
+      "detail": "tree_cols=860.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-IND-04: rock colliders == rocks",
+      "pass": true,
+      "detail": "rock_cols=150.0 vs rocks=150.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-IND-04: big obstacles grounded (>= 6)",
+      "pass": true,
+      "detail": "obs=19.0/19.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-IND-04: longer track (>= 5000m)",
+      "pass": true,
+      "detail": "len=7239.3 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-IND-04: rich curves (>= 800 deg)",
+      "pass": true,
+      "detail": "turns=851.6 deg"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-IND-04: soft & hard guardrails populated",
+      "pass": true,
+      "detail": "soft=1223.0 hard=549.0"
+    },
+    {
+      "category": "RoadClearance",
+      "test": "MAP-IND-04: zero trees/rocks/flora intruding on road",
+      "pass": true,
+      "detail": "intrusions=0.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ITA-05: spawned on Layer-1 road (no void)",
+      "pass": true,
+      "detail": "gap=0.1852 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ITA-05: both wheels grounded at spawn",
+      "pass": true,
+      "detail": "tire_gap=0.0025 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ITA-05: trees loaded (>= 500)",
+      "pass": true,
+      "detail": "trees=1929.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ITA-05: rocks loaded (>= 100)",
+      "pass": true,
+      "detail": "rocks=185.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ITA-05: shrubs loaded (>= 200)",
+      "pass": true,
+      "detail": "shrubs=670.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ITA-05: audience populated (>= 200)",
+      "pass": true,
+      "detail": "aud=342.0 flags=38.0 tents=6.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ITA-05: finish arena grounded (zero void)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ITA-05: rocks resnapped onto terrain (> 0)",
+      "pass": true,
+      "detail": "resnapped=185.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ITA-05: tree trunk colliders (>= 500)",
+      "pass": true,
+      "detail": "tree_cols=818.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ITA-05: rock colliders == rocks",
+      "pass": true,
+      "detail": "rock_cols=185.0 vs rocks=185.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ITA-05: big obstacles grounded (>= 6)",
+      "pass": true,
+      "detail": "obs=17.0/17.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ITA-05: longer track (>= 5000m)",
+      "pass": true,
+      "detail": "len=5833.2 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ITA-05: rich curves (>= 800 deg)",
+      "pass": true,
+      "detail": "turns=1232.0 deg"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ITA-05: soft & hard guardrails populated",
+      "pass": true,
+      "detail": "soft=789.0 hard=729.0"
+    },
+    {
+      "category": "RoadClearance",
+      "test": "MAP-ITA-05: zero trees/rocks/flora intruding on road",
+      "pass": true,
+      "detail": "intrusions=0.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ENG-06: spawned on Layer-1 road (no void)",
+      "pass": true,
+      "detail": "gap=0.1895 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ENG-06: both wheels grounded at spawn",
+      "pass": true,
+      "detail": "tire_gap=0.0024 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ENG-06: trees loaded (>= 500)",
+      "pass": true,
+      "detail": "trees=1925.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ENG-06: rocks loaded (>= 100)",
+      "pass": true,
+      "detail": "rocks=174.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ENG-06: shrubs loaded (>= 200)",
+      "pass": true,
+      "detail": "shrubs=673.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ENG-06: audience populated (>= 200)",
+      "pass": true,
+      "detail": "aud=288.0 flags=34.0 tents=6.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ENG-06: finish arena grounded (zero void)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ENG-06: rocks resnapped onto terrain (> 0)",
+      "pass": true,
+      "detail": "resnapped=174.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ENG-06: tree trunk colliders (>= 500)",
+      "pass": true,
+      "detail": "tree_cols=922.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ENG-06: rock colliders == rocks",
+      "pass": true,
+      "detail": "rock_cols=174.0 vs rocks=174.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ENG-06: big obstacles grounded (>= 6)",
+      "pass": true,
+      "detail": "obs=16.0/16.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ENG-06: longer track (>= 5000m)",
+      "pass": true,
+      "detail": "len=5519.7 m"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ENG-06: rich curves (>= 800 deg)",
+      "pass": true,
+      "detail": "turns=980.3 deg"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "MAP-ENG-06: soft & hard guardrails populated",
+      "pass": true,
+      "detail": "soft=872.0 hard=576.0"
+    },
+    {
+      "category": "RoadClearance",
+      "test": "MAP-ENG-06: zero trees/rocks/flora intruding on road",
+      "pass": true,
+      "detail": "intrusions=0.0"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "Distinct track lengths across maps (>= 5)",
+      "pass": true,
+      "detail": "lengths=[5270.0, 5520.0, 5830.0, 6130.0, 6520.0, 7240.0]"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "Distinct default weather across maps (>= 3)",
+      "pass": true,
+      "detail": "weathers=['alpine_snow', 'clear', 'overcast', 'valley_fog', 'wet_mud']"
+    },
+    {
+      "category": "MapsSweep",
+      "test": "Organic varied audience counts per map (>= 4 distinct)",
+      "pass": true,
+      "detail": "counts=[250.0, 265.0, 288.0, 332.0, 342.0, 360.0]"
+    },
+    {
+      "category": "DominationPolish",
+      "test": "Distinct per-map cinematic color grades (6/6)",
+      "pass": true,
+      "detail": "grades=['Cold Himalayan Summit Cinema', 'Dolomite Warm Limestone & Storm', 'Moody Lake District Wet Slate', 'Patagonian Golden Alpine', 'Tropical Emerald & Laterite Film', 'Vibrant Sun-Drenched Freeride']"
+    },
+    {
+      "category": "DominationPolish",
+      "test": "Distinct per-map White Balance Kelvin (>= 5)",
+      "pass": true,
+      "detail": "wb_k=[5300.0, 5450.0, 5750.0, 5950.0, 6550.0, 6800.0]"
+    },
+    {
+      "category": "Graphics2026",
+      "test": "ACES Filmic tonemapping enabled",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Graphics2026",
+      "test": "Cool sky ambient bounce active",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Graphics2026",
+      "test": "Height valley fog & 3D mist active",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Graphics2026",
+      "test": "Volumetric cloud sky shader active",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Graphics2026",
+      "test": "Glow HDR threshold (>= 1.05)",
+      "pass": true,
+      "detail": "thr=1.05"
+    },
+    {
+      "category": "Graphics2026",
+      "test": "Sun shadows 4 parallel splits",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Graphics2026",
+      "test": "Structure lights (>= 6)",
+      "pass": true,
+      "detail": "lights=23"
+    },
+    {
+      "category": "Graphics2026",
+      "test": "Volumetric god-ray light beams (>= 3)",
+      "pass": true,
+      "detail": "beams=9"
+    },
+    {
+      "category": "Graphics2026",
+      "test": "Multi-layer PBR terrain & road shaders",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "Graphics2026",
+      "test": "Towering trees max height (>= 18m)",
+      "pass": true,
+      "detail": "max_h=38.9 m"
+    },
+    {
+      "category": "Graphics2026",
+      "test": "Rider PBR materials upgraded (>= 6)",
+      "pass": true,
+      "detail": "count=11"
+    },
+    {
+      "category": "Graphics2026",
+      "test": "Bike PBR materials upgraded (>= 8)",
+      "pass": true,
+      "detail": "count=39"
+    },
+    {
+      "category": "Screenshots",
+      "test": "All 8 screenshots recorded",
+      "pass": true,
+      "detail": "count=8"
+    },
+    {
+      "category": "Screenshots",
+      "test": "Valid PNG: 01_riding_side_ortho.png",
+      "pass": true,
+      "detail": "836 KB"
+    },
+    {
+      "category": "Screenshots",
+      "test": "Valid PNG: 02_cockpit_grip_braking.png",
+      "pass": true,
+      "detail": "796 KB"
+    },
+    {
+      "category": "Screenshots",
+      "test": "Valid PNG: 03_startline_straddle.png",
+      "pass": true,
+      "detail": "805 KB"
+    },
+    {
+      "category": "Screenshots",
+      "test": "Valid PNG: 04_downhill_riding_mud_puddles.png",
+      "pass": true,
+      "detail": "623 KB"
+    },
+    {
+      "category": "Screenshots",
+      "test": "Valid PNG: 05_airborne_whip_jump.png",
+      "pass": true,
+      "detail": "781 KB"
+    },
+    {
+      "category": "Screenshots",
+      "test": "Valid PNG: 06_offbike_walk_push.png",
+      "pass": true,
+      "detail": "755 KB"
+    },
+    {
+      "category": "Screenshots",
+      "test": "Valid PNG: 07_crash_ragdoll_tumble.png",
+      "pass": true,
+      "detail": "670 KB"
+    },
+    {
+      "category": "Screenshots",
+      "test": "Valid PNG: 08_podium_victory_snow.png",
+      "pass": true,
+      "detail": "397 KB"
+    },
+    {
+      "category": "WorldShots",
+      "test": "All 9 world/UI/contact shots recorded",
+      "pass": true,
+      "detail": "count=9"
+    },
+    {
+      "category": "WorldShots",
+      "test": "Valid PNG: map_01_ARG.png",
+      "pass": true,
+      "detail": "720 KB"
+    },
+    {
+      "category": "WorldShots",
+      "test": "Valid PNG: map_02_BGD.png",
+      "pass": true,
+      "detail": "830 KB"
+    },
+    {
+      "category": "WorldShots",
+      "test": "Valid PNG: map_03_BRA.png",
+      "pass": true,
+      "detail": "765 KB"
+    },
+    {
+      "category": "WorldShots",
+      "test": "Valid PNG: map_04_IND.png",
+      "pass": true,
+      "detail": "777 KB"
+    },
+    {
+      "category": "WorldShots",
+      "test": "Valid PNG: map_05_ITA.png",
+      "pass": true,
+      "detail": "675 KB"
+    },
+    {
+      "category": "WorldShots",
+      "test": "Valid PNG: map_06_ENG.png",
+      "pass": true,
+      "detail": "689 KB"
+    },
+    {
+      "category": "WorldShots",
+      "test": "Valid PNG: 09_finish_arena_audience.png",
+      "pass": true,
+      "detail": "448 KB"
+    },
+    {
+      "category": "WorldShots",
+      "test": "Valid PNG: 10_contact_closeup_tires_boots.png",
+      "pass": true,
+      "detail": "731 KB"
+    },
+    {
+      "category": "WorldShots",
+      "test": "Valid PNG: 11_weather_ui_switch.png",
+      "pass": true,
+      "detail": "338 KB"
+    },
+    {
+      "category": "MidTrackShots",
+      "test": "All 6 mid-track shots recorded",
+      "pass": true,
+      "detail": "count=6"
+    },
+    {
+      "category": "MidTrackShots",
+      "test": "Valid PNG: mid_01_ARG.png",
+      "pass": true,
+      "detail": "848 KB"
+    },
+    {
+      "category": "MidTrackShots",
+      "test": "Valid PNG: mid_02_BGD.png",
+      "pass": true,
+      "detail": "805 KB"
+    },
+    {
+      "category": "MidTrackShots",
+      "test": "Valid PNG: mid_03_BRA.png",
+      "pass": true,
+      "detail": "753 KB"
+    },
+    {
+      "category": "MidTrackShots",
+      "test": "Valid PNG: mid_04_IND.png",
+      "pass": true,
+      "detail": "556 KB"
+    },
+    {
+      "category": "MidTrackShots",
+      "test": "Valid PNG: mid_05_ITA.png",
+      "pass": true,
+      "detail": "742 KB"
+    },
+    {
+      "category": "MidTrackShots",
+      "test": "Valid PNG: mid_06_ENG.png",
+      "pass": true,
+      "detail": "675 KB"
+    },
+    {
+      "category": "Screenshots",
+      "test": "INTERACTION_PHYSICS_SHOWCASE.png exists",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "WorldShots",
+      "test": "WORLD_BIOMES_AUDIENCE_SHOWCASE.png exists",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "MidTrackShots",
+      "test": "MIDTRACK_BIOMES_SHOWCASE.png exists",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "category": "CodeQuality",
+      "test": "No deprecated API in DownhillBikePhysics.gd",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

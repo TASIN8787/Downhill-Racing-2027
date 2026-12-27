@@ -1,0 +1,100 @@
+{
+  "glb_path": "C:\\Antigravity\\Downhill Racing 2027\\Assets\\Vehicles\\BIKE-001_pessi_penlassino\\BIKE-001_pessi_penlassino.glb",
+  "all_ok": true,
+  "godot_import_ok": true,
+  "godot_details": {
+    "ok": true,
+    "returncode": 0,
+    "error_count": 0,
+    "errors": []
+  },
+  "metrics": {
+    "file_size_mb": 15.87,
+    "triangles": 73500,
+    "materials": 13,
+    "textures": 24,
+    "joints": 11,
+    "max_influences": 1,
+    "length_m": 1.999,
+    "height_m": 1.086,
+    "width_m": 0.814,
+    "min_y": 0,
+    "x_mid": 0.0,
+    "lod1": {
+      "tris": 23256,
+      "joints": 11,
+      "max_influences": 1,
+      "file_size_mb": 8.49,
+      "godot_ok": true
+    },
+    "lod2": {
+      "tris": 5474,
+      "joints": 11,
+      "max_influences": 1,
+      "file_size_mb": 5.13,
+      "godot_ok": true
+    }
+  },
+  "checks": [
+    {
+      "name": "GLB Version",
+      "ok": true,
+      "detail": "v2 (15.87 MB)"
+    },
+    {
+      "name": "Triangles (LOD0)",
+      "ok": true,
+      "detail": "73,500 (LOD0 pro DH mechanical)"
+    },
+    {
+      "name": "Materials",
+      "ok": true,
+      "detail": "13 PBR materials"
+    },
+    {
+      "name": "Textures",
+      "ok": true,
+      "detail": "24 embedded maps"
+    },
+    {
+      "name": "Vehicle Rig",
+      "ok": true,
+      "detail": "11 articulated DH vehicle bones"
+    },
+    {
+      "name": "Max Weights",
+      "ok": true,
+      "detail": "1 / vertex (max 4)"
+    },
+    {
+      "name": "Length (Z)",
+      "ok": true,
+      "detail": "1.999 m"
+    },
+    {
+      "name": "Height (+Y)",
+      "ok": true,
+      "detail": "1.086 m (bar width 0.814 m)"
+    },
+    {
+      "name": "Ground Y=0",
+      "ok": true,
+      "detail": "min_y = +0.0000 m"
+    },
+    {
+      "name": "Godot 4.8 Import",
+      "ok": true,
+      "detail": "rc=0, errs=0"
+    },
+    {
+      "name": "LOD1 Mesh",
+      "ok": true,
+      "detail": "23,256 tris, 11b, maxW=1, 8.49MB, godot=OK"
+    },
+    {
+      "name": "LOD2 Mesh",
+      "ok": true,
+      "detail": "5,474 tris, 11b, maxW=1, 5.13MB, godot=OK"
+    }
+  ]
+}

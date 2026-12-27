@@ -1,0 +1,419 @@
+class_name NPCRacer
+extends Node3D
+
+## Lightweight AI Downhill Rival Racer (LOD1 rider + LOD1 bike, shadowless, distance-throttled IK).
+## Races along track waypoints with lane offsets, hairpin braking, pedaling/coasting crank sync,
+## bike-to-bike bump physics against the player, and combat hit / takedown reactions!
+
+signal finished(npc: NPCRacer, finish_time_sec: float)
+signal ai_struck_player(npc_name: String, side: float, heavy: bool)
+
+const R_WHEEL: float = 0.36
+
+var display_name: String = "Rival"
+var char_slug: String = ""
+var bike_slug: String = ""
+var char_idx: int = 1
+var bike_idx: int = 1
+var base_speed_mps: float = 20.5
+var lane_offset_m: float = 0.0
+
+var bike_pivot: Node3D
+var bike_driver: BikeRigDriver
+var rider_pivot: Node3D
+var rider_anim: RiderAnimationController
+
+var current_wp_idx: int = 4
+var progress_01: float = 0.0
+var speed_mps: float = 0.0
+var yaw_rad: float = 0.0
+var pitch_rad: float = 0.0
+var visual_roll_rad: float = 0.0
+var crank_rad: float = 0.0
+var wheel_rad: float = 0.0
+var is_racing: bool = false
+var is_finished: bool = false
+var finish_time_sec: float = 0.0
+
+var stun_timer: float = 0.0
+var wobble_roll: float = 0.0
+var _frame_tick: int = 0
+var _bump_cooldown: float = 0.0
+var _attack_cd: float = 3.0
+var _sprint_timer: float = 0.0
+var _sprint_cd: float = 3.5
+var _overtake_bias: float = 0.0
+var _air_y: float = 0.0
+var _air_vy: float = 0.0
+var _ground_y_smooth: float = 0.0
+var _has_ground_y: bool = false
+var _ray_g: PhysicsRayQueryParameters3D
+
+func setup(c_idx: int, b_idx: int, d_name: String, lane_m: float, base_spd: float) -> void:
+	char_idx = posmod(c_idx, RiderAnimationController.CHAR_SLUGS.size())
+	bike_idx = posmod(b_idx, BikeRigDriver.BIKE_SLUGS.size())
+	char_slug = RiderAnimationController.CHAR_SLUGS[char_idx]
+	bike_slug = BikeRigDriver.BIKE_SLUGS[bike_idx]
+	display_name = d_name
+	lane_offset_m = lane_m
+	base_speed_mps = base_spd
+	name = "NPC_" + char_slug
+
+	bike_pivot = Node3D.new()
+	bike_pivot.name = "NPCBikePivot"
+	bike_pivot.rotation.y = PI # glTF +Z fwd -> Godot -Z fwd
+	add_child(bike_pivot)
+
+	bike_driver = BikeRigDriver.new()
+	bike_driver.name = "NPCBikeDriver"
+	bike_pivot.add_child(bike_driver)
+	bike_driver.load_bike(bike_slug, true)
+
+	rider_pivot = Node3D.new()
+	rider_pivot.name = "NPCRiderPivot"
+	rider_pivot.rotation.y = PI
+	add_child(rider_pivot)
+
+	rider_anim = RiderAnimationController.new()
+	rider_anim.name = "NPCRiderAnim"
+	rider_pivot.add_child(rider_anim)
+	rider_anim.load_character(char_slug, true)
+
+	_apply_perf_flags(self)
+
+	_ray_g = PhysicsRayQueryParameters3D.new()
+	_ray_g.collision_mask = 1 | 2
+	_ray_g.hit_from_inside = true
+
+func _apply_perf_flags(root_node: Node) -> void:
+	var stack: Array[Node] = [root_node]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is GeometryInstance3D:
+			var gi := n as GeometryInstance3D
+			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			gi.visibility_range_end = 180.0
+			gi.visibility_range_end_margin = 16.0
+		for ch in n.get_children():
+			stack.append(ch)
+
+func place_at_waypoint(map_loader: MapLoader, wp_idx: int, lateral_m: float, back_m: float = 0.0) -> void:
+	var wps: Array = map_loader.current_track_data.get("waypoints", [])
+	if wps.is_empty():
+		return
+	current_wp_idx = clampi(wp_idx, 0, wps.size() - 1)
+	var pose: Dictionary = map_loader.get_waypoint_pose(current_wp_idx)
+	var pose_n: Dictionary = map_loader.get_waypoint_pose(mini(current_wp_idx + 1, wps.size() - 1))
+	var p0: Vector3 = pose["pos"] as Vector3
+	var p1: Vector3 = pose_n["pos"] as Vector3
+	var fwd: Vector3 = p1 - p0
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.01:
+		fwd = pose["fwd"] as Vector3
+		fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length_squared() > 0.01 else Vector3.FORWARD
+	var right: Vector3 = fwd.cross(Vector3.UP).normalized()
+	var wp_pos: Vector3 = p0 + right * lateral_m - fwd * back_m
+	wp_pos.y = _sample_ground_y(wp_pos)
+	yaw_rad = atan2(-fwd.x, -fwd.z)
+	pitch_rad = asin(clampf((p1 - p0).normalized().y, -0.45, 0.45)) if (p1 - p0).length_squared() > 0.01 else 0.0
+	visual_roll_rad = 0.0
+	wobble_roll = 0.0
+	stun_timer = 0.0
+	speed_mps = 0.0
+	_attack_cd = randf_range(2.6, 4.5)
+	_sprint_timer = 0.0
+	_sprint_cd = randf_range(2.0, 5.0)
+	_overtake_bias = 0.0
+	_air_y = 0.0
+	_air_vy = 0.0
+	_ground_y_smooth = wp_pos.y
+	_has_ground_y = true
+	is_finished = false
+	finish_time_sec = 0.0
+	progress_01 = float(current_wp_idx) / maxf(1.0, float(wps.size() - 1))
+	global_transform = Transform3D(Basis(Vector3.UP, yaw_rad) * Basis(Vector3.RIGHT, pitch_rad), wp_pos)
+	if bike_driver != null:
+		bike_driver.apply_mechanical_state(0.0, 0.02, 0.12, wheel_rad, wheel_rad, crank_rad)
+	if rider_anim != null:
+		rider_anim.set_state(RiderAnimationController.AnimState.START_STRADDLE)
+		rider_anim.update_pose(0.45, bike_driver, {"speed_mps": 0.0, "crank_rad": crank_rad})
+		rider_anim.update_pose(0.45, bike_driver, {"speed_mps": 0.0, "crank_rad": crank_rad})
+	reset_physics_interpolation()
+
+func _sample_ground_y(world_pos: Vector3) -> float:
+	if not is_inside_tree() or _ray_g == null:
+		return world_pos.y
+	var sp := get_world_3d().direct_space_state
+	_ray_g.from = world_pos + Vector3(0.0, 28.0, 0.0)
+	_ray_g.to = world_pos + Vector3(0.0, -32.0, 0.0)
+	var hit := sp.intersect_ray(_ray_g)
+	if not hit.is_empty():
+		return (hit["position"] as Vector3).y
+	return world_pos.y
+
+func _sample_ground_y_fast(world_pos: Vector3, map_loader: MapLoader, player_dist: float, delta: float) -> float:
+	# 75% raycast reduction: linear waypoint interpolation when far from player (>55m),
+	# and 30Hz Jolt raycast + smooth lerp when near player!
+	if player_dist > 55.0:
+		var wps: Array = map_loader.current_track_data.get("waypoints", [])
+		if wps.size() >= 2:
+			var p0: Vector3 = map_loader.get_waypoint_pose(current_wp_idx)["pos"] as Vector3
+			var p1: Vector3 = map_loader.get_waypoint_pose(mini(current_wp_idx + 1, wps.size() - 1))["pos"] as Vector3
+			var seg := Vector2(p1.x - p0.x, p1.z - p0.z)
+			var seg_len2: float = maxf(0.01, seg.length_squared())
+			var t: float = clampf(Vector2(world_pos.x - p0.x, world_pos.z - p0.z).dot(seg) / seg_len2, 0.0, 1.0)
+			var interp_y: float = lerpf(p0.y, p1.y, t)
+			_ground_y_smooth = interp_y if not _has_ground_y else lerpf(_ground_y_smooth, interp_y, 1.0 - exp(-12.0 * delta))
+			_has_ground_y = true
+			return _ground_y_smooth
+	if (not _has_ground_y) or (_frame_tick % 2 == 0):
+		var sampled: float = _sample_ground_y(world_pos)
+		_ground_y_smooth = sampled if not _has_ground_y else lerpf(_ground_y_smooth, sampled, 0.72)
+		_has_ground_y = true
+	return _ground_y_smooth
+
+func execute_attack_on_player(player_bike: DownhillBikePhysics, side_to_player: float, is_heavy: bool) -> Dictionary:
+	var sgn: float = 1.0 if side_to_player >= 0.0 else -1.0
+	var kind: String = ("kick_r" if sgn > 0.0 else "kick_l") if is_heavy else ("punch_r" if sgn > 0.0 else "punch_l")
+	if rider_anim != null:
+		rider_anim.trigger_combat_attack(kind)
+	if player_bike != null and not player_bike.is_crashed:
+		var push_dir: Vector3 = global_transform.basis.x * sgn
+		push_dir.y = 0.0
+		if push_dir.length_squared() > 0.001:
+			push_dir = push_dir.normalized()
+		player_bike.apply_external_bump(
+			push_dir,
+			0.55 if is_heavy else 0.38,
+			-sgn * (3.6 if is_heavy else 2.5),
+			0.84 if is_heavy else 0.91
+		)
+	_attack_cd = randf_range(3.2, 5.2)
+	emit_signal("ai_struck_player", display_name, -sgn, is_heavy)
+	return {"hit": true, "npc": display_name, "kind": kind, "heavy": is_heavy}
+
+func receive_combat_hit(push_dir: Vector3, heavy: bool = false) -> void:
+	var pd := Vector3(push_dir.x, 0.0, push_dir.z)
+	if pd.length_squared() > 0.001:
+		pd = pd.normalized()
+		global_position += pd * (0.95 if heavy else 0.65)
+	stun_timer = 1.6 if heavy else 1.05
+	wobble_roll = signf(randf_range(-1.0, 1.0)) * deg_to_rad(28.0 if heavy else 20.0)
+	speed_mps *= (0.42 if heavy else 0.58)
+	if rider_anim != null:
+		rider_anim.trigger_hit_react(signf(pd.dot(global_transform.basis.x)))
+		rider_anim.set_state(RiderAnimationController.AnimState.HARD_BRAKING)
+
+func add_overtake_nudge(delta_lat: float) -> void:
+	_overtake_bias = clampf(_overtake_bias + delta_lat, -2.8, 2.8)
+
+func step_ai(delta: float, map_loader: MapLoader, player_bike: DownhillBikePhysics, race_elapsed_s: float, player_prog: float = -1.0) -> void:
+	_frame_tick += 1
+	if _bump_cooldown > 0.0:
+		_bump_cooldown -= delta
+	if _attack_cd > 0.0:
+		_attack_cd -= delta
+	if _sprint_cd > 0.0:
+		_sprint_cd -= delta
+	if _sprint_timer > 0.0:
+		_sprint_timer = maxf(0.0, _sprint_timer - delta)
+	_overtake_bias = lerpf(_overtake_bias, 0.0, 1.0 - exp(-1.8 * delta))
+	if map_loader == null:
+		return
+	var wps: Array = map_loader.current_track_data.get("waypoints", [])
+	if wps.size() < 4:
+		return
+
+	if not is_racing:
+		# Still idle-breathe on the starting grid during 3-2-1 countdown
+		if _frame_tick % 4 == 0 and rider_anim != null:
+			rider_anim.update_pose(delta * 4.0, bike_driver, {"speed_mps": 0.0, "crank_rad": crank_rad})
+		return
+
+	if stun_timer > 0.0:
+		stun_timer = maxf(0.0, stun_timer - delta)
+	wobble_roll = lerpf(wobble_roll, 0.0, 1.0 - exp(-5.0 * delta))
+
+	# Estimate player distance up front to enable 75% raycast reduction!
+	var player_dist: float = 999.0
+	if player_bike != null:
+		var dp0: Vector3 = global_position - player_bike.global_position
+		player_dist = Vector2(dp0.x, dp0.z).length()
+
+	# Look ahead along track spline for apex cutting, lane guidance & hairpin braking
+	var tgt_wi: int = mini(current_wp_idx + 2, wps.size() - 1)
+	var look_wi: int = mini(current_wp_idx + 6, wps.size() - 1)
+	var cur_pose: Dictionary = map_loader.get_waypoint_pose(current_wp_idx)
+	var tgt_pose: Dictionary = map_loader.get_waypoint_pose(tgt_wi)
+	var far_pose: Dictionary = map_loader.get_waypoint_pose(look_wi)
+
+	var half_w: float = float(tgt_pose.get("half_w", 6.5))
+	var t_fwd: Vector3 = tgt_pose["fwd"] as Vector3
+	t_fwd.y = 0.0
+	t_fwd = t_fwd.normalized() if t_fwd.length_squared() > 0.01 else Vector3.FORWARD
+	var f_fwd: Vector3 = far_pose["fwd"] as Vector3
+	f_fwd.y = 0.0
+	f_fwd = f_fwd.normalized() if f_fwd.length_squared() > 0.01 else t_fwd
+	var t_rgt: Vector3 = t_fwd.cross(Vector3.UP).normalized()
+
+	# Smart apex cutting: shift toward the inside of upcoming turns!
+	var turn_ang: float = absf(t_fwd.angle_to(f_fwd))
+	var turn_cross_y: float = t_fwd.cross(f_fwd).y
+	var apex_shift: float = 0.0
+	if turn_ang > 0.10:
+		# turn_cross_y > 0 means turning left (-t_rgt), < 0 means turning right (+t_rgt)
+		apex_shift = -signf(turn_cross_y) * minf(turn_ang / 0.65, 1.0) * half_w * 0.42
+
+	# Overtake player cleanly if directly behind player!
+	if player_bike != null and player_dist < 7.5 and not is_finished:
+		var rel_pl: Vector3 = player_bike.global_position - global_position
+		var ahead_d: float = rel_pl.dot(t_fwd)
+		var lat_d: float = rel_pl.dot(t_rgt)
+		if ahead_d > 0.8 and ahead_d < 7.0 and absf(lat_d) < 1.8:
+			_overtake_bias = lerpf(_overtake_bias, -signf(lat_d if absf(lat_d) > 0.1 else 1.0) * 2.1, 1.0 - exp(-5.0 * delta))
+
+	var eff_lane: float = clampf(lane_offset_m + apex_shift + _overtake_bias, -half_w * 0.62, half_w * 0.62)
+	var target_pt: Vector3 = (tgt_pose["pos"] as Vector3) + t_rgt * eff_lane
+
+	# Straightaway sprint bursts!
+	if _sprint_timer <= 0.0 and _sprint_cd <= 0.0 and turn_ang < 0.14 and stun_timer <= 0.0 and not is_finished:
+		_sprint_timer = randf_range(2.2, 3.6)
+		_sprint_cd = randf_range(5.5, 9.5)
+
+	# Smarter, faster downhill racing pace + competitive rubber-banding!
+	var slope_s: float = clampf(-(cur_pose["fwd"] as Vector3).y, -0.4, 0.55)
+	var rubber_mult: float = 1.0
+	if player_prog >= 0.0 and not is_finished:
+		var d_prog: float = progress_01 - player_prog
+		if d_prog < -0.012:
+			rubber_mult = 1.0 + clampf((-d_prog - 0.012) * 3.8, 0.0, 0.22)
+		elif d_prog > 0.025:
+			rubber_mult = 1.0 - clampf((d_prog - 0.025) * 2.2, 0.0, 0.10)
+
+	var sprint_bonus: float = 2.8 if _sprint_timer > 0.0 else 0.0
+	var desired_spd: float = (base_speed_mps + slope_s * 14.0 + sprint_bonus) * rubber_mult - clampf(turn_ang / 0.90, 0.0, 1.0) * 5.8
+	if stun_timer > 0.0:
+		desired_spd *= 0.48
+	if is_finished:
+		desired_spd = maxf(0.0, speed_mps - 4.0 * delta)
+	desired_spd = clampf(desired_spd, 5.5 if not is_finished else 0.0, 29.5)
+	speed_mps = lerpf(speed_mps, desired_spd, 1.0 - exp(-3.4 * delta))
+
+	# Advance along XZ toward target_pt
+	var to_t: Vector3 = target_pt - global_position
+	to_t.y = 0.0
+	var dist_xz: float = to_t.length()
+	var move_dir: Vector3 = to_t / maxf(dist_xz, 0.01)
+	var desired_yaw: float = atan2(-move_dir.x, -move_dir.z)
+	var dyaw: float = wrapf(desired_yaw - yaw_rad, -PI, PI)
+	yaw_rad = wrapf(yaw_rad + clampf(dyaw, -2.8 * delta, 2.8 * delta), -PI, PI)
+	var flat_fwd := Vector3(-sin(yaw_rad), 0.0, -cos(yaw_rad))
+	var next_p: Vector3 = global_position + flat_fwd * (speed_mps * delta)
+	var prev_gy: float = _ground_y_smooth if _has_ground_y else global_position.y
+	var ground_y: float = _sample_ground_y_fast(next_p, map_loader, player_dist, delta)
+
+	# Ramp & crest hop arc physics!
+	var step_slope: float = (ground_y - prev_gy) / maxf(speed_mps * delta, 0.08)
+	if _air_y <= 0.01 and step_slope > 0.24 and speed_mps > 14.0 and stun_timer <= 0.0:
+		_air_vy = clampf(speed_mps * 0.22, 3.0, 5.6)
+	if _air_y > 0.0 or _air_vy > 0.0:
+		_air_y += _air_vy * delta
+		_air_vy -= 16.5 * delta
+		if _air_y <= 0.0:
+			_air_y = 0.0
+			_air_vy = 0.0
+	next_p.y = ground_y + _air_y
+
+	# Advance waypoint pointer monotonically
+	while current_wp_idx < wps.size() - 2:
+		var wp_p: Vector3 = map_loader.get_waypoint_pose(current_wp_idx)["pos"] as Vector3
+		var wn_p: Vector3 = map_loader.get_waypoint_pose(current_wp_idx + 1)["pos"] as Vector3
+		var d_cur: float = Vector2(next_p.x - wp_p.x, next_p.z - wp_p.z).length_squared()
+		var d_nxt: float = Vector2(next_p.x - wn_p.x, next_p.z - wn_p.z).length_squared()
+		if d_nxt <= d_cur + 1.5:
+			current_wp_idx += 1
+		else:
+			break
+
+	progress_01 = float(current_wp_idx) / maxf(1.0, float(wps.size() - 1))
+	if not is_finished and current_wp_idx >= wps.size() - 24:
+		var fin_info: Dictionary = map_loader.get_finish_arena_info()
+		if not fin_info.is_empty():
+			var arch_p: Vector3 = fin_info.get("arch_pos", Vector3.ZERO) as Vector3
+			var arch_f: Vector3 = fin_info.get("fwd", Vector3.FORWARD) as Vector3
+			arch_f.y = 0.0
+			if arch_f.length_squared() > 0.001:
+				arch_f = arch_f.normalized()
+				var rel_f: Vector3 = Vector3(next_p.x - arch_p.x, 0.0, next_p.z - arch_p.z)
+				if rel_f.dot(arch_f) >= 1.5:
+					is_finished = true
+					finish_time_sec = race_elapsed_s
+					emit_signal("finished", self, finish_time_sec)
+		elif current_wp_idx >= wps.size() - 4:
+			is_finished = true
+			finish_time_sec = race_elapsed_s
+			emit_signal("finished", self, finish_time_sec)
+
+	# Bike-to-bike bump + AI Combat Attacks against player!
+	if player_bike != null:
+		var diff_p: Vector3 = next_p - player_bike.global_position
+		player_dist = Vector2(diff_p.x, diff_p.z).length()
+		if _bump_cooldown <= 0.0 and player_dist < 1.35 and absf(diff_p.y) < 1.8:
+			_bump_cooldown = 0.65
+			var n_sep: Vector3 = Vector3(diff_p.x, 0.0, diff_p.z)
+			n_sep = n_sep.normalized() if n_sep.length_squared() > 0.001 else Vector3.RIGHT
+			next_p += n_sep * 0.42
+			wobble_roll += signf(randf_range(-1.0, 1.0)) * deg_to_rad(14.0)
+			speed_mps *= 0.88
+			player_bike.apply_external_bump(-n_sep, 0.36, -signf(n_sep.dot(player_bike.global_transform.basis.x)) * 2.4, 0.90)
+		elif _attack_cd <= 0.0 and stun_timer <= 0.0 and not is_finished and not player_bike.is_crashed and player_dist < 2.65 and absf(diff_p.y) < 1.65:
+			var rel_to_pl: Vector3 = player_bike.global_position - next_p
+			var fwd_diff: float = rel_to_pl.dot(flat_fwd)
+			if absf(fwd_diff) < 1.85:
+				var npc_rgt := Vector3(cos(yaw_rad), 0.0, -sin(yaw_rad))
+				var side_pl: float = signf(rel_to_pl.dot(npc_rgt))
+				if absf(side_pl) < 0.1:
+					side_pl = 1.0
+				var is_heavy: bool = (player_dist > 1.85) or (randf() < 0.35)
+				execute_attack_on_player(player_bike, side_pl, is_heavy)
+
+	var target_roll: float = clampf(dyaw * 1.55, -deg_to_rad(28.0), deg_to_rad(28.0)) + wobble_roll
+	visual_roll_rad = lerpf(visual_roll_rad, target_roll, 1.0 - exp(-8.0 * delta))
+	var target_pitch: float = clampf(_air_vy * 0.06, -0.35, 0.35) if _air_y > 0.08 else asin(clampf((next_p.y - global_position.y) / maxf(speed_mps * delta, 0.05), -0.45, 0.45))
+	pitch_rad = lerpf(pitch_rad, target_pitch, 1.0 - exp(-8.0 * delta))
+	global_transform = Transform3D(Basis(Vector3.UP, yaw_rad) * Basis(Vector3.RIGHT, pitch_rad) * Basis(Vector3.BACK, visual_roll_rad), next_p)
+
+	wheel_rad += (speed_mps / R_WHEEL) * delta
+	var is_sprinting_ai: bool = (_sprint_timer > 0.0 and stun_timer <= 0.0 and _air_y < 0.08)
+	if speed_mps > 3.0 and turn_ang < 0.38 and _air_y < 0.08:
+		crank_rad += clampf((6.5 if is_sprinting_ai else 5.0) + speed_mps * 0.28, 5.0, 11.5) * delta
+
+	# Distance-throttled skeletal IK & rig update (smooth near player, near-zero CPU when far!)
+	var do_pose: bool = (player_dist < 42.0) or (player_dist < 95.0 and _frame_tick % 2 == 0) or (player_dist < 180.0 and _frame_tick % 4 == 0)
+	if do_pose and bike_driver != null and rider_anim != null:
+		bike_driver.apply_mechanical_state(clampf(dyaw * 0.5, -0.35, 0.35), 0.025, 0.14, wheel_rad, wheel_rad, crank_rad)
+		var is_ped: bool = (turn_ang < 0.38 and speed_mps > 2.5 and not is_finished and _air_y < 0.08)
+		if stun_timer > 0.0:
+			rider_anim.set_state(RiderAnimationController.AnimState.HARD_BRAKING)
+		elif _air_y > 0.18:
+			rider_anim.set_state(RiderAnimationController.AnimState.AIRBORNE_NEUTRAL)
+		elif absf(visual_roll_rad) > deg_to_rad(14.0):
+			rider_anim.set_state(RiderAnimationController.AnimState.CORNER_LEAN)
+		elif is_sprinting_ai:
+			rider_anim.set_state(RiderAnimationController.AnimState.SPRINT_PEDAL)
+		elif is_ped:
+			rider_anim.set_state(RiderAnimationController.AnimState.SEATED_CRUISE)
+		else:
+			rider_anim.set_state(RiderAnimationController.AnimState.ATTACK_COAST)
+		var dt_scale: float = 1.0 if player_dist < 42.0 else (2.0 if player_dist < 95.0 else 4.0)
+		rider_anim.update_pose(delta * dt_scale, bike_driver, {
+			"speed_mps": speed_mps,
+			"lean_norm": clampf(visual_roll_rad / deg_to_rad(30.0), -1.0, 1.0),
+			"visual_roll_rad": visual_roll_rad,
+			"slope_sin": slope_s,
+			"pedaling_weight": 1.0 if is_ped else 0.0,
+			"is_sprinting": is_sprinting_ai,
+			"is_airborne": _air_y > 0.18,
+			"crank_rad": crank_rad,
+		})
