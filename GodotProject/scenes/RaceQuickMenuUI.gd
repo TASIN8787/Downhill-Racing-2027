@@ -178,60 +178,149 @@ class MinimapControl extends Control:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.24, 0.36, 0.46, 0.55), false, 1.5)
 
 # ---------------------------------------------------------------------------
-# Custom-drawn Radial Speedometer (Neon Cyan -> Nitro Orange + Volt Stamina Arc!)
+# Burnout Paradise-Inspired Horizontal Boost / Stamina Gauge (Pure MTB HUD!)
 # ---------------------------------------------------------------------------
-class SpeedoControl extends Control:
-	var speed_kmh: float = 0.0
-	var max_kmh: float = 95.0
+class BoostStaminaControl extends Control:
 	var stamina_01: float = 1.0
 	var exhausted: bool = false
 	var is_sprinting: bool = false
-	var slope_pct: float = 0.0
 	var accent: Color = Color("#00E5FF")
+	var pulse_phase: float = 0.0
 
 	func _draw() -> void:
-		var c := size * 0.5 + Vector2(4.0, 2.0)
-		var r_main: float = 56.0
-		var r_stam: float = 67.0
-		var ang_start: float = deg_to_rad(135.0)
-		var ang_sweep: float = deg_to_rad(270.0)
-		var ang_end: float = ang_start + ang_sweep
-
-		draw_circle(c, r_main + 6.0, Color(0.047, 0.059, 0.078, 0.34))
-		draw_arc(c, r_stam, ang_start, ang_end, 44, Color(1.0, 1.0, 1.0, 0.14), 4.2, true)
-		var st_col := Color("#DFFF00") if (stamina_01 > 0.25 and not exhausted) else Color("#FF5500")
-		if is_sprinting: st_col = Color("#00E5FF")
-		if stamina_01 > 0.01:
-			draw_arc(c, r_stam, ang_start, ang_start + ang_sweep * clampf(stamina_01, 0.0, 1.0), 44, st_col, 4.5, true)
-
-		draw_arc(c, r_main, ang_start, ang_end, 48, Color(1.0, 1.0, 1.0, 0.16), 8.2, true)
-		var frac: float = clampf(speed_kmh / max_kmh, 0.0, 1.0)
-		var spd_col := Color("#00E5FF").lerp(Color("#DFFF00"), clampf((frac - 0.50) / 0.25, 0.0, 1.0))
-		spd_col = spd_col.lerp(Color("#FF5500"), clampf((frac - 0.78) / 0.22, 0.0, 1.0))
-		if frac > 0.005:
-			draw_arc(c, r_main, ang_start, ang_start + ang_sweep * frac, 48, spd_col, 8.2, true)
-
-		for ti in range(10):
-			var ta: float = ang_start + ang_sweep * (float(ti) / 9.0)
-			var dir := Vector2(cos(ta), sin(ta))
-			draw_line(c + dir * (r_main - (10.0 if ti % 2 == 0 else 6.5)), c + dir * (r_main - 4.0), Color(1.0, 1.0, 1.0, 0.75 if ti % 2 == 0 else 0.35), 1.6, true)
-
+		var w: float = size.x
+		var h: float = size.y
 		var font: Font = ThemeDB.fallback_font
-		var spd_str := "%d" % int(round(speed_kmh))
-		var spd_sz := font.get_string_size(spd_str, HORIZONTAL_ALIGNMENT_CENTER, -1, 34)
-		var spd_pos := c + Vector2(-spd_sz.x * 0.5, 9.0)
-		draw_string_outline(font, spd_pos, spd_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, 3, Color(0.0, 0.0, 0.0, 0.92))
-		draw_string(font, spd_pos, spd_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color.WHITE)
-		var unit_str := "KM/H"
-		var unit_sz := font.get_string_size(unit_str, HORIZONTAL_ALIGNMENT_CENTER, -1, 9)
-		var unit_pos := c + Vector2(-unit_sz.x * 0.5, 22.0)
-		draw_string_outline(font, unit_pos, unit_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 2, Color(0.0, 0.0, 0.0, 0.92))
-		draw_string(font, unit_pos, unit_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#00E5FF"))
-		var st_lbl := "STAMINA"
-		var st_sz := font.get_string_size(st_lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, 8)
-		var st_pos := c + Vector2(-st_sz.x * 0.5, -r_stam - 4.0)
-		draw_string_outline(font, st_pos, st_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, 2, Color(0.0, 0.0, 0.0, 0.92))
-		draw_string(font, st_pos, st_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, st_col)
+		var str_out := Color(0.0, 0.0, 0.0, 0.94)
+		var pct_i: int = int(round(clampf(stamina_01, 0.0, 1.0) * 100.0))
+
+		var frame_col: Color = Color(0.28, 0.44, 0.56, 0.85)
+		var badge_col: Color = Color("#FFD000")
+		var status_str: String = "STAMINA  %d%%" % pct_i
+		if exhausted:
+			frame_col = Color("#FF4D00")
+			badge_col = Color("#FF5A1F")
+			status_str = "RECOVERING  %d%%" % pct_i
+		elif is_sprinting:
+			frame_col = Color("#00E5FF")
+			badge_col = Color("#00F0FF")
+			status_str = "SPRINTING!  %d%%" % pct_i
+		elif stamina_01 >= 0.99:
+			frame_col = Color("#DFFF00")
+			badge_col = Color("#DFFF00")
+			status_str = "STAMINA FULL  100%"
+
+		# Stylized chevron / lightning icon on top-left
+		var bolt := PackedVector2Array([
+			Vector2(18.0, 3.0), Vector2(24.0, 3.0), Vector2(20.0, 9.0),
+			Vector2(25.0, 9.0), Vector2(15.5, 17.0), Vector2(18.5, 11.0),
+			Vector2(14.0, 11.0),
+		])
+		draw_colored_polygon(bolt, badge_col)
+
+		draw_string_outline(font, Vector2(29.0, 14.5), "STAMINA", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, str_out)
+		draw_string(font, Vector2(29.0, 14.5), "STAMINA", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+		var st_sz := font.get_string_size(status_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
+		var st_pos := Vector2(w - 18.0 - st_sz.x, 14.0)
+		draw_string_outline(font, st_pos, status_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 2, str_out)
+		draw_string(font, st_pos, status_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, badge_col)
+
+		# Slanted Burnout-style parallelogram nitro frame
+		var skew: float = 12.0
+		var y0: float = 20.0
+		var y1: float = 54.0
+		var x_l: float = 14.0
+		var x_r: float = w - 6.0
+		var outer_poly := PackedVector2Array([
+			Vector2(x_l + skew, y0),
+			Vector2(x_r, y0),
+			Vector2(x_r - skew, y1),
+			Vector2(x_l, y1),
+		])
+		if is_sprinting or stamina_01 >= 0.99:
+			var glow_a: float = 0.22 + 0.14 * sin(pulse_phase * 8.0) if is_sprinting else 0.14
+			var glow_poly := PackedVector2Array([
+				Vector2(x_l + skew - 3.0, y0 - 3.0),
+				Vector2(x_r + 3.0, y0 - 3.0),
+				Vector2(x_r - skew + 3.0, y1 + 3.0),
+				Vector2(x_l - 3.0, y1 + 3.0),
+			])
+			draw_colored_polygon(glow_poly, Color(badge_col.r, badge_col.g, badge_col.b, glow_a))
+
+		draw_colored_polygon(outer_poly, Color(0.035, 0.048, 0.068, 0.72))
+		var border_pts := PackedVector2Array([outer_poly[0], outer_poly[1], outer_poly[2], outer_poly[3], outer_poly[0]])
+		draw_polyline(border_pts, frame_col, 2.0, true)
+
+		# 16 angled Burnout nitro cells
+		var seg_count: int = 16
+		var pad_x: float = 5.0
+		var pad_y: float = 5.0
+		var gap: float = 2.6
+		var inner_l: float = x_l + pad_x
+		var inner_r: float = x_r - skew - pad_x
+		var track_w: float = maxf(40.0, inner_r - inner_l)
+		var cell_w: float = (track_w - gap * float(seg_count - 1)) / float(seg_count)
+		var iy0: float = y0 + pad_y
+		var iy1: float = y1 - pad_y
+		var cell_skew: float = skew * ((iy1 - iy0) / maxf(1.0, y1 - y0))
+		var stam_c: float = clampf(stamina_01, 0.0, 1.0)
+
+		for i in range(seg_count):
+			var c_l: float = inner_l + float(i) * (cell_w + gap)
+			var c_r: float = c_l + cell_w
+			var bg_cell := PackedVector2Array([
+				Vector2(c_l + cell_skew, iy0),
+				Vector2(c_r + cell_skew, iy0),
+				Vector2(c_r, iy1),
+				Vector2(c_l, iy1),
+			])
+			draw_colored_polygon(bg_cell, Color(0.11, 0.16, 0.22, 0.56))
+
+			var seg_lo: float = float(i) / float(seg_count)
+			var seg_hi: float = float(i + 1) / float(seg_count)
+			var fill_01: float = clampf((stam_c - seg_lo) / maxf(0.001, seg_hi - seg_lo), 0.0, 1.0)
+			if fill_01 > 0.01:
+				var f_r: float = c_l + cell_w * fill_01
+				var fg_cell := PackedVector2Array([
+					Vector2(c_l + cell_skew, iy0),
+					Vector2(f_r + cell_skew, iy0),
+					Vector2(f_r, iy1),
+					Vector2(c_l, iy1),
+				])
+				var t_bar: float = float(i) / float(seg_count - 1)
+				var cell_col: Color
+				if exhausted:
+					var ex_p: float = 0.72 + 0.28 * sin(pulse_phase * 9.0)
+					cell_col = Color("#C81E1E").lerp(Color("#FF6B1A"), t_bar) * Color(ex_p, ex_p, ex_p, 1.0)
+				elif is_sprinting:
+					var wave: float = 0.5 + 0.5 * sin(pulse_phase * 14.0 - t_bar * 6.5)
+					cell_col = Color("#FF6A00").lerp(Color("#00E5FF"), clampf(t_bar * 0.75 + wave * 0.35, 0.0, 1.0))
+					cell_col = cell_col.lerp(Color.WHITE, wave * 0.32)
+				else:
+					cell_col = Color("#FF7A00").lerp(Color("#FFD000"), clampf(t_bar * 1.35, 0.0, 1.0))
+					if t_bar > 0.65:
+						cell_col = cell_col.lerp(Color("#DFFF00"), (t_bar - 0.65) / 0.35)
+				draw_colored_polygon(fg_cell, cell_col)
+				# Top specular flame gloss strip
+				var sheen_y1: float = lerpf(iy0, iy1, 0.30)
+				var sh_skew: float = cell_skew * 0.70
+				var sheen_cell := PackedVector2Array([
+					Vector2(c_l + cell_skew, iy0),
+					Vector2(f_r + cell_skew, iy0),
+					Vector2(f_r + sh_skew, sheen_y1),
+					Vector2(c_l + sh_skew, sheen_y1),
+				])
+				draw_colored_polygon(sheen_cell, Color(1.0, 1.0, 1.0, 0.38 if not exhausted else 0.18))
+
+		# 25% recovery threshold tick mark
+		var t25_x: float = inner_l + track_w * 0.25
+		draw_line(Vector2(t25_x + cell_skew * 0.9, iy0 - 2.0), Vector2(t25_x, iy1 + 2.0), Color(1.0, 1.0, 1.0, 0.48), 1.4, true)
+
+		var sub_txt: String = "WAIT FOR 25% TO RE-ENGAGE" if exhausted else ("SPRINTING ENGAGED!" if is_sprinting else "HOLD SHIFT / B TO SPRINT")
+		var sub_sz := font.get_string_size(sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8)
+		var sub_pos := Vector2(x_r - skew - 4.0 - sub_sz.x, h - 4.0)
+		draw_string_outline(font, sub_pos, sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, 2, str_out)
+		draw_string(font, sub_pos, sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.82, 0.90, 0.96, 0.92))
 
 # ---------------------------------------------------------------------------
 # Custom-drawn Elevation Profile Graph (Used in BOTH In-Game HUD & Pause Overview!)
@@ -314,11 +403,10 @@ var _fps_accum: float = 0.0
 var _show_fps: bool = false
 var _minimap: MinimapControl
 var _hud_elev: ElevationGraphControl
-var _speedo: SpeedoControl
-var _cadence_val: Label
-var _bpm_val: Label
-var _watts_val: Label
+var _boost_gauge: BoostStaminaControl
+var _boost_anim_accum: float = 0.0
 var _sprint_btn: Button
+var _last_stand_keys: Array[String] = []
 
 var _photo_pill: PanelContainer
 var _pause_root: Control
@@ -342,8 +430,11 @@ var _results_next_btn: Button
 var _results_exit_btn: Button
 var _results_vote_box: VBoxContainer
 var _results_vote_hdr: Label
+var _results_vote_timer_lbl: Label
+var _results_vote_bar: ProgressBar
 var _results_vote_btns: Array[Button] = []
 var _results_launch_btn: Button
+var _last_vote_ui_key: String = ""
 var _teleport_btns: Array[Button] = []
 var _admin_mode_unlocked: bool = false
 var _is_mp_race: bool = false
@@ -353,10 +444,10 @@ var _action_popup_lbl: Label
 var _action_popup_timer: float = 0.0
 
 var _st_rank_lbl: Label; var _st_time_lbl: Label; var _st_gold_lbl: Label
-var _st_spd_lbl: Label; var _st_top_lbl: Label; var _st_score_lbl: Label
+var _st_boost_lbl: Label; var _st_slope_lbl: Label; var _st_score_lbl: Label
 var _st_air_lbl: Label; var _st_drift_lbl: Label
 var _elev_graph: ElevationGraphControl; var _elev_pct_lbl: Label
-var _ch_gold_lbl: Label; var _ch_whip_lbl: Label; var _ch_spd_lbl: Label
+var _ch_gold_lbl: Label; var _ch_whip_lbl: Label; var _ch_boost_lbl: Label
 var _setup_rider_lbl: Label; var _setup_bike_lbl: Label; var _setup_surf_lbl: Label
 
 var _map_card_btns: Array[Button] = []
@@ -367,6 +458,7 @@ var _res_btns: Array[Button] = []
 var _dmode_btns: Array[Button] = []
 var _quality_btns: Array[Button] = []
 var _vsync_btns: Array[Button] = []
+var _fpscap_btns: Array[Button] = []
 var _rscale_btns: Array[Button] = []
 var _shadow_btns: Array[Button] = []
 var _veg_btns: Array[Button] = []
@@ -398,7 +490,7 @@ var _sb_sprint_ready: StyleBoxFlat; var _sb_sprint_on: StyleBoxFlat; var _sb_spr
 
 var _accent_color: Color = COL_CYAN
 var _active_map_idx: int = 0; var _active_weather_id: String = "clear"; var _auto_weather_on: bool = true
-var _active_pair_idx: int = 0; var _active_quality_idx: int = 0; var _active_vsync_mode: int = 2
+var _active_pair_idx: int = 0; var _active_quality_idx: int = 0; var _active_vsync_mode: int = 1; var _sel_fpscap_idx: int = 0
 var _sel_res_idx: int = 0; var _sel_dmode_idx: int = 0; var _sel_rscale_idx: int = 2; var _sel_shadow_idx: int = 1
 var _sel_veg_idx: int = 2; var _sel_aniso_idx: int = 2; var _sel_aa_idx: int = 1; var _sel_wb_idx: int = 0
 var _sel_mus_idx: int = 2; var _sel_sfx_idx: int = 2; var _haptics_on: bool = true; var _drs_on: bool = true; var _sel_cam_idx: int = 0
@@ -430,6 +522,12 @@ func _process(delta: float) -> void:
 			_action_popup_timer = 0.0; _trick_panel.visible = false
 		elif _action_popup_timer < 0.45:
 			_trick_panel.modulate.a = clampf(_action_popup_timer / 0.45, 0.0, 1.0)
+	if _boost_gauge != null and _hud_layer != null and _hud_layer.visible and (_boost_gauge.is_sprinting or _boost_gauge.exhausted):
+		_boost_gauge.pulse_phase += delta
+		_boost_anim_accum += delta
+		if _boost_anim_accum >= 0.05:
+			_boost_anim_accum = 0.0
+			_boost_gauge.queue_redraw()
 	if _hud_fps_panel != null:
 		_hud_fps_panel.visible = _show_fps and _hud_layer.visible
 		if _hud_fps_panel.visible:
@@ -605,33 +703,21 @@ func _build_minimal_gameplay_hud() -> void:
 	_hud_elev.size_flags_vertical = Control.SIZE_SHRINK_END; _hud_elev.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bl_row.add_child(_hud_elev)
 
-	# 4. Bottom-Right: Cadence / Heart Rate / Power + Radial Speedo + SPRINT READY!
-	var br_box := HBoxContainer.new(); br_box.name = "SpeedoCluster"
+	# 4. Bottom-Right: Burnout Paradise-Inspired Horizontal Stamina / Sprint Gauge!
+	var br_box := VBoxContainer.new(); br_box.name = "StaminaGaugeCluster"
 	br_box.anchor_left = 1.0; br_box.anchor_right = 1.0; br_box.anchor_top = 1.0; br_box.anchor_bottom = 1.0
-	br_box.offset_left = -268.0; br_box.offset_right = -16.0; br_box.offset_top = -176.0; br_box.offset_bottom = -12.0
-	br_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; br_box.alignment = BoxContainer.ALIGNMENT_END; br_box.add_theme_constant_override("separation", 6)
+	br_box.offset_left = -318.0; br_box.offset_right = -18.0; br_box.offset_top = -120.0; br_box.offset_bottom = -16.0
+	br_box.mouse_filter = Control.MOUSE_FILTER_IGNORE; br_box.alignment = BoxContainer.ALIGNMENT_END; br_box.add_theme_constant_override("separation", 4)
 	_hud_layer.add_child(br_box)
 
-	var stat_panel := PanelContainer.new(); stat_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stat_panel.size_flags_vertical = Control.SIZE_SHRINK_END
-	stat_panel.add_theme_stylebox_override("panel", _make_sb(Color(0.047, 0.059, 0.078, 0.32), COL_HUD_BORDER, 5, 1, 8, 5, 8, 5))
-	br_box.add_child(stat_panel)
-	var stat_col := VBoxContainer.new(); stat_col.mouse_filter = Control.MOUSE_FILTER_IGNORE; stat_col.add_theme_constant_override("separation", 4); stat_panel.add_child(stat_col)
-	_cadence_val = _lbl("0 RPM", 11, COL_CYAN)
-	_bpm_val = _lbl("112 BPM", 11, COL_ORANGE)
-	_watts_val = _lbl("0 W", 11, COL_VOLT)
-	for pair in [["CADENCE", _cadence_val], ["HEART RATE", _bpm_val], ["POWER", _watts_val]]:
-		var r := VBoxContainer.new(); r.mouse_filter = Control.MOUSE_FILTER_IGNORE; r.add_theme_constant_override("separation", -1)
-		r.add_child(_lbl(String(pair[0]), 7, COL_MUTED)); r.add_child(pair[1] as Label); stat_col.add_child(r)
-
-	var dial_col := VBoxContainer.new(); dial_col.mouse_filter = Control.MOUSE_FILTER_IGNORE; dial_col.add_theme_constant_override("separation", 0); br_box.add_child(dial_col)
-	_speedo = SpeedoControl.new(); _speedo.name = "RadialSpeedo"; _speedo.custom_minimum_size = Vector2(148.0, 140.0); _speedo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dial_col.add_child(_speedo)
-	_sprint_btn = Button.new(); _sprint_btn.name = "SprintBtn"; _sprint_btn.text = "SPRINT READY"
-	_sprint_btn.custom_minimum_size = Vector2(104.0, 20.0); _sprint_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_style_btn(_sprint_btn, _sb_sprint_ready, _sb_sprint_on, 8)
+	_boost_gauge = BoostStaminaControl.new(); _boost_gauge.name = "StaminaGauge"
+	_boost_gauge.custom_minimum_size = Vector2(296.0, 74.0); _boost_gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	br_box.add_child(_boost_gauge)
+	_sprint_btn = Button.new(); _sprint_btn.name = "SprintBtn"; _sprint_btn.text = "SPRINT READY  [SHIFT]"
+	_sprint_btn.custom_minimum_size = Vector2(168.0, 22.0); _sprint_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_style_btn(_sprint_btn, _sb_sprint_ready, _sb_sprint_on, 9)
 	_sprint_btn.pressed.connect(func(): _ui_sprint_on = not _ui_sprint_on; emit_signal("sprint_button_toggled", _ui_sprint_on))
-	dial_col.add_child(_sprint_btn)
+	br_box.add_child(_sprint_btn)
 
 func _build_countdown_and_popups() -> void:
 	_countdown_lbl = _lbl("", 96, COL_VOLT); _countdown_lbl.visible = false
@@ -734,8 +820,8 @@ func _build_tab_overview(parent: Control) -> void:
 	_st_rank_lbl = _lbl("1ST / 6", 26, COL_CYAN); sv.add_child(_st_rank_lbl)
 	sv.add_child(_lbl("RUN TIME", 9, COL_MUTED)); _st_time_lbl = _lbl("00:00.00", 19, COL_WHITE); sv.add_child(_st_time_lbl)
 	_st_gold_lbl = _lbl("Target Gold: 03:50.00", 9, COL_MUTED); sv.add_child(_st_gold_lbl)
-	sv.add_child(_lbl("SPEED", 9, COL_MUTED)); _st_spd_lbl = _lbl("0.0 KM/H", 17, COL_WHITE); sv.add_child(_st_spd_lbl)
-	_st_top_lbl = _lbl("Top Speed: 0.0 KM/H", 9, COL_MUTED); sv.add_child(_st_top_lbl)
+	sv.add_child(_lbl("STAMINA", 9, COL_MUTED)); _st_boost_lbl = _lbl("100% READY", 17, COL_VOLT); sv.add_child(_st_boost_lbl)
+	_st_slope_lbl = _lbl("Trail Grade: 0%", 9, COL_MUTED); sv.add_child(_st_slope_lbl)
 	sv.add_child(_lbl("TRICK SCORE", 9, COL_MUTED)); _st_score_lbl = _lbl("0 PTS", 17, COL_VOLT); sv.add_child(_st_score_lbl)
 	var pr := HBoxContainer.new(); pr.add_theme_constant_override("separation", 16); sv.add_child(pr)
 	var ab := VBoxContainer.new(); ab.add_child(_lbl("AIR TIME", 8, COL_MUTED)); _st_air_lbl = _lbl("0.0s", 14, COL_WHITE); ab.add_child(_st_air_lbl); pr.add_child(ab)
@@ -753,7 +839,7 @@ func _build_tab_overview(parent: Control) -> void:
 	cv.add_child(_lbl("RUN CHALLENGES", 9, COL_MUTED))
 	_ch_gold_lbl = _lbl("☐  Finish under Gold Target", 10, COL_WHITE); cv.add_child(_ch_gold_lbl)
 	_ch_whip_lbl = _lbl("☐  Land a Whip or Big Air", 10, COL_WHITE); cv.add_child(_ch_whip_lbl)
-	_ch_spd_lbl = _lbl("☐  Exceed 70 KM/H", 10, COL_WHITE); cv.add_child(_ch_spd_lbl)
+	_ch_boost_lbl = _lbl("☐  Unleash Full Sprint", 10, COL_WHITE); cv.add_child(_ch_boost_lbl)
 	var su := PanelContainer.new(); su.add_theme_stylebox_override("panel", _sb_card); r_stack.add_child(su)
 	var suv := VBoxContainer.new(); suv.add_theme_constant_override("separation", 2); su.add_child(suv)
 	suv.add_child(_lbl("RIDER & BIKE SETUP", 9, COL_MUTED))
@@ -847,6 +933,7 @@ func _build_tab_settings(parent: Control) -> void:
 	_bloom_btns = _make_pause_opt_row(qv, "BLOOM & HDR GLOW", ["Off", "Low", "Med", "High"], func(i: int): _sel_bloom_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "bloom_level", i))
 	_mblur_btns = _make_pause_opt_row(qv, "SPEED MOTION BLUR", ["Off", "Low", "High"], func(i: int): _sel_mblur_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "motion_blur_level", i))
 	_vsync_btns = _make_pause_opt_row(qv, "V-SYNC MODE", VSYNC_NAMES, func(vm: int): _active_vsync_mode = vm; _refresh_highlights(); emit_signal("vsync_changed", vm); emit_signal("graphics_setting_changed", "vsync_mode", vm))
+	_fpscap_btns = _make_pause_opt_row(qv, "FPS LIMIT (15 FPS IN BACKGROUND)", ["60", "90", "120", "144", "Max"], func(i: int): _sel_fpscap_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "fps_cap_idx", i))
 	_mus_btns = _make_pause_opt_row(qv, "MUSIC VOLUME", ["Off", "35%", "75%", "100%"], func(i: int): _sel_mus_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "music_volume", [0.0, 0.35, 0.75, 1.0][i]))
 	_sfx_btns = _make_pause_opt_row(qv, "SFX VOLUME", ["Off", "50%", "90%", "100%"], func(i: int): _sel_sfx_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "sfx_volume", [0.0, 0.50, 0.90, 1.0][i]))
 	var util_row := HBoxContainer.new(); util_row.add_theme_constant_override("separation", 6); qv.add_child(util_row)
@@ -892,11 +979,26 @@ func _build_results_overlay() -> void:
 		var lr := TextureRect.new(); lr.texture = _tex_logo; lr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; lr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		lr.custom_minimum_size = Vector2(0.0, 48.0); lr.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(lr)
 	_results_title_lbl = _lbl("VICTORY — 1ST PLACE!", 24, COL_VOLT); _results_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(_results_title_lbl)
-	_results_list_box = VBoxContainer.new(); _results_list_box.size_flags_vertical = Control.SIZE_EXPAND_FILL; _results_list_box.add_theme_constant_override("separation", 4); v.add_child(_results_list_box)
+	var list_scroll := ScrollContainer.new()
+	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list_scroll.custom_minimum_size = Vector2(0.0, 128.0)
+	v.add_child(list_scroll)
+	_results_list_box = VBoxContainer.new(); _results_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _results_list_box.add_theme_constant_override("separation", 4); list_scroll.add_child(_results_list_box)
 
-	# Post-race Multiplayer Next-Map Voting Panel
-	_results_vote_box = VBoxContainer.new(); _results_vote_box.visible = false; _results_vote_box.add_theme_constant_override("separation", 5); v.add_child(_results_vote_box)
-	_results_vote_hdr = _lbl("VOTE FOR NEXT MAP  —  15s", 12, COL_CYAN); _results_vote_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _results_vote_box.add_child(_results_vote_hdr)
+	# Post-race Multiplayer Next-Map Voting Panel (Always visible with clear countdown bar!)
+	_results_vote_box = VBoxContainer.new(); _results_vote_box.name = "MultiplayerVoteBox"; _results_vote_box.visible = false; _results_vote_box.add_theme_constant_override("separation", 6); v.add_child(_results_vote_box)
+	var v_hdr_row := HBoxContainer.new(); v_hdr_row.add_theme_constant_override("separation", 10); _results_vote_box.add_child(v_hdr_row)
+	_results_vote_hdr = _lbl("VOTE FOR NEXT TRACK", 13, COL_CYAN); v_hdr_row.add_child(_results_vote_hdr)
+	var v_sp := Control.new(); v_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v_hdr_row.add_child(v_sp)
+	_results_vote_timer_lbl = _lbl("15s REMAINING", 14, COL_VOLT); v_hdr_row.add_child(_results_vote_timer_lbl)
+	_results_vote_bar = ProgressBar.new()
+	_results_vote_bar.name = "VoteTimerBar"
+	_results_vote_bar.min_value = 0.0; _results_vote_bar.max_value = 15.0; _results_vote_bar.value = 15.0
+	_results_vote_bar.show_percentage = false; _results_vote_bar.custom_minimum_size = Vector2(0.0, 8.0)
+	_results_vote_bar.add_theme_stylebox_override("background", _make_sb(Color(0.07, 0.10, 0.15, 0.90), COL_SLATE, 4, 1, 0, 0, 0, 0))
+	_results_vote_bar.add_theme_stylebox_override("fill", _make_sb(COL_CYAN, COL_VOLT, 4, 0, 0, 0, 0, 0))
+	_results_vote_box.add_child(_results_vote_bar)
 	var vgrid := GridContainer.new(); vgrid.columns = 3; vgrid.add_theme_constant_override("h_separation", 8); vgrid.add_theme_constant_override("v_separation", 6); _results_vote_box.add_child(vgrid)
 	_results_vote_btns.clear()
 	for i in range(MAP_META.size()):
@@ -904,8 +1006,8 @@ func _build_results_overlay() -> void:
 		var vb := Button.new()
 		vb.text = "%s %s [0]" % [String(mm["num"]), String(mm["country"])]
 		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vb.custom_minimum_size = Vector2(0.0, 34.0)
-		_style_btn(vb, _sb_btn_n, _sb_btn_h, 10)
+		vb.custom_minimum_size = Vector2(0.0, 36.0)
+		_style_btn(vb, _sb_btn_n, _sb_btn_h, 11)
 		var vidx := i
 		vb.pressed.connect(func(): emit_signal("mp_map_vote_cast", vidx))
 		vgrid.add_child(vb)
@@ -942,20 +1044,39 @@ func set_race_permissions(admin_unlocked: bool, is_multiplayer: bool) -> void:
 
 func update_map_vote_ui(tally: Dictionary, seconds_left: float, my_vote: int, is_host: bool) -> void:
 	if _results_vote_box == null: return
-	if _results_vote_hdr != null:
-		_results_vote_hdr.text = "VOTE FOR NEXT MAP  —  %ds" % maxi(0, int(ceil(seconds_left)))
+	var sec_i: int = maxi(0, int(ceil(seconds_left)))
+	var tally_sig: String = ""
 	var max_v: int = 0
 	for m in range(6):
-		max_v = maxi(max_v, int(tally.get(m, 0)))
+		var c_m: int = int(tally.get(m, 0))
+		tally_sig += str(c_m) + ","
+		max_v = maxi(max_v, c_m)
+	var ui_key: String = "%d|%d|%d|%s" % [sec_i, my_vote, 1 if is_host else 0, tally_sig]
+	if _results_vote_bar != null:
+		_results_vote_bar.value = clampf(seconds_left, 0.0, 15.0)
+	if ui_key == _last_vote_ui_key:
+		return
+	_last_vote_ui_key = ui_key
+	if _results_vote_hdr != null:
+		_results_vote_hdr.text = "VOTE FOR NEXT TRACK  (CLICK ONCE TO LOCK VOTE)"
+	if _results_vote_timer_lbl != null:
+		_results_vote_timer_lbl.text = "%ds REMAINING" % sec_i
+		_results_vote_timer_lbl.add_theme_color_override("font_color", COL_ORANGE if sec_i <= 5 else COL_VOLT)
 	for i in range(mini(MAP_META.size(), _results_vote_btns.size())):
 		var mm: Dictionary = MAP_META[i]
 		var c: int = int(tally.get(i, 0))
 		var b := _results_vote_btns[i]
-		b.text = "%s %s  [%d]" % [String(mm["num"]), String(mm["country"]), c]
 		var is_mine: bool = (i == my_vote)
 		var is_lead: bool = (max_v > 0 and c == max_v)
-		b.add_theme_stylebox_override("normal", _sb_btn_active if is_mine else _sb_btn_n)
-		b.add_theme_color_override("font_color", COL_VOLT if is_lead else COL_WHITE)
+		b.text = "%s%s %s  [%d]" % ["✓ " if is_mine else "", String(mm["num"]), String(mm["country"]), c]
+		var sb_sel: StyleBox = _sb_btn_active if is_mine else _sb_btn_n
+		var sb_hov: StyleBox = _sb_btn_active if is_mine else _sb_btn_h
+		b.add_theme_stylebox_override("normal", sb_sel)
+		b.add_theme_stylebox_override("hover", sb_hov)
+		b.add_theme_stylebox_override("pressed", _sb_btn_active)
+		b.add_theme_stylebox_override("focus", _sb_btn_active if is_mine else _sb_btn_focus)
+		b.add_theme_color_override("font_color", COL_VOLT if (is_mine or is_lead) else COL_WHITE)
+		b.add_theme_color_override("font_hover_color", COL_VOLT if is_mine else COL_WHITE)
 	if _results_launch_btn != null:
 		_results_launch_btn.visible = _is_mp_race and is_host
 		_results_launch_btn.disabled = not is_host
@@ -1016,13 +1137,21 @@ func show_race_results(standings: Array, player_won: bool, trick_score: int, tak
 		var rl := _lbl("%d.  %s%s   —   %s" % [i + 1, String(row.get("name", "Racer")), " (YOU)" if is_pl else "", tm_s], 13, COL_VOLT if i == 0 else (COL_CYAN if is_pl else COL_WHITE))
 		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _results_list_box.add_child(rl)
 	var extra := _lbl("Trick Score: %d PTS   •   Takedowns: %d" % [trick_score, takedowns], 11, COL_MUTED); extra.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _results_list_box.add_child(extra)
-	if _results_vote_box != null: _results_vote_box.visible = is_multiplayer
+	if _results_vote_box != null:
+		_results_vote_box.visible = is_multiplayer
+		if is_multiplayer:
+			_last_vote_ui_key = ""
+			if _results_vote_timer_lbl != null:
+				_results_vote_timer_lbl.text = "15s REMAINING"
+				_results_vote_timer_lbl.add_theme_color_override("font_color", COL_VOLT)
+			if _results_vote_bar != null:
+				_results_vote_bar.value = 15.0
 	if _results_restart_btn != null: _results_restart_btn.visible = not is_multiplayer
 	if _results_next_btn != null: _results_next_btn.visible = not is_multiplayer
 	if _results_launch_btn != null: _results_launch_btn.visible = is_multiplayer and is_host
 	if _results_exit_btn != null: _results_exit_btn.visible = true
 	_results_overlay.visible = true; _hud_layer.visible = false; _pause_root.visible = false
-	var focus_b: Button = _results_exit_btn if is_multiplayer else _results_restart_btn
+	var focus_b: Button = (_results_vote_btns[0] if (is_multiplayer and not _results_vote_btns.is_empty()) else (_results_exit_btn if is_multiplayer else _results_restart_btn))
 	if focus_b != null: focus_b.call_deferred("grab_focus")
 
 func hide_race_results() -> void:
@@ -1045,7 +1174,7 @@ func _refresh_highlights() -> void:
 		_garage_btns[i].add_theme_stylebox_override("normal", _sb_btn_active if i == _active_pair_idx else _sb_btn_n)
 	for pair in [
 		[_res_btns, _sel_res_idx], [_dmode_btns, _sel_dmode_idx], [_quality_btns, _active_quality_idx],
-		[_vsync_btns, _active_vsync_mode], [_rscale_btns, _sel_rscale_idx], [_shadow_btns, _sel_shadow_idx],
+		[_vsync_btns, _active_vsync_mode], [_fpscap_btns, _sel_fpscap_idx], [_rscale_btns, _sel_rscale_idx], [_shadow_btns, _sel_shadow_idx],
 		[_veg_btns, _sel_veg_idx], [_aniso_btns, _sel_aniso_idx], [_aa_btns, _sel_aa_idx], [_wb_btns, _sel_wb_idx],
 		[_mus_btns, _sel_mus_idx], [_sfx_btns, _sel_sfx_idx], [_cam_style_btns, _sel_cam_idx],
 		[_pom_btns, _sel_pom_idx], [_cloud_btns, _sel_cloud_idx], [_bloom_btns, _sel_bloom_idx], [_mblur_btns, _sel_mblur_idx],
@@ -1067,7 +1196,7 @@ func set_graphics_state(qm: GraphicsQualityManager) -> void:
 	if qm == null: return
 	_sel_res_idx = clampi(qm.resolution_idx, 0, GraphicsQualityManager.RESOLUTION_PRESETS.size() - 1)
 	_sel_dmode_idx = clampi(qm.display_mode, 0, 2)
-	_active_quality_idx = clampi(qm.current_tier, 0, 3); _active_vsync_mode = clampi(qm.current_vsync_mode, 0, 2)
+	_active_quality_idx = clampi(qm.current_tier, 0, 3); _active_vsync_mode = clampi(qm.current_vsync_mode, 0, 2); _sel_fpscap_idx = clampi(qm.fps_cap_idx, 0, 4)
 	_sel_shadow_idx = clampi(qm.shadow_quality, 0, 4); _sel_aniso_idx = clampi(qm.anisotropic_level, 0, 4)
 	_sel_aa_idx = clampi(qm.aa_mode, 0, 3); _sel_wb_idx = clampi(qm.white_balance_mode, 0, 3)
 	_haptics_on = qm.haptics_enabled; _drs_on = qm.dynamic_res_enabled; _sel_cam_idx = clampi(qm.camera_style, 0, 3)
@@ -1130,7 +1259,9 @@ func set_quality_info(tier_idx: int, vsync_mode: int, gpu_name: String, is_fplus
 func set_track_minimap_data(pts: PackedVector2Array, cp_fracs: PackedFloat32Array, elev_32: Array, accent: Color) -> void:
 	_accent_color = accent
 	_minimap.set_track_points(pts, cp_fracs, accent)
-	_speedo.accent = accent
+	if _boost_gauge != null:
+		_boost_gauge.accent = accent
+		_boost_gauge.queue_redraw()
 	_elev_graph.elev_32 = elev_32; _elev_graph.accent = accent; _elev_graph.queue_redraw()
 	if _hud_elev != null:
 		_hud_elev.elev_32 = elev_32; _hud_elev.accent = accent; _hud_elev.queue_redraw()
@@ -1155,17 +1286,13 @@ func update_telemetry(data: Dictionary) -> void:
 	var rank_str: String = String(data.get("rank_text", "1ST / 6"))
 	var run_time_s: float = float(data.get("run_time_sec", 0.0))
 	var gold_s: float = float(data.get("target_gold_sec", 220.0))
-	var spd_kmh: float = float(data.get("speed_kmh", 0.0))
-	var top_kmh: float = float(data.get("top_speed_kmh", 0.0))
 	var prog_01: float = clampf(float(data.get("progress_01", 0.0)), 0.0, 1.0)
 	var stam_01: float = clampf(float(data.get("stamina_01", 1.0)), 0.0, 1.0)
 	var exhausted: bool = bool(data.get("stamina_exhausted", false))
 	var sprinting: bool = bool(data.get("is_sprinting", false))
+	var slope_pct: float = float(data.get("slope_pct", 0.0))
 	var cp_num: int = int(data.get("checkpoint_num", 0))
 	var cp_tot: int = maxi(1, int(data.get("checkpoints_total", 12)))
-	var cad_rpm: int = int(data.get("cadence_rpm", 0))
-	var watts: int = int(data.get("watts", 0))
-	var bpm: int = clampi(108 + int(float(watts) * 0.14) + (28 if sprinting else 0) + int(spd_kmh * 0.28), 96, 194)
 
 	_hud_tl_label.text = "%s  %s  |  POS %s" % [String(meta["num"]), map_name, rank_str]
 	_hud_cp_label.text = "CHECKPOINT %d / %d  •  PROGRESS %d%%" % [cp_num, cp_tot, int(round(prog_01 * 100.0))]
@@ -1173,11 +1300,16 @@ func update_telemetry(data: Dictionary) -> void:
 		_hud_stand_pos_lbl.text = "POS %s" % rank_str
 	if _hud_stand_hdr_lbl != null:
 		var is_mp_r: bool = bool(data.get("is_mp_race", false))
-		_hud_stand_hdr_lbl.text = "MULTIPLAYER" if is_mp_r else "STANDINGS"
-		_hud_stand_hdr_lbl.add_theme_color_override("font_color", COL_CYAN if is_mp_r else COL_MUTED)
+		var hdr_txt: String = "MULTIPLAYER" if is_mp_r else "STANDINGS"
+		if _hud_stand_hdr_lbl.text != hdr_txt:
+			_hud_stand_hdr_lbl.text = hdr_txt
+			_hud_stand_hdr_lbl.add_theme_color_override("font_color", COL_CYAN if is_mp_r else COL_MUTED)
 	if data.has("standings") and not _hud_stand_rows.is_empty():
 		var st_arr: Array = data["standings"] as Array
 		var max_rows: int = _hud_stand_rows.size()
+		if _last_stand_keys.size() != max_rows:
+			_last_stand_keys.resize(max_rows)
+			for ki in range(max_rows): _last_stand_keys[ki] = ""
 		var show_cnt: int = mini(st_arr.size(), max_rows)
 		if _hud_standings_panel != null:
 			_hud_standings_panel.visible = show_cnt > 0
@@ -1191,7 +1323,9 @@ func update_telemetry(data: Dictionary) -> void:
 			var rd: Dictionary = _hud_stand_rows[ri]
 			var r_bg := rd["bg"] as PanelContainer
 			if ri >= show_cnt:
-				r_bg.visible = false
+				if r_bg.visible:
+					r_bg.visible = false
+					_last_stand_keys[ri] = ""
 				continue
 			r_bg.visible = true
 			var src_i: int = pl_true_idx if (pin_player_last and ri == max_rows - 1) else ri
@@ -1202,6 +1336,11 @@ func update_telemetry(data: Dictionary) -> void:
 			var r_nm: String = String(row.get("name", "Rider"))
 			if r_nm.length() > 16:
 				r_nm = r_nm.substr(0, 15) + "…"
+			var pr_str: String = "FIN" if is_fin else ("%d%%" % int(round(clampf(float(row.get("progress_01", 0.0)), 0.0, 1.0) * 100.0)))
+			var row_key: String = "%d|%s|%s|%d|%d|%d" % [src_i, r_nm, pr_str, 1 if is_pl else 0, 1 if is_rem else 0, 1 if is_fin else 0]
+			if row_key == _last_stand_keys[ri]:
+				continue
+			_last_stand_keys[ri] = row_key
 			var l_rk := rd["rank"] as Label
 			var l_nm := rd["name"] as Label
 			var l_pr := rd["prog"] as Label
@@ -1210,7 +1349,7 @@ func update_telemetry(data: Dictionary) -> void:
 			l_rk.add_theme_color_override("font_color", rk_col)
 			l_nm.text = (r_nm + " (YOU)") if is_pl and r_nm.length() <= 10 else r_nm
 			l_nm.add_theme_color_override("font_color", COL_VOLT if is_pl else (COL_CYAN if is_rem else COL_WHITE))
-			l_pr.text = "FIN" if is_fin else ("%d%%" % int(round(clampf(float(row.get("progress_01", 0.0)), 0.0, 1.0) * 100.0)))
+			l_pr.text = pr_str
 			l_pr.add_theme_color_override("font_color", COL_VOLT if (is_pl or is_fin) else (COL_CYAN if is_rem else COL_MUTED))
 			var sb_r := r_bg.get_theme_stylebox("panel") as StyleBoxFlat
 			if sb_r != null:
@@ -1229,15 +1368,13 @@ func update_telemetry(data: Dictionary) -> void:
 					var d_s: float = float(splits[si])
 					_hud_splits_box.add_child(_lbl("%+.2fs" % d_s, 11, COL_VOLT if d_s <= 0.0 else COL_ORANGE))
 	if data.has("npc_fracs"): _minimap.npc_fracs = data["npc_fracs"] as PackedFloat32Array
-	if data.has("player_xz") and data.has("player_yaw"):
-		var n_xz: PackedVector2Array = (data["npc_xz"] as PackedVector2Array) if data.has("npc_xz") else PackedVector2Array()
-		_minimap.set_live_pose(data["player_xz"] as Vector2, float(data["player_yaw"]), n_xz, prog_01)
-	else:
-		_minimap.progress_01 = prog_01; _minimap.queue_redraw()
-	if _hud_elev != null: _hud_elev.progress_01 = prog_01; _hud_elev.queue_redraw()
-	_speedo.speed_kmh = spd_kmh; _speedo.stamina_01 = stam_01; _speedo.exhausted = exhausted
-	_speedo.is_sprinting = sprinting; _speedo.slope_pct = float(data.get("slope_pct", 0.0)); _speedo.queue_redraw()
-	_cadence_val.text = "%d RPM" % cad_rpm; _bpm_val.text = "%d BPM" % bpm; _watts_val.text = "%d W" % watts
+	if _hud_elev != null and absf(_hud_elev.progress_01 - prog_01) >= 0.004:
+		_hud_elev.progress_01 = prog_01; _hud_elev.queue_redraw()
+	if _boost_gauge != null:
+		var bg_changed: bool = absf(_boost_gauge.stamina_01 - stam_01) >= 0.005 or _boost_gauge.exhausted != exhausted or _boost_gauge.is_sprinting != sprinting
+		_boost_gauge.stamina_01 = stam_01; _boost_gauge.exhausted = exhausted; _boost_gauge.is_sprinting = sprinting
+		if bg_changed:
+			_boost_gauge.queue_redraw()
 
 	var sb_state: int = 2 if exhausted else (1 if sprinting else 0)
 	if sb_state != _last_sprint_state:
@@ -1249,7 +1386,7 @@ func update_telemetry(data: Dictionary) -> void:
 			_sprint_btn.text = "SPRINTING!"; _sprint_btn.add_theme_stylebox_override("normal", _sb_sprint_on); _sprint_btn.add_theme_color_override("font_color", COL_DARK)
 			_sprint_btn.add_theme_constant_override("outline_size", 0)
 		else:
-			_sprint_btn.text = "SPRINT READY"; _sprint_btn.add_theme_stylebox_override("normal", _sb_sprint_ready); _sprint_btn.add_theme_color_override("font_color", COL_VOLT)
+			_sprint_btn.text = "SPRINT READY  [SHIFT]"; _sprint_btn.add_theme_stylebox_override("normal", _sb_sprint_ready); _sprint_btn.add_theme_color_override("font_color", COL_VOLT)
 			_sprint_btn.add_theme_constant_override("outline_size", 2); _sprint_btn.add_theme_color_override("font_outline_color", COL_TEXT_STROKE)
 
 	if _pause_root.visible:
@@ -1257,13 +1394,15 @@ func update_telemetry(data: Dictionary) -> void:
 		_pause_time_lbl.text = "EVENT TIME: %s" % _fmt_time(run_time_s)
 		_pause_prog_lbl.text = "RACE PROGRESS: %s  (%d%%)" % [rank_str, int(round(prog_01 * 100.0))]
 		_st_rank_lbl.text = rank_str; _st_time_lbl.text = _fmt_time(run_time_s); _st_gold_lbl.text = "Target Gold: %s" % _fmt_time(gold_s)
-		_st_spd_lbl.text = "%.1f KM/H" % spd_kmh; _st_top_lbl.text = "Top Speed: %.1f KM/H" % top_kmh
+		var boost_tag: String = "RECOVERING" if exhausted else ("SPRINTING!" if sprinting else "READY")
+		_st_boost_lbl.text = "%d%% %s" % [int(round(stam_01 * 100.0)), boost_tag]
+		_st_slope_lbl.text = "Trail Grade: %+.0f%%" % slope_pct
 		_st_score_lbl.text = "%d PTS" % int(data.get("trick_score", 0)); _st_air_lbl.text = "%.1fs" % float(data.get("total_airtime_sec", 0.0))
 		_st_drift_lbl.text = "%d" % int(data.get("berm_drifts", 0))
 		_elev_graph.progress_01 = prog_01; _elev_graph.queue_redraw(); _elev_pct_lbl.text = "%d%%" % int(round(prog_01 * 100.0))
 		_ch_gold_lbl.text = "%s  Finish under %s" % ["☑" if (prog_01 >= 0.99 and run_time_s <= gold_s) else "☐", _fmt_time(gold_s)]
 		_ch_whip_lbl.text = "%s  Land a Whip or Big Air" % ["☑" if bool(data.get("whip_landed", false)) else "☐"]
-		_ch_spd_lbl.text = "%s  Exceed 70 KM/H on Descent" % ["☑" if top_kmh >= 70.0 else "☐"]
+		_ch_boost_lbl.text = "%s  Unleash Full Sprint" % ["☑" if (sprinting or stam_01 < 0.72) else "☐"]
 		var gp: Dictionary = GARAGE_PAIRS[clampi(_active_pair_idx, 0, GARAGE_PAIRS.size() - 1)]
 		_setup_rider_lbl.text = "%s  [PRO]" % String(gp["rider"]); _setup_bike_lbl.text = String(gp["bike"])
 		var wx_mode_s: String = "Auto" if _auto_weather_on else "Custom"

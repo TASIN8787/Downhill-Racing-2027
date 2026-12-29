@@ -25,11 +25,15 @@ const RESOLUTION_PRESETS: Array[Vector2i] = [
 ]
 const RESOLUTION_LABELS: Array[String] = ["1280×720", "1366×768", "1600×900", "1920×1080", "2560×1440"]
 const DISPLAY_MODE_NAMES: Array[String] = ["Windowed", "Borderless", "Fullscreen"]
+const FPS_CAP_VALUES: Array[int] = [60, 90, 120, 144, 0]
+const FPS_CAP_LABELS: Array[String] = ["60 FPS", "90 FPS", "120 FPS", "144 FPS", "Uncapped"]
 
 var current_tier: int = QualityTier.LOW_IGPU
-var current_vsync_mode: int = DisplayServer.VSYNC_ADAPTIVE
+var current_vsync_mode: int = DisplayServer.VSYNC_ENABLED
 var resolution_idx: int = 0
-var display_mode: int = 0 # 0=Windowed, 1=Borderless, 2=Fullscreen
+var display_mode: int = 1 # 0=Windowed, 1=Borderless Fullscreen (default: smooth Alt-Tab!), 2=Fullscreen
+var fps_cap_idx: int = 0 # Default 60 FPS lock for rock-solid frame pacing; 15 FPS when unfocused!
+var _window_focused: bool = true
 var render_scale: float = 0.85
 var shadow_quality: int = 1
 var vegetation_density: float = 0.80
@@ -139,20 +143,31 @@ func _load_or_detect() -> void:
 	var def_res_idx: int = 0 if def_tier == QualityTier.LOW_IGPU else 3 # 1280x720 iGPU, 1920x1080 dGPU
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
+		var perf_ver: int = int(cfg.get_value("graphics", "perf_tune_ver", 1))
 		current_tier = clampi(int(cfg.get_value("graphics", "quality_tier", def_tier)), 0, 3)
-		current_vsync_mode = clampi(int(cfg.get_value("graphics", "vsync_mode", DisplayServer.VSYNC_ADAPTIVE)), 0, 2)
+		current_vsync_mode = clampi(int(cfg.get_value("graphics", "vsync_mode", DisplayServer.VSYNC_ENABLED)), 0, 2)
+		if perf_ver < 3 and current_vsync_mode == DisplayServer.VSYNC_ADAPTIVE:
+			current_vsync_mode = DisplayServer.VSYNC_ENABLED
 		resolution_idx = clampi(int(cfg.get_value("display", "resolution_idx", def_res_idx)), 0, RESOLUTION_PRESETS.size() - 1)
-		display_mode = clampi(int(cfg.get_value("display", "display_mode", 0)), 0, 2)
+		display_mode = clampi(int(cfg.get_value("display", "display_mode", 1)), 0, 2)
+		fps_cap_idx = clampi(int(cfg.get_value("display", "fps_cap_idx", 0)), 0, FPS_CAP_VALUES.size() - 1)
+		if perf_ver < 3:
+			fps_cap_idx = 0 # Enforce constant 60 FPS lock for rock-solid frame pacing!
 		render_scale = clampf(float(cfg.get_value("graphics", "render_scale", 0.75 if is_potato_hardware else (0.85 if def_tier == 0 else 1.0))), 0.5, 1.0)
 		shadow_quality = clampi(int(cfg.get_value("graphics", "shadow_quality", 1 if def_tier == 0 else 2)), 0, 4)
 		vegetation_density = clampf(float(cfg.get_value("graphics", "vegetation_density", 0.55 if is_potato_hardware else (0.80 if def_tier == 0 else (0.90 if def_tier == 1 else 1.00)))), 0.25, 1.0)
 		draw_distance_scale = clampf(float(cfg.get_value("graphics", "draw_distance_scale", 0.75 if is_potato_hardware else (0.85 if def_tier == 0 else (1.00 if def_tier == 1 else 1.15)))), 0.55, 1.6)
-		pom_quality = clampi(int(cfg.get_value("graphics", "pom_quality", 0 if def_tier <= 1 else 1)), 0, 2)
-		cloud_quality = clampi(int(cfg.get_value("graphics", "cloud_quality", 0 if is_potato_hardware else (1 if def_tier <= 1 else 2))), 0, 3)
+		pom_quality = clampi(int(cfg.get_value("graphics", "pom_quality", 0 if def_tier <= 2 else 1)), 0, 2)
+		cloud_quality = clampi(int(cfg.get_value("graphics", "cloud_quality", 0 if is_potato_hardware else (1 if def_tier <= 2 else 2))), 0, 3)
 		anisotropic_level = clampi(int(cfg.get_value("graphics", "anisotropic_level", 2 if def_tier == 0 else 3)), 0, 4)
 		aa_mode = clampi(int(cfg.get_value("graphics", "aa_mode", 0 if is_potato_hardware else 1)), 0, 3)
 		white_balance_mode = clampi(int(cfg.get_value("graphics", "white_balance_mode", 0)), 0, 3)
-		motion_blur_level = clampi(int(cfg.get_value("graphics", "motion_blur_level", 0 if def_tier <= 1 else 1)), 0, 2)
+		motion_blur_level = clampi(int(cfg.get_value("graphics", "motion_blur_level", 0)), 0, 2)
+		if perf_ver < 3 and current_tier <= QualityTier.HIGH:
+			# Migrate v1.0.7 RTX 3060 HIGH bottleneck defaults (FBO motion blur, 8-step clouds, 4-step POM) to locked-60 defaults!
+			motion_blur_level = 0
+			pom_quality = 0
+			cloud_quality = mini(cloud_quality, 1)
 		motion_blur_enabled = (motion_blur_level > 0)
 		bloom_level = clampi(int(cfg.get_value("graphics", "bloom_level", 1)), 0, 3)
 		dynamic_res_enabled = bool(cfg.get_value("graphics", "dynamic_res_enabled", is_forward_plus and def_tier <= QualityTier.MEDIUM))
@@ -168,7 +183,7 @@ func _load_or_detect() -> void:
 		sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.90)), 0.0, 1.0)
 		haptics_enabled = bool(cfg.get_value("controls", "haptics_enabled", true))
 		practice_admin_mode = bool(cfg.get_value("gameplay", "practice_admin_mode", false))
-		shader_detail_level = 0 if (is_potato_hardware and current_tier == QualityTier.LOW_IGPU) else (1 if current_tier <= QualityTier.MEDIUM else 2)
+		shader_detail_level = 0 if (is_potato_hardware and current_tier == QualityTier.LOW_IGPU) else (1 if current_tier <= QualityTier.HIGH else 2)
 	else:
 		current_tier = def_tier
 		resolution_idx = def_res_idx
@@ -191,12 +206,12 @@ func _populate_defaults_for_tier(t: int) -> void:
 			pom_quality = 0; cloud_quality = 1; bloom_level = 1; motion_blur_level = 0
 			anisotropic_level = 3; aa_mode = 1; dynamic_res_enabled = false; shader_detail_level = 1
 		QualityTier.HIGH:
-			render_scale = 1.00; shadow_quality = 2; vegetation_density = 1.00; draw_distance_scale = 1.15
-			pom_quality = 1; cloud_quality = 2; bloom_level = 1; motion_blur_level = 1
-			anisotropic_level = 3; aa_mode = 1; dynamic_res_enabled = false; shader_detail_level = 2
+			render_scale = 1.00; shadow_quality = 2; vegetation_density = 0.95; draw_distance_scale = 1.05
+			pom_quality = 0; cloud_quality = 1; bloom_level = 1; motion_blur_level = 0
+			anisotropic_level = 3; aa_mode = 1; dynamic_res_enabled = false; shader_detail_level = 1
 		QualityTier.ULTRA:
 			render_scale = 1.00; shadow_quality = 3; vegetation_density = 1.00; draw_distance_scale = 1.20
-			pom_quality = 1; cloud_quality = 2; bloom_level = 1; motion_blur_level = 1
+			pom_quality = 1; cloud_quality = 2; bloom_level = 1; motion_blur_level = 0
 			anisotropic_level = 4; aa_mode = 2; dynamic_res_enabled = false; shader_detail_level = 2
 	motion_blur_enabled = (motion_blur_level > 0)
 	_drs_active_scale = render_scale
@@ -246,6 +261,8 @@ func save_settings() -> void:
 	cfg.set_value("graphics", "vsync_mode", current_vsync_mode)
 	cfg.set_value("display", "resolution_idx", resolution_idx)
 	cfg.set_value("display", "display_mode", display_mode)
+	cfg.set_value("display", "fps_cap_idx", fps_cap_idx)
+	cfg.set_value("graphics", "perf_tune_ver", 3)
 	cfg.set_value("graphics", "render_scale", render_scale)
 	cfg.set_value("graphics", "shadow_quality", shadow_quality)
 	cfg.set_value("graphics", "vegetation_density", vegetation_density)
@@ -284,28 +301,41 @@ func set_vsync_mode(mode: int) -> void:
 		DisplayServer.window_set_vsync_mode(current_vsync_mode as DisplayServer.VSyncMode)
 	save_settings()
 
+func apply_fps_cap(focused: bool = true) -> void:
+	_window_focused = focused
+	if DisplayServer.get_name() == "headless":
+		return
+	if not focused:
+		# Cap background rendering to 15 FPS so Windows Alt-Tab & multitasking never freeze or peg GPU!
+		Engine.max_fps = 15
+		return
+	Engine.max_fps = FPS_CAP_VALUES[clampi(fps_cap_idx, 0, FPS_CAP_VALUES.size() - 1)]
+
 func apply_display_settings(skip_window_resize: bool = false) -> void:
 	save_settings()
-	if skip_window_resize or DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_vsync_mode(current_vsync_mode as DisplayServer.VSyncMode)
+	apply_fps_cap(_window_focused)
+	if skip_window_resize:
 		return
 	var target_res: Vector2i = RESOLUTION_PRESETS[clampi(resolution_idx, 0, RESOLUTION_PRESETS.size() - 1)]
+	var scr_idx: int = DisplayServer.window_get_current_screen()
 	match clampi(display_mode, 0, 2):
 		0: # Windowed (clamped to screen usable area & centered!)
 			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-			var usable: Rect2i = DisplayServer.screen_get_usable_rect()
+			var usable: Rect2i = DisplayServer.screen_get_usable_rect(scr_idx)
 			var fit := Vector2i(mini(target_res.x, usable.size.x), mini(target_res.y, usable.size.y))
 			DisplayServer.window_set_size(fit)
 			DisplayServer.window_set_position(usable.position + (usable.size - fit) / 2)
-		1: # Borderless Windowed Fullscreen
+		1, 2: # True Borderless Fullscreen (covers taskbar cleanly + instant zero-hang Alt-Tab on Optimus/RTX 3060!)
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
-			var scr_r: Rect2i = DisplayServer.screen_get_usable_rect()
-			DisplayServer.window_set_position(scr_r.position)
-			DisplayServer.window_set_size(scr_r.size)
-		2: # Fullscreen
-			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+			var scr_pos: Vector2i = DisplayServer.screen_get_position(scr_idx)
+			var scr_sz: Vector2i = DisplayServer.screen_get_size(scr_idx)
+			DisplayServer.window_set_position(scr_pos)
+			DisplayServer.window_set_size(scr_sz)
 
 func get_tier_display_name(tier: int = -1) -> String:
 	var t: int = current_tier if tier < 0 else clampi(tier, 0, 3)
@@ -335,7 +365,7 @@ func apply_all_settings(
 	persist: bool = true
 ) -> void:
 	motion_blur_enabled = (motion_blur_level > 0)
-	shader_detail_level = 0 if (is_potato_hardware and current_tier == QualityTier.LOW_IGPU) else (1 if current_tier <= QualityTier.MEDIUM else 2)
+	shader_detail_level = 0 if (is_potato_hardware and current_tier == QualityTier.LOW_IGPU) else (1 if current_tier <= QualityTier.HIGH else 2)
 	var particle_budget: int = [96, 160, 260, 380][clampi(current_tier, 0, 3)]
 	var road_pom: int = [0, 4, 6][clampi(pom_quality, 0, 2)]
 	var terr_pom: int = 0 # Disable terrain POM on hillsides to prevent GPU stutter

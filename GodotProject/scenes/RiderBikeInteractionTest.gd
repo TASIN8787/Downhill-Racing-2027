@@ -35,8 +35,13 @@ var haptics: ControllerHaptics
 var _mblur_layer: CanvasLayer
 var _mblur_mat: ShaderMaterial
 var _remote_racers: Dictionary = {} # peer_id -> NPCRacer
-var _remote_net_state: Dictionary = {} # peer_id -> jitter-buffered interpolation state
+var _remote_net_state: Dictionary = {} # peer_id -> jitter-buffered snapshot ring buffer
 var _remote_finish_times: Dictionary = {} # peer_id -> float sec
+var _remote_ik_tick: int = 0
+var _prev_mp_tx_pos: Vector3 = Vector3.ZERO
+var _prev_mp_tx_ms: int = 0
+var _has_prev_mp_tx: bool = false
+var _bg_muted_before_blur: bool = false
 var _bench_solo_mode: bool = false
 var _bench_frames_target: int = 0
 var _bench_tier_override: int = -1
@@ -357,6 +362,8 @@ func _ready() -> void:
 	cam_rig.camera_height_offset = quality_mgr.camera_height
 
 	quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport(), cam_rig)
+	var is_auto_mode: bool = (_verify_mode or _audit_full_maps_mode or _profile_mode or _bench_solo_mode)
+	quality_mgr.apply_display_settings(is_auto_mode)
 
 	if is_instance_valid(racer.bike_physics):
 		racer.bike_physics.out_of_bounds_recovered.connect(_on_oob_recovered)
@@ -389,6 +396,24 @@ func _ready() -> void:
 	else:
 		_in_main_menu = true
 		call_deferred("_boot_into_main_menu")
+
+func _notification(what: int) -> void:
+	if _verify_mode or _audit_full_maps_mode or _profile_mode or _bench_solo_mode:
+		return
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if quality_mgr != null:
+			quality_mgr.apply_fps_cap(false) # 15 FPS cap in background so Alt-Tab & Windows multitasking stay responsive!
+		if haptics != null:
+			haptics.stop_all()
+		_bg_muted_before_blur = AudioServer.is_bus_mute(0)
+		AudioServer.set_bus_mute(0, true)
+		var is_mp_live: bool = (mp_mgr != null and mp_mgr.is_active)
+		if (not _in_main_menu) and (not _is_paused) and (not _loading_map) and (not is_mp_live) and (not _player_finished):
+			_on_pause_toggled(true)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		if quality_mgr != null:
+			quality_mgr.apply_fps_cap(true)
+		AudioServer.set_bus_mute(0, _bg_muted_before_blur)
 
 func _parse_cmdline() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -792,21 +817,26 @@ func _on_mp_leave_requested() -> void:
 		mp_mgr.leave_lobby(true)
 	_clear_remote_racers()
 
-func _on_mp_start_requested(map_idx: int, weather_id: String, ai_fill: bool) -> void:
+func _on_mp_start_requested(map_idx: int, weather_id: String, _ai_fill: bool) -> void:
 	if mp_mgr != null:
-		mp_mgr.start_multiplayer_race(map_idx, weather_id, ai_fill)
+		mp_mgr.start_multiplayer_race(map_idx, weather_id, false)
 
 func _on_mp_lobby_updated(players_d: Dictionary, host_info: Dictionary) -> void:
-	if main_menu != null:
+	# Only rebuild MainMenuUI lobby roster while actually in Main Menu (avoids 2s mid-race UI teardown stutter!)
+	if main_menu != null and _in_main_menu:
 		main_menu.update_multiplayer_lobby(players_d, host_info)
 
 func _on_mp_status_changed(msg: String, is_err: bool) -> void:
-	if main_menu != null and mp_mgr != null:
+	if main_menu != null and mp_mgr != null and _in_main_menu:
 		main_menu.update_multiplayer_lobby(mp_mgr.players, mp_mgr.get_host_info(), msg, is_err)
 	if quick_ui != null and not _in_main_menu:
 		quick_ui.show_toast(msg)
 
-func _on_mp_race_started(map_idx: int, weather_id: String, ai_fill: bool) -> void:
+func _on_mp_race_started(map_idx: int, weather_id: String, _ai_fill: bool) -> void:
+	# Wait for any in-progress preview map load to finish & clear pending queue so solo preview never races MP!
+	_pending_map_idx = -1
+	while _loading_map:
+		await _wait_render(1)
 	_in_main_menu = false
 	_auto_weather_per_map = (weather_id == "auto")
 	if main_menu != null:
@@ -815,6 +845,9 @@ func _on_mp_race_started(map_idx: int, weather_id: String, ai_fill: bool) -> voi
 		await _load_map_by_idx(map_idx, weather_id == "auto")
 	if weather_id != "auto":
 		weather_sys.apply_preset(weather_id, true)
+	# Strictly ZERO AI in multiplayer mode!
+	if npc_mgr != null:
+		npc_mgr.clear_npcs()
 	_clear_remote_racers()
 	var my_id: int = mp_mgr.local_peer_id if mp_mgr != null else 1
 	var my_slot_idx: int = 0
@@ -834,11 +867,16 @@ func _on_mp_race_started(map_idx: int, weather_id: String, ai_fill: bool) -> voi
 			rr.setup(int(pd.get("char_idx", 1)), int(pd.get("bike_idx", 1)), String(pd.get("name", "Peer")), lat_off, 20.0)
 			rr.place_at_waypoint(map_loader, 4, lat_off, back_off)
 			_remote_racers[pid_i] = rr
-			_remote_net_state[pid_i] = {
+			var init_snap := {
 				"pos": rr.global_position, "vel": Vector3.ZERO,
 				"yaw": rr.yaw_rad, "pitch": rr.pitch_rad, "roll": rr.visual_roll_rad,
 				"speed_mps": 0.0, "progress_01": rr.progress_01, "anim_state": 0,
-				"recv_ms": Time.get_ticks_msec(), "jitter_ms": 25.0,
+				"rx_ms": Time.get_ticks_msec(),
+			}
+			_remote_net_state[pid_i] = {
+				"snaps": [init_snap],
+				"recv_ms": Time.get_ticks_msec(),
+				"jitter_ms": 20.0,
 			}
 	if quick_ui != null:
 		quick_ui.set_menu_visible(false)
@@ -851,12 +889,16 @@ func _on_mp_race_started(map_idx: int, weather_id: String, ai_fill: bool) -> voi
 	var sp_lat: float = -2.8 + float(my_slot_idx % 3) * 2.8
 	var sp_back: float = float(my_slot_idx / 3) * 2.8
 	sp_base.origin += sp_base.basis.x * sp_lat + sp_base.basis.z * sp_back
+	# Re-raycast exact Layer-1 road Y after back/lateral grid offset so back rows never float or bury!
+	var mp_sp_q := PhysicsRayQueryParameters3D.create(
+		Vector3(sp_base.origin.x, sp_base.origin.y + 8.0, sp_base.origin.z),
+		Vector3(sp_base.origin.x, sp_base.origin.y - 8.0, sp_base.origin.z),
+		1 | 2
+	)
+	var mp_sp_h: Dictionary = get_world_3d().direct_space_state.intersect_ray(mp_sp_q)
+	if not mp_sp_h.is_empty():
+		sp_base.origin.y = (mp_sp_h["position"] as Vector3).y + 0.02
 	racer.respawn_on_bike(sp_base)
-	if npc_mgr != null:
-		if ai_fill:
-			npc_mgr.spawn_grid(racer.char_index, map_loader, 4)
-		else:
-			npc_mgr.clear_npcs()
 	cam_rig.snap_to_mode(RacerCameraRig.CamMode.CHASE)
 	if audio_engine != null:
 		audio_engine.play_race_music(_map_idx)
@@ -874,9 +916,10 @@ func _on_mp_peer_state_received(peer_id: int, state: Dictionary) -> void:
 	var prev_ns: Dictionary = _remote_net_state.get(peer_id, {}) as Dictionary
 	var prev_ms: int = int(prev_ns.get("recv_ms", now_ms))
 	var dt_ms: float = clampf(float(now_ms - prev_ms), 16.0, 600.0)
-	var old_jit: float = float(prev_ns.get("jitter_ms", 25.0))
-	var cur_jit: float = lerpf(old_jit, absf(dt_ms - 67.0), 0.25)
-	_remote_net_state[peer_id] = {
+	var old_jit: float = float(prev_ns.get("jitter_ms", 20.0))
+	var cur_jit: float = lerpf(old_jit, absf(dt_ms - 85.0), 0.20)
+	var snaps: Array = prev_ns.get("snaps", []) as Array
+	var snap_d := {
 		"pos": target_pos,
 		"vel": target_vel,
 		"yaw": float(state.get("yaw", rr.yaw_rad)),
@@ -885,43 +928,94 @@ func _on_mp_peer_state_received(peer_id: int, state: Dictionary) -> void:
 		"speed_mps": float(state.get("speed_mps", rr.speed_mps)),
 		"progress_01": float(state.get("progress_01", rr.progress_01)),
 		"anim_state": int(state.get("anim_state", 0)),
+		"rx_ms": now_ms,
+	}
+	# Snap cleanly on large respawn teleports (> 18 m) & clear stale ring buffer
+	if rr.global_position.distance_to(target_pos) > 18.0:
+		snaps = [snap_d]
+		rr.global_transform = Transform3D(
+			Basis(Vector3.UP, float(snap_d["yaw"])) * Basis(Vector3.RIGHT, float(snap_d["pitch"])) * Basis(Vector3.BACK, float(snap_d["roll"])),
+			target_pos
+		)
+		rr.reset_physics_interpolation()
+	else:
+		snaps.append(snap_d)
+		while snaps.size() > 6:
+			snaps.pop_front()
+	_remote_net_state[peer_id] = {
+		"snaps": snaps,
 		"recv_ms": now_ms,
 		"jitter_ms": cur_jit,
 	}
-	# Snap immediately only on huge respawn teleports (> 16 m); otherwise let _step_remote_racers interpolate smoothly!
-	if rr.global_position.distance_to(target_pos) > 16.0:
-		rr.global_transform = Transform3D(
-			Basis(Vector3.UP, float(state.get("yaw", rr.yaw_rad))) * Basis(Vector3.RIGHT, float(state.get("pitch", rr.pitch_rad))) * Basis(Vector3.BACK, float(state.get("roll", rr.visual_roll_rad))),
-			target_pos
-		)
-	rr.progress_01 = float(state.get("progress_01", rr.progress_01))
+	rr.progress_01 = float(snap_d["progress_01"])
 
 func _step_remote_racers(delta: float) -> void:
 	if _remote_racers.is_empty():
 		return
-	var now_ms: int = Time.get_ticks_msec()
+	_remote_ik_tick += 1
+	var now_ms: float = float(Time.get_ticks_msec())
+	var pl_pos: Vector3 = racer.bike_physics.global_position if (racer != null and racer.bike_physics != null) else Vector3.ZERO
 	for pid in _remote_racers.keys():
 		var rr := _remote_racers[pid] as NPCRacer
 		if not is_instance_valid(rr) or not _remote_net_state.has(pid):
 			continue
 		var ns: Dictionary = _remote_net_state[pid] as Dictionary
-		var t_pos: Vector3 = ns["pos"] as Vector3
-		var t_vel: Vector3 = ns["vel"] as Vector3
-		var t_yaw: float = float(ns["yaw"])
-		var t_pitch: float = float(ns["pitch"])
-		var t_roll: float = float(ns["roll"])
-		var t_spd: float = float(ns["speed_mps"])
-		var jit_ms: float = float(ns.get("jitter_ms", 25.0))
-		# Bounded velocity dead-reckoning (max 180 ms extrapolation) keeps high-ping overseas peers gliding smoothly!
-		var extrap_s: float = clampf(float(now_ms - int(ns.get("recv_ms", now_ms))) * 0.001, 0.0, 0.18)
-		var pred_pos: Vector3 = t_pos + t_vel * extrap_s
-		var blend_rate: float = lerpf(12.0, 7.5, clampf(jit_ms / 120.0, 0.0, 1.0))
-		var alpha: float = 1.0 - exp(-blend_rate * delta)
-		var new_pos: Vector3 = rr.global_position.lerp(pred_pos, alpha)
-		rr.yaw_rad = lerp_angle(rr.yaw_rad, t_yaw, alpha)
-		rr.pitch_rad = lerpf(rr.pitch_rad, t_pitch, alpha)
-		rr.visual_roll_rad = lerpf(rr.visual_roll_rad, t_roll, alpha)
-		rr.speed_mps = lerpf(rr.speed_mps, t_spd, alpha)
+		var snaps: Array = ns.get("snaps", []) as Array
+		if snaps.is_empty():
+			continue
+		var jit_ms: float = float(ns.get("jitter_ms", 16.0))
+		# Lowest-latency Jitter-Buffered Hermite Interpolation: buffer ONLY send interval + arrival jitter (NEVER add RTT!)
+		var is_lan_tr: bool = (mp_mgr != null and mp_mgr.transport_mode == MultiplayerManager.TransportMode.LAN_ENET)
+		var base_step_ms: float = 33.0 if is_lan_tr else (55.0 if (mp_mgr == null or mp_mgr.players.size() <= 4) else 85.0)
+		var interp_delay_ms: float = clampf(base_step_ms * 1.05 + jit_ms * 1.35 + 12.0, 42.0, 145.0)
+		var render_ms: float = now_ms - interp_delay_ms
+		var target_p: Vector3
+		var target_yaw: float
+		var target_pitch: float
+		var target_roll: float
+		var target_spd: float
+		var tgt_anim: int
+		var newest: Dictionary = snaps[snaps.size() - 1] as Dictionary
+		if snaps.size() >= 2 and render_ms <= float(newest["rx_ms"]):
+			var s0: Dictionary = snaps[0] as Dictionary
+			var s1: Dictionary = snaps[1] as Dictionary
+			for si in range(snaps.size() - 1):
+				var a: Dictionary = snaps[si] as Dictionary
+				var b: Dictionary = snaps[si + 1] as Dictionary
+				if float(a["rx_ms"]) <= render_ms and render_ms <= float(b["rx_ms"]):
+					s0 = a; s1 = b; break
+			var span_ms: float = maxf(1.0, float(s1["rx_ms"]) - float(s0["rx_ms"]))
+			var t: float = clampf((render_ms - float(s0["rx_ms"])) / span_ms, 0.0, 1.0)
+			var dt_s: float = span_ms * 0.001
+			# Cubic Hermite spline along true 3D velocity tangents (smooth hairpins & slopes!)
+			var p0: Vector3 = s0["pos"] as Vector3
+			var p1: Vector3 = s1["pos"] as Vector3
+			var m0: Vector3 = (s0["vel"] as Vector3) * dt_s
+			var m1: Vector3 = (s1["vel"] as Vector3) * dt_s
+			var t2: float = t * t
+			var t3: float = t2 * t
+			target_p = (2.0 * t3 - 3.0 * t2 + 1.0) * p0 + (t3 - 2.0 * t2 + t) * m0 + (-2.0 * t3 + 3.0 * t2) * p1 + (t3 - t2) * m1
+			target_yaw = lerp_angle(float(s0["yaw"]), float(s1["yaw"]), t)
+			target_pitch = lerpf(float(s0["pitch"]), float(s1["pitch"]), t)
+			target_roll = lerpf(float(s0["roll"]), float(s1["roll"]), t)
+			target_spd = lerpf(float(s0["speed_mps"]), float(s1["speed_mps"]), t)
+			tgt_anim = int(s1["anim_state"])
+		else:
+			# Capped dead-reckoning (<= 85 ms max) prevents corner overshoot on packet drops!
+			var extrap_s: float = clampf((render_ms - float(newest["rx_ms"])) * 0.001, 0.0, 0.085)
+			target_p = (newest["pos"] as Vector3) + (newest["vel"] as Vector3) * extrap_s
+			target_yaw = float(newest["yaw"])
+			target_pitch = float(newest["pitch"])
+			target_roll = float(newest["roll"])
+			target_spd = float(newest["speed_mps"])
+			tgt_anim = int(newest["anim_state"])
+
+		var alpha: float = 1.0 - exp(-18.0 * delta)
+		var new_pos: Vector3 = rr.global_position.lerp(target_p, alpha)
+		rr.yaw_rad = lerp_angle(rr.yaw_rad, target_yaw, alpha)
+		rr.pitch_rad = lerpf(rr.pitch_rad, target_pitch, alpha)
+		rr.visual_roll_rad = lerpf(rr.visual_roll_rad, target_roll, alpha)
+		rr.speed_mps = lerpf(rr.speed_mps, target_spd, alpha)
 		rr.global_transform = Transform3D(
 			Basis(Vector3.UP, rr.yaw_rad) * Basis(Vector3.RIGHT, rr.pitch_rad) * Basis(Vector3.BACK, rr.visual_roll_rad),
 			new_pos
@@ -932,10 +1026,13 @@ func _step_remote_racers(delta: float) -> void:
 		if rr.bike_driver != null:
 			rr.bike_driver.apply_mechanical_state(clampf(-rr.visual_roll_rad * 0.75, -0.45, 0.45), 0.04, 0.12, rr.wheel_rad, rr.wheel_rad, rr.crank_rad)
 		if rr.rider_anim != null:
-			var tgt_anim: int = int(ns.get("anim_state", 0))
-			if tgt_anim >= 0 and tgt_anim <= 16:
-				rr.rider_anim.set_state(tgt_anim)
-			rr.rider_anim.update_pose(delta, rr.bike_driver, {"speed_mps": rr.speed_mps, "crank_rad": rr.crank_rad, "lean_norm": clampf(rr.visual_roll_rad / 0.58, -1.0, 1.0)})
+			# Distance-throttle 53-bone IK on distant remote peers (massive CPU savings in 6-12 player lobbies!)
+			var dist_pl: float = new_pos.distance_to(pl_pos)
+			var ik_step_ok: bool = (dist_pl < 34.0) or (dist_pl < 65.0 and ((_remote_ik_tick + int(pid)) % 2 == 0)) or ((_remote_ik_tick + int(pid)) % 4 == 0)
+			if ik_step_ok:
+				if tgt_anim >= 0 and tgt_anim <= 16:
+					rr.rider_anim.set_state(tgt_anim)
+				rr.rider_anim.update_pose(delta, rr.bike_driver, {"speed_mps": rr.speed_mps, "crank_rad": rr.crank_rad, "lean_norm": clampf(rr.visual_roll_rad / 0.58, -1.0, 1.0)})
 
 func _on_mp_peer_combat_received(from_peer: int, target_peer: int, side: float, heavy: bool) -> void:
 	var my_id: int = mp_mgr.local_peer_id if mp_mgr != null else 1
@@ -1101,6 +1198,10 @@ func _on_graphics_setting_changed(key: String, value: Variant) -> void:
 			quality_mgr.save_settings()
 		"vsync_mode":
 			quality_mgr.set_vsync_mode(int(value))
+		"fps_cap_idx":
+			quality_mgr.fps_cap_idx = clampi(int(value), 0, GraphicsQualityManager.FPS_CAP_VALUES.size() - 1)
+			quality_mgr.apply_fps_cap(true)
+			quality_mgr.save_settings()
 		"show_fps":
 			quality_mgr.show_fps = bool(value)
 			quality_mgr.save_settings()
@@ -1125,6 +1226,11 @@ func _enter_main_menu() -> void:
 	_countdown_active = false
 	_go_flash_timer = 0.0
 	_finish_delay_timer = 0.0
+	_cached_player_prog = 0.0
+	_ui_accum = 0.0
+	_has_prev_mp_tx = false
+	if map_loader != null:
+		map_loader._last_prog_wp_idx = 0
 	get_tree().paused = false
 	cam_rig.set_photo_mode(false)
 	if npc_mgr != null:
@@ -1431,6 +1537,11 @@ func _reset_run_stats() -> void:
 	_berm_drifts = 0
 	_trick_score = 0
 	_whip_landed = false
+	_cached_player_prog = 0.0
+	_ui_accum = 0.0
+	_has_prev_mp_tx = false
+	if map_loader != null:
+		map_loader._last_prog_wp_idx = 0
 	_last_checkpoint_wp = 4
 	_last_cp_num = 0
 	_next_cp_idx = 0
@@ -1491,8 +1602,12 @@ func _on_run_restart_requested() -> void:
 	_reset_run_stats()
 	var sp: Transform3D = _get_road_aligned_spawn(4)["transform"] as Transform3D
 	racer.respawn_on_bike(sp)
+	var is_mp_rst: bool = (mp_mgr != null and mp_mgr.is_active)
 	if npc_mgr != null:
-		npc_mgr.spawn_grid(racer.pair_index, map_loader, 4)
+		if is_mp_rst:
+			npc_mgr.clear_npcs()
+		else:
+			npc_mgr.spawn_grid(racer.pair_index, map_loader, 4)
 	cam_rig.snap_to_mode(RacerCameraRig.CamMode.CHASE)
 	if not _verify_mode:
 		_start_race_countdown()
@@ -1664,8 +1779,12 @@ func _load_map_by_idx(idx: int, force_default_weather: bool = false) -> bool:
 	weather_sys.set_valley_anchor(sp.origin)
 	weather_sys.refresh_reflection_probe(sp.origin)
 	racer.respawn_on_bike(sp)
+	var is_mp_ld: bool = (mp_mgr != null and mp_mgr.is_active)
 	if npc_mgr != null and not _in_main_menu:
-		npc_mgr.spawn_grid(racer.char_index, map_loader, 4)
+		if is_mp_ld:
+			npc_mgr.clear_npcs()
+		else:
+			npc_mgr.spawn_grid(racer.char_index, map_loader, 4)
 	await _wait_phys(1)
 	if not is_inside_tree():
 		_loading_map = false
@@ -1733,8 +1852,9 @@ func _physics_process(delta: float) -> void:
 				audio_engine.play_crowd_cheer(1.0)
 			if haptics != null:
 				haptics.pulse_countdown(true)
+			racer.bike_physics._crash_cooldown = 1.2
 			racer.bike_physics.controls_enabled = true
-			if npc_mgr != null:
+			if npc_mgr != null and (mp_mgr == null or not mp_mgr.is_active):
 				npc_mgr.start_race()
 	elif _go_flash_timer > 0.0:
 		_go_flash_timer -= delta
@@ -1742,7 +1862,7 @@ func _physics_process(delta: float) -> void:
 			quick_ui.hide_countdown()
 	if not map_loader.current_map_id.is_empty():
 		_cached_player_prog = map_loader.get_track_progress_01(racer.bike_physics.global_position)
-	if npc_mgr != null and not map_loader.current_map_id.is_empty():
+	if npc_mgr != null and not map_loader.current_map_id.is_empty() and (mp_mgr == null or not mp_mgr.is_active):
 		var p_prog_live: float = _cached_player_prog
 		npc_mgr.step_all(delta, map_loader, racer.bike_physics, _run_time_sec, p_prog_live)
 		if audio_engine != null and not _countdown_active and _run_time_sec > 2.0 and not _player_finished:
@@ -1769,7 +1889,18 @@ func _physics_process(delta: float) -> void:
 		_step_remote_racers(delta)
 	if mp_mgr != null and mp_mgr.is_active:
 		var bp_m := racer.bike_physics
-		mp_mgr.broadcast_local_state(delta, bp_m.global_position, bp_m.linear_velocity, bp_m.yaw_rad, bp_m.pitch_rad, bp_m.visual_roll_rad, bp_m.speed_mps, _cached_player_prog, int(racer.rider_anim.state))
+		var cur_mp_p: Vector3 = bp_m.global_position
+		var cur_mp_ms: int = Time.get_ticks_msec()
+		var true_vel: Vector3 = bp_m.linear_velocity
+		if _has_prev_mp_tx:
+			var dt_tx: float = maxf(0.012, float(cur_mp_ms - _prev_mp_tx_ms) * 0.001)
+			true_vel = (cur_mp_p - _prev_mp_tx_pos) / dt_tx
+			if true_vel.length() > 75.0:
+				true_vel = bp_m.linear_velocity
+		_prev_mp_tx_pos = cur_mp_p
+		_prev_mp_tx_ms = cur_mp_ms
+		_has_prev_mp_tx = true
+		mp_mgr.broadcast_local_state(delta, cur_mp_p, true_vel, bp_m.yaw_rad, bp_m.pitch_rad, bp_m.visual_roll_rad, bp_m.speed_mps, _cached_player_prog, int(racer.rider_anim.state))
 
 func _process(delta: float) -> void:
 	if quick_ui == null or racer == null or map_loader == null or map_loader.current_map_id.is_empty():
@@ -1933,7 +2064,7 @@ func _process(delta: float) -> void:
 		var wps_sz: int = map_loader.current_track_data.get("waypoints", []).size()
 		var cp_marks_dyn: PackedFloat32Array = map_loader.get_checkpoint_fracs(map_loader.current_map_id)
 		var cp_total_dyn: int = maxi(1, cp_marks_dyn.size())
-		if wps_sz > 20:
+		if wps_sz > 20 and not _countdown_active and not _loading_map:
 			_evaluate_checkpoint_crossing(racer.get_focus_node().global_position, prog_01, dt_ui, wps_sz, cp_marks_dyn, cp_total_dyn)
 			var req_fin_cps: int = maxi(5, int(float(cp_marks_dyn.size()) * 0.75))
 			if not _player_finished and not _verify_mode and not _profile_mode and _last_cp_num >= req_fin_cps and prog_01 >= 0.94 and _has_crossed_finish_arch(racer.get_focus_node().global_position):
@@ -1952,6 +2083,8 @@ func _process(delta: float) -> void:
 				_finish_delay_timer -= dt_ui
 				if _finish_delay_timer <= 0.0:
 					_finish_delay_timer = 0.0
+					# Lock bike/mouse combat input on Results screen so clicking Map Vote never punches or fights UI!
+					racer.set_menu_input_locked(true)
 					var is_mp_fin: bool = (mp_mgr != null and mp_mgr.is_active)
 					if is_mp_fin:
 						mp_mgr.broadcast_finish(_player_finish_time)
@@ -1959,10 +2092,10 @@ func _process(delta: float) -> void:
 					var won: bool = (int((fin_st[0] as Dictionary).get("is_player", false)) != 0) if (is_mp_fin and not fin_st.is_empty()) else ((npc_mgr.get_player_rank(fin_st) == 1) if npc_mgr != null else true)
 					if quick_ui != null:
 						quick_ui.show_race_results(fin_st, won, _trick_score, _takedowns, is_mp_fin, (mp_mgr.is_host if is_mp_fin else true))
-					if is_mp_fin and mp_mgr.is_host:
+					if is_mp_fin:
 						mp_mgr.start_map_vote(15.0)
 
-	var ik_err: Dictionary = racer.rider_anim.get_contact_errors_m()
+	var ik_err: Dictionary = racer.rider_anim.get_contact_errors_m() if _verify_mode else {}
 	var w_id: String = weather_sys.current_preset.id if weather_sys.current_preset != null else "clear"
 	var w_label: String = weather_sys.get_preset_display_name(w_id)
 	var surf_lbl: String = _clean_surface_label(bp.current_surface, float(bp.current_grip.get("snow_cover", 0.0)))
@@ -2197,6 +2330,16 @@ func _measure_road_terrain_delta_m() -> float:
 	for s in range(samples):
 		var wi: int = clampi(int(lerpf(12.0, float(wps.size() - 16), float(s) / float(samples - 1))), 0, wps.size() - 1)
 		if abs(wi - int(map_loader.current_track_data.get("bridge_idx", -999))) <= 5:
+			continue
+		var in_bridge_or_river: bool = false
+		for rv_f in (map_loader.current_track_data.get("_reserved_feature_wps", []) as Array):
+			if rv_f is Dictionary:
+				var rfd: Dictionary = rv_f as Dictionary
+				var rk_f: String = String(rfd.get("kind", ""))
+				if (rk_f == "bridge" or rk_f == "river") and wi >= int(rfd.get("wi_a", -999)) - 4 and wi <= int(rfd.get("wi_b", -999)) + 4:
+					in_bridge_or_river = true
+					break
+		if in_bridge_or_river:
 			continue
 		var pose: Dictionary = map_loader.get_waypoint_pose(wi)
 		var p: Vector3 = pose["pos"] as Vector3
@@ -3831,25 +3974,33 @@ func _run_automated_verification() -> void:
 		var hi_upd: Dictionary = mp_mgr.get_host_info()
 		mp_settings_sync_ok = (int(hi_upd.get("map_idx", -1)) == 4 and String(hi_upd.get("weather_id", "")) == "alpine_snow" and (not bool(hi_upd.get("ai_fill", true))) and int(hi_upd.get("max_players", 0)) == 12)
 		mp_max_players_12_ok = (MultiplayerManager.MAX_PLAYERS == 12 and int(hi_upd.get("max_players", 0)) == 12)
-		# Verify sequence-number out-of-order drop + smooth velocity interpolation (no teleport snap!)
+		# Verify compact 12-float wire payload, sequence-number out-of-order drop + jitter-buffered Hermite interpolation!
 		var rx_seqs: Array[int] = []
 		var cap_cb := func(_sid: int, st_d: Dictionary) -> void: rx_seqs.append(int(st_d.get("seq", -1)))
 		mp_mgr.peer_state_received.connect(cap_cb)
 		mp_mgr._peer_last_seq.clear()
-		mp_mgr._ingest_cloud_state("s", {"i": 4242, "q": 10, "p": [1.0, 2.0, 3.0], "v": [5.0, 0.0, -8.0], "r": [0.1, 0.0, -0.2], "s": 9.4, "g": 0.12, "a": 1})
-		mp_mgr._ingest_cloud_state("s", {"i": 4242, "q": 8, "p": [99.0, 0.0, 99.0], "v": [0.0, 0.0, 0.0], "r": [0.0, 0.0, 0.0], "s": 1.0, "g": 0.01, "a": 0})
+		mp_mgr._ingest_cloud_state("s", {"i": 4242, "q": 10, "t": 1000, "d": [1.0, 2.0, 3.0, 5.0, 0.0, -8.0, 0.1, 0.0, -0.2, 9.4, 0.12, 1.0]})
+		mp_mgr._ingest_cloud_state("s", {"i": 4242, "q": 8, "t": 900, "d": [99.0, 0.0, 99.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.01, 0.0]})
 		mp_mgr.peer_state_received.disconnect(cap_cb)
 		var dummy_rr := NPCRacer.new()
 		add_child(dummy_rr)
 		dummy_rr.global_position = Vector3.ZERO
 		_remote_racers[4242] = dummy_rr
-		_remote_net_state[4242] = {"pos": Vector3(4.0, 0.0, 0.0), "vel": Vector3(0.0, 0.0, 0.0), "yaw": 0.0, "pitch": 0.0, "roll": 0.0, "speed_mps": 6.0, "progress_01": 0.1, "anim_state": 0, "recv_ms": Time.get_ticks_msec(), "jitter_ms": 40.0}
+		var now_t: float = float(Time.get_ticks_msec())
+		_remote_net_state[4242] = {
+			"snaps": [
+				{"pos": Vector3(0.0, 0.0, 0.0), "vel": Vector3(16.0, 0.0, 0.0), "yaw": 0.0, "pitch": 0.0, "roll": 0.0, "speed_mps": 16.0, "progress_01": 0.09, "anim_state": 0, "rx_ms": now_t - 220.0},
+				{"pos": Vector3(4.0, 0.0, 0.0), "vel": Vector3(16.0, 0.0, 0.0), "yaw": 0.0, "pitch": 0.0, "roll": 0.0, "speed_mps": 16.0, "progress_01": 0.10, "anim_state": 0, "rx_ms": now_t - 120.0},
+			],
+			"last_rx_ms": now_t - 120.0,
+			"jitter_ms": 25.0,
+		}
 		_step_remote_racers(0.016)
 		var mid_x: float = dummy_rr.global_position.x
 		for _fi in range(12):
 			_step_remote_racers(0.016)
 		var end_x: float = dummy_rr.global_position.x
-		mp_net_opt_ok = (rx_seqs.size() == 1 and rx_seqs[0] == 10 and mid_x > 0.1 and mid_x < 3.2 and end_x > 2.5)
+		mp_net_opt_ok = (rx_seqs.size() == 1 and rx_seqs[0] == 10 and mid_x > 0.1 and mid_x < 3.6 and end_x > 2.5)
 		_clear_remote_racers()
 		# Verify 4x4 terrain chunking, NPC LOD2, locked in-race admin controls, post-race map voting & Exit-to-Main-Menu buttons!
 		var tc_found: Node = map_loader.current_root.find_child("TerrainChunks", true, false)

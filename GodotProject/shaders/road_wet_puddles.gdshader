@@ -123,11 +123,12 @@ void fragment() {
 	float cw_d = road_lat / 0.42;
 	float center_wear = exp(-(cw_d * cw_d));
 
-	bool use_fast_fbm = (detail_level <= 1 || cam_d > 28.0);
-	bool near_grain = cam_d < (detail_level == 0 ? 22.0 : (detail_level == 1 ? 32.0 : 44.0));
+	bool use_fast_fbm = (detail_level <= 1 || cam_d > 24.0);
+	bool near_grain = cam_d < (detail_level == 0 ? 18.0 : (detail_level == 1 ? 26.0 : 40.0));
+	bool near_road_nrm = cam_d < (detail_level == 0 ? 45.0 : (detail_level == 1 ? 65.0 : 120.0));
 
 	// Edge-wear gravel breakup + organic grassy feathered shoulder blend along abs_lat > 0.68
-	float edge_noise = use_fast_fbm ? fbm2_fast(v_world_pos.xz * 0.34) : fbm2(v_world_pos.xz * 0.34);
+	float edge_noise = (cam_d < 95.0) ? (use_fast_fbm ? fbm2_fast(v_world_pos.xz * 0.34) : fbm2(v_world_pos.xz * 0.34)) : 0.5;
 	float gravel_edge = smoothstep(0.50, 0.86, abs_lat + (edge_noise - 0.5) * 0.24);
 	float grass_edge = smoothstep(0.68, 1.00, abs_lat + (edge_noise - 0.5) * 0.22);
 
@@ -147,9 +148,9 @@ void fragment() {
 	float skid_seg = smoothstep(0.58, 0.78, use_fast_fbm ? fbm2_fast(vec2(UV.y * 0.42, road_lat * 1.4)) : fbm2(vec2(UV.y * 0.42, road_lat * 1.4)));
 	float skid_mask = clamp(rut_mask * skid_seg * (0.55 + 0.45 * center_wear), 0.0, 1.0);
 
-	// Base dry road/track albedo & tangent normal
+	// Base dry road/track albedo & distance-gated tangent normal
 	vec3 track_col = texture(tex_track_albedo, t_uv).rgb * track_tint;
-	vec3 track_nrm = texture(tex_track_normal, t_uv).rgb * 2.0 - 1.0;
+	vec3 track_nrm = near_road_nrm ? (texture(tex_track_normal, t_uv).rgb * 2.0 - 1.0) : vec3(0.0, 0.0, 1.0);
 
 	// Gravel edge-wear blend & fine pebble tone breakup
 	vec3 gravel_col = track_col * mix(vec3(0.84, 0.82, 0.80), gravel_edge_tint, 0.55) * mix(0.84, 1.14, g_c);

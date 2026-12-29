@@ -645,9 +645,12 @@ static func _find_base_infra_wp(
 			if fa.length_squared() < 0.04 or fb.length_squared() < 0.04:
 				continue
 			var ang_turn: float = fa.normalized().angle_to(fb.normalized())
-			if ang_turn >= (0.12 if require_bridge_smooth else 0.14):
+			if ang_turn >= (0.09 if require_bridge_smooth else 0.14):
 				continue
+			var bank_abs: float = absf(float((wps[wi] as Dictionary).get("bank_deg", 0.0)))
 			if require_bridge_smooth:
+				if bank_abs > 3.5:
+					continue
 				var p_prev_b: Vector3 = TGU.blender_to_godot((wps[wi - 3] as Dictionary)["pos"] as Array)
 				var p_next_b: Vector3 = TGU.blender_to_godot((wps[wi + 3] as Dictionary)["pos"] as Array)
 				var h_span_b: float = maxf(1.0, Vector2(p_next_b.x - p_prev_b.x, p_next_b.z - p_prev_b.z).length())
@@ -660,6 +663,9 @@ static func _find_base_infra_wp(
 					var t_k: float = float(k_b + 3) / 6.0
 					max_bulge = maxf(max_bulge, absf(p_k.y - lerpf(p_prev_b.y, p_next_b.y, t_k)))
 				if max_bulge > 0.08:
+					continue
+			elif not require_trough_ford:
+				if bank_abs > 5.0:
 					continue
 			if require_trough_ford:
 				var g_prev: float = (p_m.y - p_a.y) / maxf(1.0, Vector2(p_m.x - p_a.x, p_m.z - p_a.z).length())
@@ -705,11 +711,44 @@ static func _find_base_infra_wp(
 				mb3 = maxf(mb3, absf(pk3.y - lerpf(pp3.y, pn3.y, tk3)))
 			if mb3 > 0.12:
 				continue
-			var sc3: float = mb3 * 6.0 + bg3
+			var bank_abs3: float = absf(float((wps[wi] as Dictionary).get("bank_deg", 0.0)))
+			if bank_abs3 > 6.5:
+				continue
+			var sc3: float = mb3 * 6.0 + bg3 + bank_abs3 * 0.04
 			if sc3 < best_b_score:
 				best_b_score = sc3
 				best_b_wi = wi
 		return best_b_wi
+	# Fallback for galleries -> find least-banked straight across entire course so every map gets >= 2 galleries!
+	if not require_trough_ford and not require_bridge_smooth:
+		var best_g_wi: int = -1
+		var best_g_sc: float = 999.0
+		for wi in range(lo, hi + 1):
+			if abs(wi - bridge_idx) < 42:
+				continue
+			var bad_spg: bool = false
+			for uw in used_wps:
+				if abs(wi - uw) < min_spacing:
+					bad_spg = true
+					break
+			if bad_spg:
+				continue
+			var p_ag: Vector3 = TGU.blender_to_godot((wps[wi - 6] as Dictionary)["pos"] as Array)
+			var p_mg: Vector3 = TGU.blender_to_godot((wps[wi] as Dictionary)["pos"] as Array)
+			var p_bg: Vector3 = TGU.blender_to_godot((wps[wi + 6] as Dictionary)["pos"] as Array)
+			var fag := Vector3(p_mg.x - p_ag.x, 0.0, p_mg.z - p_ag.z)
+			var fbg := Vector3(p_bg.x - p_mg.x, 0.0, p_bg.z - p_mg.z)
+			if fag.length_squared() < 0.04 or fbg.length_squared() < 0.04:
+				continue
+			var ang_g: float = fag.normalized().angle_to(fbg.normalized())
+			if ang_g >= 0.18:
+				continue
+			var bk_g: float = absf(float((wps[wi] as Dictionary).get("bank_deg", 0.0)))
+			var sc_g: float = ang_g * 4.0 + bk_g * 0.15 + absf(float(wi - target_wi)) * 0.002
+			if sc_g < best_g_sc:
+				best_g_sc = sc_g
+				best_g_wi = wi
+		return best_g_wi
 	# Fallback for fords on maps where slopes stay mostly steeper than 11% -> pick lowest-grade non-crest straight!
 	if require_trough_ford:
 		var best_wi: int = -1
@@ -761,6 +800,9 @@ static func _build_base_track_infrastructure(
 	var bridge_idx: int = int(track_data.get("bridge_idx", -999))
 	var used_wps: Array[int] = []
 	var excl_xzr: Array[Vector3] = []
+	var reserved_wps: Array = []
+	if bridge_idx >= 0:
+		reserved_wps.append({"kind": "bridge", "wi_a": maxi(0, bridge_idx - 3), "wi_b": mini(wps.size() - 1, bridge_idx + 3), "pre": 10, "post": 10})
 	var water_fords: Array = []
 	var bridges_count: int = 0
 	var galleries_count: int = 0
@@ -786,9 +828,9 @@ static func _build_base_track_infrastructure(
 
 	var boulder_ps: PackedScene = load("res://assets/open_assets/optimized/boulder_01_opt.glb") as PackedScene if ResourceLoader.exists("res://assets/open_assets/optimized/boulder_01_opt.glb") else null
 
-	# 1. 2 Additional Regional Bridges (3 total with base RegionalBridge) — smooth grade, tall clearance, zero portal collision!
+	# 1. 2 Additional Regional Bridges (3 total with base RegionalBridge) — flat TimberMTB deck, smooth grade, zero portal/arch clipping!
 	var br_path: String = String(entry.get("bridge_res", "res://assets/props/bridges/PROP_Bridge_TimberMTB.glb"))
-	if br_path.contains("BambooSuspension") and ResourceLoader.exists("res://assets/props/bridges/PROP_Bridge_TimberMTB.glb"):
+	if (br_path.contains("BambooSuspension") or br_path.contains("StonePackhorse")) and ResourceLoader.exists("res://assets/props/bridges/PROP_Bridge_TimberMTB.glb"):
 		br_path = "res://assets/props/bridges/PROP_Bridge_TimberMTB.glb"
 	if not ResourceLoader.exists(br_path):
 		br_path = "res://assets/props/bridges/PROP_Bridge_TimberMTB.glb"
@@ -868,22 +910,13 @@ static func _build_base_track_infrastructure(
 			rail_sb.collision_mask = 0
 			rail_sb.set_meta("guardrail_type", "hard")
 			rail_sb.set_meta("obstacle_kind", "hard_rail")
-			rail_sb.position = Vector3(float(r_sgn) * (road_w * 0.5 + 0.65), 0.85, 0.0)
+			rail_sb.position = Vector3(float(r_sgn) * (road_w * 0.5 + 0.58), 0.85, 0.0)
 			var rail_cs := CollisionShape3D.new()
 			var rail_box := BoxShape3D.new()
 			rail_box.size = Vector3(0.55, 1.5, br_len_z)
 			rail_cs.shape = rail_box
 			rail_sb.add_child(rail_cs)
 			br_node.add_child(rail_sb)
-		var gorge := MeshInstance3D.new()
-		var g_box := BoxMesh.new()
-		g_box.size = Vector3(maxf(22.0, road_w + 12.0), 4.0, br_len_z * 0.68)
-		gorge.mesh = g_box
-		gorge.material_override = mat_rock_slab
-		gorge.position = Vector3(0.0, -3.2, 0.0)
-		gorge.visibility_range_end = 520.0
-		gorge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		br_node.add_child(gorge)
 		var post_x: float = road_w * 0.5 + 0.85
 		for s_x in [-post_x, post_x]:
 			var l_post := MeshInstance3D.new()
@@ -916,108 +949,28 @@ static func _build_base_track_infrastructure(
 		br_node.add_child(b_light)
 		infra_root.add_child(br_node)
 		excl_xzr.append(Vector3(b_pos.x, b_pos.z, 45.0))
+		reserved_wps.append({"kind": "bridge", "wi_a": maxi(0, wi - 2), "wi_b": mini(wps.size() - 1, wi + 2), "pre": 10, "post": 10})
 		bridges_count += 1
 
-	# 2. 2 Cliffside Timber/Rock Avalanche Galleries (strictly outside half_w + 1.85 m, 6.2 m headroom!)
+	# 2. 2 Cliffside Timber/Rock Avalanche Galleries — seamless single-mesh & uphill-oriented in MapLoader._build_continuous_galleries()!
 	for gi in range(2):
 		var t_wi: int = int(float(wps.size()) * (0.34 if gi == 0 else 0.76))
-		var wi: int = _find_base_infra_wp(wps, t_wi, bridge_idx, used_wps, 65, false)
+		var wi: int = _find_base_infra_wp(wps, t_wi, bridge_idx, used_wps, 48, false)
 		if wi < 0 or wi + 4 >= wps.size():
 			continue
 		used_wps.append(wi)
 		var gal_node := Node3D.new()
 		gal_node.name = "AvalancheGallery_%02d" % gi
+		gal_node.set_meta("gal_wi", wi)
+		gal_node.set_meta("gal_mat_timber", mat_timber)
+		gal_node.set_meta("gal_mat_rock", mat_rock_slab)
 		infra_root.add_child(gal_node)
 		var wp_mid: Vector3 = TGU.blender_to_godot((wps[wi + 2] as Dictionary)["pos"] as Array)
 		gal_node.position = wp_mid
-		for step_k in range(4):
-			var w0: Dictionary = wps[wi + step_k] as Dictionary
-			var w1: Dictionary = wps[wi + step_k + 1] as Dictionary
-			var p0: Vector3 = TGU.blender_to_godot(w0["pos"] as Array) - wp_mid
-			var p1: Vector3 = TGU.blender_to_godot(w1["pos"] as Array) - wp_mid
-			var seg_v: Vector3 = p1 - p0
-			var seg_l: float = maxf(5.5, seg_v.length())
-			var fwd: Vector3 = Vector3(seg_v.x, 0.0, seg_v.z).normalized()
-			var rgt: Vector3 = fwd.cross(Vector3.UP).normalized()
-			var hw: float = maxf(float(w0.get("width_m", 9.8)), float(w1.get("width_m", 9.8))) * 0.5
-			var mid_p: Vector3 = (p0 + p1) * 0.5
-			var pitch: float = atan2(seg_v.y, maxf(0.1, Vector2(seg_v.x, seg_v.z).length()))
-			var b_seg: Basis = Basis(rgt, Vector3.UP, -fwd) * Basis(Vector3.RIGHT, pitch)
-
-			for ci_s in range(2):
-				var frac_c: float = 0.25 if ci_s == 0 else 0.75
-				var cp: Vector3 = p0.lerp(p1, frac_c) + rgt * (hw + 1.85) + Vector3(0.0, 3.05, 0.0)
-				var col_mi := MeshInstance3D.new()
-				col_mi.mesh = log_col_mesh
-				col_mi.material_override = mat_timber
-				col_mi.position = cp
-				col_mi.visibility_range_end = 420.0
-				col_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				gal_node.add_child(col_mi)
-				var col_sb := StaticBody3D.new()
-				col_sb.collision_layer = LAYER_OBSTACLES
-				col_sb.collision_mask = 0
-				var col_cs := CollisionShape3D.new()
-				var col_sh := CylinderShape3D.new()
-				col_sh.radius = 0.30; col_sh.height = 6.4
-				col_cs.shape = col_sh
-				col_cs.position = cp
-				col_sb.add_child(col_cs)
-				gal_node.add_child(col_sb)
-
-			var wall_mi := MeshInstance3D.new()
-			var wall_box := BoxMesh.new()
-			wall_box.size = Vector3(1.1, 6.8, seg_l + 0.6)
-			wall_mi.mesh = wall_box
-			wall_mi.material_override = mat_rock_slab
-			wall_mi.transform = Transform3D(b_seg, mid_p - rgt * (hw + 2.15) + Vector3(0.0, 3.1, 0.0))
-			wall_mi.visibility_range_end = 440.0
-			wall_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			gal_node.add_child(wall_mi)
-			var w_sb := StaticBody3D.new()
-			w_sb.collision_layer = LAYER_OBSTACLES
-			w_sb.collision_mask = 0
-			var w_cs := CollisionShape3D.new()
-			var w_bx := BoxShape3D.new()
-			w_bx.size = Vector3(1.1, 6.8, seg_l + 0.6)
-			w_cs.shape = w_bx
-			w_cs.transform = wall_mi.transform
-			w_sb.add_child(w_cs)
-			gal_node.add_child(w_sb)
-
-			var roof_w: float = hw * 2.0 + 4.8
-			var roof_mi := MeshInstance3D.new()
-			var roof_box := BoxMesh.new()
-			roof_box.size = Vector3(roof_w, 0.48, seg_l + 0.8)
-			roof_mi.mesh = roof_box
-			roof_mi.material_override = mat_timber
-			roof_mi.transform = Transform3D(b_seg, mid_p + Vector3(0.0, 6.25, 0.0))
-			roof_mi.visibility_range_end = 460.0
-			roof_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			gal_node.add_child(roof_mi)
-
-			var slab_mi := MeshInstance3D.new()
-			var slab_box := BoxMesh.new()
-			slab_box.size = Vector3(roof_w + 0.8, 0.85, seg_l + 0.9)
-			slab_mi.mesh = slab_box
-			slab_mi.material_override = mat_rock_slab
-			slab_mi.transform = Transform3D(b_seg * Basis(Vector3.BACK, -0.09), mid_p + Vector3(0.0, 6.88, 0.0))
-			slab_mi.visibility_range_end = 480.0
-			slab_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			gal_node.add_child(slab_mi)
-
-			if step_k == 1:
-				var gl := OmniLight3D.new()
-				gl.position = mid_p + Vector3(0.0, 5.65, 0.0)
-				gl.omni_range = 19.0
-				gl.light_energy = 2.2
-				gl.light_color = Color(1.0, 0.85, 0.58)
-				gl.shadow_enabled = false
-				gl.distance_fade_enabled = true
-				gl.distance_fade_begin = 55.0
-				gl.distance_fade_length = 16.0
-				gal_node.add_child(gl)
-		excl_xzr.append(Vector3(wp_mid.x, wp_mid.z, 26.0))
+		for ek_g in [wi, wi + 2, wi + 4]:
+			var gp_e: Vector3 = TGU.blender_to_godot((wps[ek_g] as Dictionary)["pos"] as Array)
+			excl_xzr.append(Vector3(gp_e.x, gp_e.z, 34.0))
+		reserved_wps.append({"kind": "gallery", "wi_a": wi, "wi_b": wi + 4, "pre": 10, "post": 10})
 		galleries_count += 1
 
 	# 3a. 2 Directional Flowing Mountain Rivers crossing straight non-crest troughs (with riverbank boulders!)
@@ -1048,7 +1001,7 @@ static func _build_base_track_infrastructure(
 		var r_pitch: float = clampf(atan2(r_seg.y, r_hlen), -0.22, 0.22)
 		var r_hw: float = float(wp_r.get("width_m", 8.0)) * 0.5
 		var r_chan_w: float = maxf(18.0, r_hw * 2.0 + 12.0)
-		var r_chan_len: float = 11.0
+		var r_chan_len: float = 7.2
 		var r_flow_dir := Vector2(1.0 if ri % 2 == 0 else -1.0, 0.0)
 
 		var r_node := Node3D.new()
@@ -1140,6 +1093,7 @@ static func _build_base_track_infrastructure(
 			"half_w": r_hw + 2.2,
 		})
 		excl_xzr.append(Vector3(r_pos.x, r_pos.z, 22.0))
+		reserved_wps.append({"kind": "river", "wi_a": maxi(0, rwi - 1), "wi_b": mini(wps.size() - 1, rwi + 1), "pre": 9, "post": 9})
 
 	# 3b. 3 Organic Mud-Rimmed Road Pothole Puddle Clusters — dip, jump pop & splash!
 	var pothole_sh := load("res://shaders/road_pothole_puddle.gdshader") as Shader if ResourceLoader.exists("res://shaders/road_pothole_puddle.gdshader") else null
@@ -1218,6 +1172,7 @@ static func _build_base_track_infrastructure(
 
 		infra_root.add_child(f_node)
 		excl_xzr.append(Vector3(f_pos.x, f_pos.z, 18.0))
+		reserved_wps.append({"kind": "pothole", "wi_a": maxi(0, wi - 1), "wi_b": mini(wps.size() - 1, wi + 1), "pre": 8, "post": 8})
 	track_data["_road_potholes"] = road_potholes
 
 	# 4. 3 Scenic Regional Outpost Clusters & Chairlift Pylons (strictly >= half_w + 19 m clear!)
@@ -1324,6 +1279,7 @@ static func _build_base_track_infrastructure(
 
 	track_data["_water_fords"] = water_fords
 	track_data["_waterfalls_count"] = wf_count
+	track_data["_reserved_feature_wps"] = reserved_wps
 	return {
 		"bridges_count": bridges_count,
 		"galleries_count": galleries_count,

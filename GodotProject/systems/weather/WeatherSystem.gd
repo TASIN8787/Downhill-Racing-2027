@@ -242,13 +242,13 @@ func set_shadow_quality(level: int) -> void:
 			sun_light.directional_shadow_max_distance = 65.0
 			sun_light.shadow_blur = 0.65
 		2:
-			# Medium (1080p 60 FPS GTX 1650 target): crisp 90m / 2-split directional shadows
+			# Medium/High (100+ FPS RTX 3060 / 60 FPS GTX 1650): crisp 78m / 2-split directional shadows
 			sun_light.shadow_enabled = true
 			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-			sun_light.directional_shadow_split_1 = 0.26
+			sun_light.directional_shadow_split_1 = 0.25
 			sun_light.directional_shadow_blend_splits = false
-			sun_light.directional_shadow_max_distance = 90.0
-			sun_light.shadow_blur = 0.90
+			sun_light.directional_shadow_max_distance = 78.0
+			sun_light.shadow_blur = 0.85
 		3:
 			# High (1080p 60 FPS): 120m / 4-split blended directional shadows
 			sun_light.shadow_enabled = true

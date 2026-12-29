@@ -25,9 +25,9 @@ enum TransportMode { ONLINE_CLOUD, LAN_ENET }
 
 const DEFAULT_PORT: int = 7777
 const MAX_PLAYERS: int = 12
-const CLOUD_SEND_INTERVAL_MOVING: float = 0.067 # 15 Hz
-const CLOUD_SEND_INTERVAL_IDLE: float = 0.30    # ~3.3 Hz
-const LAN_SEND_INTERVAL: float = 0.050          # 20 Hz
+const CLOUD_SEND_INTERVAL_MOVING: float = 0.055 # ~18 Hz low-latency base for 2-4p
+const CLOUD_SEND_INTERVAL_IDLE: float = 0.28    # ~3.5 Hz idle
+const LAN_SEND_INTERVAL: float = 0.033          # 30 Hz crisp LAN tick on channel 1!
 const JOIN_RETRY_INTERVAL_SEC: float = 1.5
 const JOIN_RETRY_MAX: int = 5
 const PING_INTERVAL_SEC: float = 2.0
@@ -41,7 +41,7 @@ var lobby_name: String = "Downhill Pro Room"
 var port: int = DEFAULT_PORT
 var selected_map_idx: int = 0
 var selected_weather_id: String = "auto"
-var ai_fill_enabled: bool = true
+var ai_fill_enabled: bool = false # Strictly ZERO AI in multiplayer!
 var max_players: int = MAX_PLAYERS
 var local_player_name: String = "Player 1"
 var local_char_idx: int = 0
@@ -54,7 +54,7 @@ var map_vote_active: bool = false
 var map_votes: Dictionary = {} # peer_id -> map_idx
 var vote_timer_sec: float = 0.0
 var _my_map_vote: int = -1
-var _vote_emit_accum: float = 0.0
+var _last_vote_sec_emitted: int = -1
 
 var _peer: ENetMultiplayerPeer = null
 var _cloud: SupabaseMultiplayerClient = null
@@ -68,6 +68,9 @@ var _join_retry_accum: float = 0.0
 var _join_retry_count: int = 0
 var _ping_accum: float = 0.0
 var _last_sent_pos: Vector3 = Vector3.ZERO
+var _last_sent_vel: Vector3 = Vector3.ZERO
+var _last_sent_yaw: float = 0.0
+var _last_sent_anim: int = -1
 var _in_race: bool = false
 var _pending_join_code: String = ""
 
@@ -145,12 +148,18 @@ func get_host_info() -> Dictionary:
 		"peer_rtts": peer_rtts.duplicate(),
 	}
 
+func get_peer_rtt_ms(pid: int) -> int:
+	if is_host:
+		return clampi(int(peer_rtts.get(str(pid), 110)), 20, 600)
+	var p_rtt: int = int(peer_rtts.get(str(pid), host_rtt_ms))
+	return clampi(maxi(host_rtt_ms, p_rtt), 20, 600)
+
 func _process(delta: float) -> void:
 	if map_vote_active:
 		vote_timer_sec = maxf(0.0, vote_timer_sec - delta)
-		_vote_emit_accum += delta
-		if _vote_emit_accum >= 0.25 or vote_timer_sec <= 0.0:
-			_vote_emit_accum = 0.0
+		var sec_i: int = int(ceil(vote_timer_sec))
+		if sec_i != _last_vote_sec_emitted or vote_timer_sec <= 0.0:
+			_last_vote_sec_emitted = sec_i
 			emit_signal("map_votes_updated", get_vote_tally(), vote_timer_sec, _my_map_vote)
 		if vote_timer_sec <= 0.0:
 			if is_host:
@@ -221,7 +230,7 @@ func create_online_lobby(
 	lobby_name = p_lobby_name.strip_edges() if not p_lobby_name.strip_edges().is_empty() else "World Tour Room"
 	selected_map_idx = clampi(p_map_idx, 0, 5)
 	selected_weather_id = p_weather_id if not p_weather_id.is_empty() else "auto"
-	ai_fill_enabled = p_ai_fill
+	ai_fill_enabled = false # Strictly zero AI in multiplayer!
 	max_players = clampi(p_max_players, 2, MAX_PLAYERS)
 	local_player_name = p_player_name.strip_edges() if not p_player_name.strip_edges().is_empty() else "Host Rider"
 	local_char_idx = posmod(p_char_idx, 6)
@@ -302,7 +311,7 @@ func _on_cloud_lobby_lookup(found: bool, ld: Dictionary, err_msg: String) -> voi
 	lobby_name = String(ld.get("lobby_name", "World Tour Room"))
 	selected_map_idx = clampi(int(ld.get("map_idx", 0)), 0, 5)
 	selected_weather_id = String(ld.get("weather_id", "auto"))
-	ai_fill_enabled = bool(ld.get("ai_fill", true))
+	ai_fill_enabled = false # Strictly zero AI in multiplayer!
 	max_players = max_p
 	host_rtt_ms = 0
 	peer_rtts.clear()
@@ -317,12 +326,12 @@ func _on_cloud_lobby_lookup(found: bool, ld: Dictionary, err_msg: String) -> voi
 	emit_signal("status_changed", "Found '%s' — Joining room %s..." % [lobby_name, room_code], false)
 	emit_signal("lobby_updated", players.duplicate(true), get_host_info())
 
-func update_lobby_settings(p_map_idx: int, p_weather_id: String, p_ai_fill: bool, p_max_players: int = -1, p_lobby_name: String = "") -> void:
+func update_lobby_settings(p_map_idx: int, p_weather_id: String, _p_ai_fill: bool, p_max_players: int = -1, p_lobby_name: String = "") -> void:
 	if not is_active or not is_host:
 		return
 	selected_map_idx = clampi(p_map_idx, 0, 5)
 	selected_weather_id = p_weather_id if not p_weather_id.is_empty() else "auto"
-	ai_fill_enabled = p_ai_fill
+	ai_fill_enabled = false # Strictly zero AI in multiplayer!
 	if p_max_players > 0:
 		max_players = clampi(p_max_players, maxi(2, players.size()), MAX_PLAYERS)
 	if not p_lobby_name.strip_edges().is_empty():
@@ -441,11 +450,12 @@ func _on_cloud_broadcast(ev: String, pl: Dictionary) -> void:
 			lobby_name = String(hi.get("lobby_name", lobby_name))
 			selected_map_idx = clampi(int(hi.get("map_idx", selected_map_idx)), 0, 5)
 			selected_weather_id = String(hi.get("weather_id", selected_weather_id))
-			ai_fill_enabled = bool(hi.get("ai_fill", ai_fill_enabled))
+			ai_fill_enabled = false
 			max_players = clampi(int(hi.get("max_players", max_players)), 2, MAX_PLAYERS)
 			if hi.has("peer_rtts") and hi["peer_rtts"] is Dictionary:
 				peer_rtts = (hi["peer_rtts"] as Dictionary).duplicate()
-			emit_signal("lobby_updated", players.duplicate(true), get_host_info())
+			if not _in_race:
+				emit_signal("lobby_updated", players.duplicate(true), get_host_info())
 		"ping":
 			if not is_host:
 				return
@@ -461,7 +471,8 @@ func _on_cloud_broadcast(ev: String, pl: Dictionary) -> void:
 				_cloud.send_broadcast("rtt_rep", {"i": local_peer_id, "ms": host_rtt_ms})
 				if pl.has("rtts") and pl["rtts"] is Dictionary:
 					peer_rtts = (pl["rtts"] as Dictionary).duplicate()
-				emit_signal("lobby_updated", players.duplicate(true), get_host_info())
+				if not _in_race:
+					emit_signal("lobby_updated", players.duplicate(true), get_host_info())
 		"rtt_rep":
 			if not is_host:
 				return
@@ -469,22 +480,31 @@ func _on_cloud_broadcast(ev: String, pl: Dictionary) -> void:
 			if rp_id > 1:
 				peer_rtts[str(rp_id)] = clampi(int(pl.get("ms", 0)), 1, 2000)
 				_peer_last_seen_ms[rp_id] = Time.get_ticks_msec()
-				emit_signal("lobby_updated", players.duplicate(true), get_host_info())
+				if not _in_race:
+					emit_signal("lobby_updated", players.duplicate(true), get_host_info())
 		"start_race":
 			_join_retry_active = false
 			_in_race = true
 			map_vote_active = false
 			map_votes.clear()
 			_my_map_vote = -1
+			_last_vote_sec_emitted = -1
 			selected_map_idx = clampi(int(pl.get("map_idx", selected_map_idx)), 0, 5)
 			selected_weather_id = String(pl.get("weather_id", selected_weather_id))
-			ai_fill_enabled = bool(pl.get("ai_fill", ai_fill_enabled))
-			emit_signal("race_started", selected_map_idx, selected_weather_id, ai_fill_enabled)
+			ai_fill_enabled = false
+			emit_signal("race_started", selected_map_idx, selected_weather_id, false)
 		"vote_open":
-			map_vote_active = true
-			vote_timer_sec = float(pl.get("dur", 15.0))
-			map_votes.clear()
-			_my_map_vote = -1
+			var new_dur: float = maxf(3.0, float(pl.get("dur", 15.0)))
+			if not map_vote_active:
+				map_vote_active = true
+				vote_timer_sec = new_dur
+			else:
+				vote_timer_sec = minf(vote_timer_sec, new_dur) if vote_timer_sec > 0.5 else new_dur
+			_last_vote_sec_emitted = int(ceil(vote_timer_sec))
+			# Preserve any early votes already cast instead of wiping!
+			if _my_map_vote >= 0:
+				map_votes[local_peer_id] = _my_map_vote
+				_cloud.send_broadcast("map_vote", {"i": local_peer_id, "m": _my_map_vote})
 			emit_signal("map_votes_updated", get_vote_tally(), vote_timer_sec, _my_map_vote)
 		"map_vote":
 			var vpid: int = int(pl.get("i", 0))
@@ -494,6 +514,9 @@ func _on_cloud_broadcast(ev: String, pl: Dictionary) -> void:
 				emit_signal("map_votes_updated", get_vote_tally(), vote_timer_sec, _my_map_vote)
 		"peer_fin":
 			emit_signal("peer_finished_received", int(pl.get("i", 0)), float(pl.get("t", 0.0)))
+			# If Host receives first finisher and voting hasn't opened yet, open voting automatically for everyone!
+			if is_host and not map_vote_active:
+				start_map_vote(15.0)
 		"s", "state":
 			_ingest_cloud_state(ev, pl)
 		"combat":
@@ -528,6 +551,23 @@ func _ingest_cloud_state(ev: String, pl: Dictionary) -> void:
 		_peer_last_seq[sid] = seq
 	_peer_last_seen_ms[sid] = Time.get_ticks_msec()
 
+	var d_arr: Variant = pl.get("d", null)
+	if d_arr is Array and (d_arr as Array).size() >= 12:
+		var da: Array = d_arr as Array
+		emit_signal("peer_state_received", sid, {
+			"pos": Vector3(float(da[0]), float(da[1]), float(da[2])),
+			"vel": Vector3(float(da[3]), float(da[4]), float(da[5])),
+			"yaw": float(da[6]),
+			"pitch": float(da[7]),
+			"roll": float(da[8]),
+			"speed_mps": float(da[9]),
+			"progress_01": float(da[10]),
+			"anim_state": int(da[11]),
+			"seq": seq,
+			"t_ms": int(pl.get("t", Time.get_ticks_msec())),
+		})
+		return
+
 	var p_arr: Array = pl.get("p" if ev == "s" else "pos", [0.0, 0.0, 0.0]) as Array
 	var v_arr: Array = pl.get("v", [0.0, 0.0, 0.0]) as Array
 	var r_arr: Array = pl.get("r", []) as Array
@@ -544,6 +584,7 @@ func _ingest_cloud_state(ev: String, pl: Dictionary) -> void:
 		"progress_01": float(pl.get("g" if ev == "s" else "prog", 0.0)),
 		"anim_state": int(pl.get("a" if ev == "s" else "anim", 0)),
 		"seq": seq,
+		"t_ms": int(pl.get("t", Time.get_ticks_msec())),
 	})
 
 # ---------------------------------------------------------------------------
@@ -568,7 +609,7 @@ func create_lobby(
 	port = clampi(p_port, 1024, 65535)
 	selected_map_idx = clampi(p_map_idx, 0, 5)
 	selected_weather_id = p_weather_id if not p_weather_id.is_empty() else "auto"
-	ai_fill_enabled = p_ai_fill
+	ai_fill_enabled = false # Strictly zero AI in multiplayer!
 	max_players = clampi(p_max_players, 2, MAX_PLAYERS)
 	local_player_name = p_player_name.strip_edges() if not p_player_name.strip_edges().is_empty() else "Host Rider"
 	local_char_idx = posmod(p_char_idx, 6)
@@ -647,33 +688,36 @@ func leave_lobby(announce: bool = true) -> void:
 		emit_signal("status_changed", "Left lobby.", false)
 		emit_signal("lobby_updated", {}, get_host_info())
 
-func start_multiplayer_race(p_map_idx: int, p_weather_id: String, p_ai_fill: bool) -> void:
+func start_multiplayer_race(p_map_idx: int, p_weather_id: String, _p_ai_fill: bool) -> void:
 	if not is_active or not is_host:
 		return
 	selected_map_idx = clampi(p_map_idx, 0, 5)
 	selected_weather_id = p_weather_id if not p_weather_id.is_empty() else "auto"
-	ai_fill_enabled = p_ai_fill
+	ai_fill_enabled = false # Strictly ZERO AI in multiplayer!
 	_in_race = true
 	map_vote_active = false
 	map_votes.clear()
 	_my_map_vote = -1
+	_last_vote_sec_emitted = -1
 	if transport_mode == TransportMode.ONLINE_CLOUD:
 		_cloud.set_host_lobby_state(players.size(), "racing")
-		_cloud.send_broadcast("start_race", {"map_idx": selected_map_idx, "weather_id": selected_weather_id, "ai_fill": ai_fill_enabled})
-		emit_signal("race_started", selected_map_idx, selected_weather_id, ai_fill_enabled)
+		_cloud.send_broadcast("start_race", {"map_idx": selected_map_idx, "weather_id": selected_weather_id, "ai_fill": false})
+		emit_signal("race_started", selected_map_idx, selected_weather_id, false)
 	else:
-		_rpc_start_race.rpc(selected_map_idx, selected_weather_id, ai_fill_enabled)
+		_rpc_start_race.rpc(selected_map_idx, selected_weather_id, false)
 
 func start_map_vote(duration_sec: float = 15.0) -> void:
-	map_vote_active = true
-	vote_timer_sec = maxf(3.0, duration_sec)
-	map_votes.clear()
-	_my_map_vote = -1
-	_vote_emit_accum = 0.0
-	if is_active and is_host:
+	var new_dur: float = maxf(3.0, duration_sec)
+	if not map_vote_active:
+		map_vote_active = true
+		vote_timer_sec = new_dur
+	elif vote_timer_sec <= 0.1:
+		vote_timer_sec = new_dur
+	_last_vote_sec_emitted = int(ceil(vote_timer_sec))
+	if is_active:
 		if transport_mode == TransportMode.ONLINE_CLOUD and _cloud != null:
 			_cloud.send_broadcast("vote_open", {"dur": vote_timer_sec})
-		elif multiplayer != null and multiplayer.multiplayer_peer != null:
+		elif is_host and multiplayer != null and multiplayer.multiplayer_peer != null:
 			_rpc_vote_open.rpc(vote_timer_sec)
 	emit_signal("map_votes_updated", get_vote_tally(), vote_timer_sec, _my_map_vote)
 
@@ -681,6 +725,12 @@ func cast_map_vote(map_idx: int) -> void:
 	var m: int = clampi(map_idx, 0, 5)
 	_my_map_vote = m
 	map_votes[local_peer_id] = m
+	if not map_vote_active:
+		map_vote_active = true
+		vote_timer_sec = 15.0
+		_last_vote_sec_emitted = 15
+		if is_active and transport_mode == TransportMode.ONLINE_CLOUD and _cloud != null:
+			_cloud.send_broadcast("vote_open", {"dur": vote_timer_sec})
 	if is_active:
 		if transport_mode == TransportMode.ONLINE_CLOUD and _cloud != null:
 			_cloud.send_broadcast("map_vote", {"i": local_peer_id, "m": m})
@@ -729,23 +779,36 @@ func broadcast_local_state(delta: float, pos: Vector3, vel: Vector3, yaw: float,
 	if not is_active or players.size() <= 1:
 		return
 	var moving: bool = (absf(speed_mps) >= 0.35 or pos.distance_to(_last_sent_pos) > 0.05)
-	var min_interval: float = (CLOUD_SEND_INTERVAL_MOVING if moving else CLOUD_SEND_INTERVAL_IDLE) if transport_mode == TransportMode.ONLINE_CLOUD else LAN_SEND_INTERVAL
+	# Dynamic player-count-aware cloud rate (lowest possible latency within Supabase Free Tier cap!)
+	var n_pl: int = maxi(2, players.size())
+	var dyn_cloud_mov: float = 0.055 if n_pl <= 4 else (0.080 if n_pl <= 8 else 0.115)
+	var min_interval: float = (dyn_cloud_mov if moving else CLOUD_SEND_INTERVAL_IDLE) if transport_mode == TransportMode.ONLINE_CLOUD else LAN_SEND_INTERVAL
+	# Event-driven immediate burst on sudden steering, hard brake/accel, jump, or crash (floored at 45ms!)
+	var yaw_delta: float = absf(wrapf(yaw - _last_sent_yaw, -PI, PI))
+	var vel_delta: float = vel.distance_to(_last_sent_vel)
+	var urgent_event: bool = (anim_state != _last_sent_anim) or (yaw_delta > 0.14) or (vel_delta > 3.5)
+	var eff_interval: float = minf(min_interval, 0.045) if (urgent_event and transport_mode == TransportMode.ONLINE_CLOUD) else (minf(min_interval, 0.025) if urgent_event else min_interval)
 	_sync_accum += delta
-	if _sync_accum < min_interval:
+	if _sync_accum < eff_interval:
 		return
 	_sync_accum = 0.0
 	_tx_seq += 1
 	_last_sent_pos = pos
+	_last_sent_vel = vel
+	_last_sent_yaw = yaw
+	_last_sent_anim = anim_state
 	if transport_mode == TransportMode.ONLINE_CLOUD:
+		# Ultra-compact flat array state (~50% smaller JSON + sender timestamp t for adaptive jitter buffer!)
 		_cloud.send_broadcast("s", {
 			"i": local_peer_id,
 			"q": _tx_seq,
-			"p": [snappedf(pos.x, 0.01), snappedf(pos.y, 0.01), snappedf(pos.z, 0.01)],
-			"v": [snappedf(vel.x, 0.05), snappedf(vel.y, 0.05), snappedf(vel.z, 0.05)],
-			"r": [snappedf(yaw, 0.004), snappedf(pitch, 0.004), snappedf(roll, 0.004)],
-			"s": snappedf(speed_mps, 0.1),
-			"g": snappedf(progress_01, 0.0005),
-			"a": anim_state,
+			"t": Time.get_ticks_msec(),
+			"d": [
+				snappedf(pos.x, 0.01), snappedf(pos.y, 0.01), snappedf(pos.z, 0.01),
+				snappedf(vel.x, 0.05), snappedf(vel.y, 0.05), snappedf(vel.z, 0.05),
+				snappedf(yaw, 0.004), snappedf(pitch, 0.004), snappedf(roll, 0.004),
+				snappedf(speed_mps, 0.1), snappedf(progress_01, 0.0005), anim_state,
+			],
 		})
 	elif multiplayer != null and multiplayer.multiplayer_peer != null:
 		_rpc_peer_state.rpc(pos, vel, yaw, pitch, roll, speed_mps, progress_01, anim_state, _tx_seq)
@@ -802,16 +865,21 @@ func _rpc_sync_lobby(p_players: Dictionary, p_host_info: Dictionary) -> void:
 	lobby_name = String(p_host_info.get("lobby_name", lobby_name))
 	selected_map_idx = clampi(int(p_host_info.get("map_idx", selected_map_idx)), 0, 5)
 	selected_weather_id = String(p_host_info.get("weather_id", selected_weather_id))
-	ai_fill_enabled = bool(p_host_info.get("ai_fill", ai_fill_enabled))
+	ai_fill_enabled = false
 	max_players = clampi(int(p_host_info.get("max_players", max_players)), 2, MAX_PLAYERS)
 	emit_signal("lobby_updated", players.duplicate(true), p_host_info)
 
 @rpc("authority", "call_local", "reliable")
-func _rpc_start_race(p_map_idx: int, p_weather_id: String, p_ai_fill: bool) -> void:
+func _rpc_start_race(p_map_idx: int, p_weather_id: String, _p_ai_fill: bool) -> void:
 	_in_race = true
-	emit_signal("race_started", p_map_idx, p_weather_id, p_ai_fill)
+	map_vote_active = false
+	map_votes.clear()
+	_my_map_vote = -1
+	_last_vote_sec_emitted = -1
+	ai_fill_enabled = false
+	emit_signal("race_started", p_map_idx, p_weather_id, false)
 
-@rpc("any_peer", "unreliable_ordered")
+@rpc("any_peer", "call_remote", "unreliable_ordered", 1)
 func _rpc_peer_state(pos: Vector3, vel: Vector3, yaw: float, pitch: float, roll: float, speed_mps: float, progress_01: float, anim_state: int, seq: int) -> void:
 	var sid: int = multiplayer.get_remote_sender_id()
 	if sid <= 0:
@@ -820,7 +888,7 @@ func _rpc_peer_state(pos: Vector3, vel: Vector3, yaw: float, pitch: float, roll:
 		return
 	if seq > 0:
 		_peer_last_seq[sid] = seq
-	emit_signal("peer_state_received", sid, {"pos": pos, "vel": vel, "yaw": yaw, "pitch": pitch, "roll": roll, "speed_mps": speed_mps, "progress_01": progress_01, "anim_state": anim_state, "seq": seq})
+	emit_signal("peer_state_received", sid, {"pos": pos, "vel": vel, "yaw": yaw, "pitch": pitch, "roll": roll, "speed_mps": speed_mps, "progress_01": progress_01, "anim_state": anim_state, "seq": seq, "t_ms": Time.get_ticks_msec()})
 
 @rpc("any_peer", "reliable")
 func _rpc_combat_hit(target_peer: int, side: float, heavy: bool) -> void:
@@ -828,10 +896,15 @@ func _rpc_combat_hit(target_peer: int, side: float, heavy: bool) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_vote_open(dur: float) -> void:
-	map_vote_active = true
-	vote_timer_sec = maxf(3.0, dur)
-	map_votes.clear()
-	_my_map_vote = -1
+	var new_dur: float = maxf(3.0, dur)
+	if not map_vote_active:
+		map_vote_active = true
+		vote_timer_sec = new_dur
+	elif vote_timer_sec <= 0.1:
+		vote_timer_sec = new_dur
+	_last_vote_sec_emitted = int(ceil(vote_timer_sec))
+	if _my_map_vote >= 0:
+		map_votes[local_peer_id] = _my_map_vote
 	emit_signal("map_votes_updated", get_vote_tally(), vote_timer_sec, _my_map_vote)
 
 @rpc("any_peer", "reliable")
@@ -845,3 +918,5 @@ func _rpc_map_vote(map_idx: int) -> void:
 @rpc("any_peer", "reliable")
 func _rpc_peer_finish(time_sec: float) -> void:
 	emit_signal("peer_finished_received", multiplayer.get_remote_sender_id(), time_sec)
+	if is_host and not map_vote_active:
+		start_map_vote(15.0)

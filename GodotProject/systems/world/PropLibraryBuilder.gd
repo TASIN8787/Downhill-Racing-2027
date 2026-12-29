@@ -74,20 +74,34 @@ static func populate_map(
 	var is_arid_mix: bool = (map_id == "MAP-ARG-01" or map_id == "MAP-BRA-03")
 	var bridge_idx: int = int(track_data.get("bridge_idx", -999))
 	var cp_gates: Array = track_data.get("_checkpoint_gates", []) as Array
-	var water_fords: Array = track_data.get("water_fords", []) as Array
+	var water_fords: Array = track_data.get("_water_fords", []) as Array
 	var infra_excl: Array = track_data.get("_infra_excl_xzr", []) as Array
+	var guardrail_xz: Array = track_data.get("_guardrail_xz", []) as Array
 
-	# Spatial occupancy grid (stores Vector3(x, z, radius)) preventing prop-prop clipping!
+	# Spatial occupancy grid (stores Vector3(x, z, radius)) preventing prop-prop & prop-feature clipping!
 	var occ_grid: Dictionary = {}
-	# Reserve mega ramps & bridges in occ grid
+	# Reserve mega ramps, bridges, galleries, checkpoints, rivers & guardrail line in occ grid
 	for op_v in obs_positions:
 		if op_v is Vector3:
 			var op: Vector3 = op_v as Vector3
-			_occ_add(occ_grid, op.x, op.z, 10.5)
+			_occ_add(occ_grid, op.x, op.z, 11.5)
 	for ex_v in infra_excl:
 		if ex_v is Vector3:
 			var ex: Vector3 = ex_v as Vector3
-			_occ_add(occ_grid, ex.x, ex.y, maxf(8.0, ex.z * 0.65))
+			_occ_add(occ_grid, ex.x, ex.y, maxf(13.0, ex.z))
+	for cg_v in cp_gates:
+		if cg_v is Dictionary:
+			var cpos: Variant = (cg_v as Dictionary).get("pos", null)
+			if cpos is Vector3:
+				_occ_add(occ_grid, (cpos as Vector3).x, (cpos as Vector3).z, 9.0)
+	for wf_v in water_fords:
+		if wf_v is Dictionary:
+			var fpos: Variant = (wf_v as Dictionary).get("pos", null)
+			if fpos is Vector3:
+				_occ_add(occ_grid, (fpos as Vector3).x, (fpos as Vector3).z, 12.0)
+	for gr_v in guardrail_xz:
+		if gr_v is Vector2:
+			_occ_add(occ_grid, (gr_v as Vector2).x, (gr_v as Vector2).y, 1.35)
 
 	# Tiered static collision bodies
 	var col_bodies: Dictionary = {}
@@ -119,19 +133,25 @@ static func populate_map(
 		(buckets[bname] as Array).append(xf)
 
 	var try_place_ground := func(cand: Vector3, rad_xz: float, road_extra: float, y_sink: float = -0.04, allow_slope: bool = true, max_corner_drop: float = 0.0) -> Dictionary:
-		if not bool(is_clear_fn.call(cand.x, cand.z, rad_xz + road_extra)):
+		var eff_road_extra: float = maxf(road_extra, 1.85 if rad_xz >= 0.55 else 1.25)
+		if not bool(is_clear_fn.call(cand.x, cand.z, rad_xz + eff_road_extra)):
 			return {}
 		if not _occ_is_free(occ_grid, cand.x, cand.z, rad_xz):
 			return {}
-		q_terr.from = Vector3(cand.x, cand.y + 85.0, cand.z)
-		q_terr.to = Vector3(cand.x, cand.y - 120.0, cand.z)
+		# Tightly bounded vertical raycast around road elevation prevents snapping onto overhanging cliff ledges!
+		q_terr.from = Vector3(cand.x, cand.y + 14.0, cand.z)
+		q_terr.to = Vector3(cand.x, cand.y - 18.0, cand.z)
 		var h: Dictionary = space.intersect_ray(q_terr)
 		if h.is_empty():
 			return {}
 		var nrm: Vector3 = h.get("normal", Vector3.UP) as Vector3
 		if not allow_slope and nrm.y < 0.88:
 			return {}
+		if allow_slope and nrm.y < 0.72:
+			return {}
 		var cy0: float = (h["position"] as Vector3).y
+		if absf(cy0 - cand.y) > 7.5:
+			return {}
 		var min_cy: float = cy0
 		if max_corner_drop > 0.0:
 			var r_c: float = maxf(0.8, rad_xz * 0.85)
@@ -140,8 +160,8 @@ static func populate_map(
 				for sz in [-1.0, 1.0]:
 					var cx_p: float = cand.x + float(sx) * r_c
 					var cz_p: float = cand.z + float(sz) * r_c
-					q_terr.from = Vector3(cx_p, cy0 + 40.0, cz_p)
-					q_terr.to = Vector3(cx_p, cy0 - 60.0, cz_p)
+					q_terr.from = Vector3(cx_p, cy0 + 10.0, cz_p)
+					q_terr.to = Vector3(cx_p, cy0 - 12.0, cz_p)
 					var hc: Dictionary = space.intersect_ray(q_terr)
 					if hc.is_empty():
 						return {}
@@ -150,7 +170,7 @@ static func populate_map(
 					max_cy = maxf(max_cy, hy_c)
 			if (max_cy - min_cy) > max_corner_drop:
 				return {}
-		var hy: float = (min_cy if max_corner_drop > 0.0 else cy0) + y_sink
+		var hy: float = (min_cy if max_corner_drop > 0.0 else cy0) + y_sink - (1.0 - clampf(nrm.y, 0.72, 1.0)) * rad_xz * 0.65
 		return {"pos": Vector3(cand.x, hy, cand.z), "normal": nrm, "ground_y": cy0}
 
 	var add_box_col := func(kind: String, xf_center: Transform3D, sz: Vector3) -> void:
@@ -288,8 +308,8 @@ static func populate_map(
 			{"b": "water_tank", "r": 1.6, "sz": Vector3(2.6, 3.0, 2.6), "kind": "prop", "side": -1.0, "lat": zone_hw + 15.0, "fwd": 2.0 if is_finish_zone else -18.0},
 			{"b": "comm_antenna", "r": 1.3, "sz": Vector3(1.6, 11.0, 1.6), "kind": "prop", "side": 1.0, "lat": zone_hw + 22.0, "fwd": 8.0 if is_finish_zone else -24.0},
 			{"b": "satellite_dish", "r": 1.6, "sz": Vector3(2.6, 3.2, 2.6), "kind": "prop", "side": -1.0, "lat": zone_hw + 18.0, "fwd": 26.0 if is_finish_zone else -16.0},
-			{"b": "streetlight", "r": 0.65, "sz": Vector3(0.45, 6.2, 0.45), "kind": "prop", "side": -1.0, "lat": zone_hw + 3.2, "fwd": 14.0 if is_finish_zone else 0.0},
-			{"b": "streetlight", "r": 0.65, "sz": Vector3(0.45, 6.2, 0.45), "kind": "prop", "side": 1.0, "lat": zone_hw + 3.2, "fwd": 14.0 if is_finish_zone else 0.0},
+			{"b": "streetlight", "r": 0.65, "sz": Vector3(0.45, 6.2, 0.45), "kind": "prop", "side": -1.0, "lat": zone_hw + 4.4, "fwd": 14.0 if is_finish_zone else 0.0},
+			{"b": "streetlight", "r": 0.65, "sz": Vector3(0.45, 6.2, 0.45), "kind": "prop", "side": 1.0, "lat": zone_hw + 4.4, "fwd": 14.0 if is_finish_zone else 0.0},
 			{"b": "trophy_display", "r": 1.5, "sz": Vector3(2.4, 1.6, 1.2), "kind": "prop", "side": 0.0, "lat": 0.0, "fwd": 40.0 if is_finish_zone else -14.0},
 			{"b": "elec_box", "r": 0.75, "sz": Vector3(1.0, 1.4, 0.65), "kind": "prop", "side": -1.0, "lat": zone_hw + 8.5, "fwd": 10.0 if is_finish_zone else -10.0},
 		]
@@ -328,10 +348,10 @@ static func populate_map(
 				_occ_add(occ_grid, tsp.x, tsp.z, 0.65)
 				add_cyl_col.call("knockable", tsp + Vector3(0.0, 0.72, 0.0), 0.34, 1.44)
 				count_add.call("timing_gear", 1)
-			# High-vis orange traffic cone lead-in pair (knockable!)
+			# High-vis orange traffic cone lead-in pair (strictly off drivable road!)
 			for c_off in [-8.0, -4.5]:
-				var conc: Vector3 = gp + gr * (float(s_c) * (ghw + 0.65)) + gf * float(c_off)
-				var conh: Dictionary = try_place_ground.call(conc, 0.32, 0.55, -0.02, true)
+				var conc: Vector3 = gp + gr * (float(s_c) * (ghw + 1.45)) + gf * float(c_off)
+				var conh: Dictionary = try_place_ground.call(conc, 0.32, 1.35, -0.04, true)
 				if not conh.is_empty():
 					var conp: Vector3 = conh["pos"] as Vector3
 					add_inst.call("traffic_cone", Transform3D(Basis.IDENTITY, conp))
@@ -812,9 +832,10 @@ static func _emit_single_parts_chunk(root: Node3D, name_s: String, parts: Array,
 	mmi.name = name_s
 	mmi.position = avg
 	mmi.multimesh = mm
-	mmi.visibility_range_end = chunk_r + vis_end
+	var tuned_vis: float = minf(vis_end, 165.0) if not (cat_base.begins_with("bldg_") or cat_base.begins_with("veh_") or cat_base.contains("lift") or cat_base.contains("gondola")) else minf(vis_end, 240.0)
+	mmi.visibility_range_end = chunk_r + tuned_vis
 	mmi.set_meta("base_chunk_r", chunk_r)
-	mmi.set_meta("base_vis_dist", vis_end)
+	mmi.set_meta("base_vis_dist", tuned_vis)
 	mmi.set_meta("base_vis_begin_dist", 0.0)
 	mmi.set_meta("prop_category", name_s)
 	mmi.set_meta("local_xf", Transform3D.IDENTITY)
@@ -853,6 +874,39 @@ static func _emit_chunked_glb(root: Node3D, res_p: String, xforms: Array, vis_en
 		return
 	_emit_single_glb_chunk(root, bname, parts, xforms, vis_end)
 
+static func _combine_glb_parts_to_mesh(cache_key: String, parts: Array) -> ArrayMesh:
+	if _mesh_cache.has(cache_key):
+		return _mesh_cache[cache_key] as ArrayMesh
+	# Merge ALL GLB sub-meshes sharing a material into ONE ArrayMesh (collapses 103-part utility poles -> ~2-3 draw calls!)
+	var by_mat: Dictionary = {}
+	var mat_order: Array = []
+	for pt_v in parts:
+		var pt: Dictionary = pt_v as Dictionary
+		var m: Mesh = pt["mesh"] as Mesh
+		var lxf: Transform3D = pt["xf"] as Transform3D
+		if m == null:
+			continue
+		for si in range(m.get_surface_count()):
+			var mat: Material = m.surface_get_material(si)
+			var mk: Variant = mat if mat != null else &"__default_mat__"
+			if not by_mat.has(mk):
+				by_mat[mk] = []
+				mat_order.append(mk)
+			(by_mat[mk] as Array).append({"mesh": m, "si": si, "xf": lxf})
+	var out := ArrayMesh.new()
+	for mk in mat_order:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for entry_v in (by_mat[mk] as Array):
+			var ed: Dictionary = entry_v as Dictionary
+			st.append_from(ed["mesh"] as Mesh, int(ed["si"]), ed["xf"] as Transform3D)
+		st.commit(out)
+		var surf_i: int = out.get_surface_count() - 1
+		if surf_i >= 0 and mk is Material:
+			out.surface_set_material(surf_i, mk as Material)
+	_mesh_cache[cache_key] = out
+	return out
+
 static func _emit_single_glb_chunk(root: Node3D, bname: String, parts: Array, xforms: Array, vis_end: float) -> void:
 	var avg := Vector3.ZERO
 	for xf_v in xforms:
@@ -861,29 +915,30 @@ static func _emit_single_glb_chunk(root: Node3D, bname: String, parts: Array, xf
 	var chunk_r: float = 0.0
 	for xf_v in xforms:
 		chunk_r = maxf(chunk_r, (xf_v as Transform3D).origin.distance_to(avg))
-	for pi in range(parts.size()):
-		var pt: Dictionary = parts[pi] as Dictionary
-		var m: Mesh = pt["mesh"] as Mesh
-		var lxf: Transform3D = pt["xf"] as Transform3D
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = m
-		mm.instance_count = xforms.size()
-		for i in range(xforms.size()):
-			var xf: Transform3D = xforms[i] as Transform3D
-			mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - avg) * lxf)
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "%s_SM%d" % [bname, pi]
-		mmi.position = avg
-		mmi.multimesh = mm
-		mmi.visibility_range_end = chunk_r + vis_end
-		mmi.set_meta("base_chunk_r", chunk_r)
-		mmi.set_meta("base_vis_dist", vis_end)
-		mmi.set_meta("base_vis_begin_dist", 0.0)
-		mmi.set_meta("prop_category", bname)
-		mmi.set_meta("local_xf", lxf)
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(mmi)
+	var base_key: String = "glb_merged_" + bname.split("_Q")[0]
+	var merged_mesh: ArrayMesh = _combine_glb_parts_to_mesh(base_key, parts)
+	if merged_mesh == null or merged_mesh.get_surface_count() == 0:
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = merged_mesh
+	mm.instance_count = xforms.size()
+	for i in range(xforms.size()):
+		var xf: Transform3D = xforms[i] as Transform3D
+		mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - avg))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "%s_SM0" % bname
+	mmi.position = avg
+	mmi.multimesh = mm
+	var tuned_vis: float = minf(vis_end, 185.0)
+	mmi.visibility_range_end = chunk_r + tuned_vis
+	mmi.set_meta("base_chunk_r", chunk_r)
+	mmi.set_meta("base_vis_dist", tuned_vis)
+	mmi.set_meta("base_vis_begin_dist", 0.0)
+	mmi.set_meta("prop_category", bname)
+	mmi.set_meta("local_xf", Transform3D.IDENTITY)
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mmi)
 
 static func _collect_glb_parts(n: Node, pxf: Transform3D, out: Array) -> void:
 	var cxf: Transform3D = pxf

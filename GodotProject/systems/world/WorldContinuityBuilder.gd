@@ -457,11 +457,11 @@ static func build_start_chute_pad(parent: Node3D, track_data: Dictionary, catalo
 	chute_root.add_child(gate_label)
 
 	# -------------------------------------------------------------------------
-	# 1. Flush Start Chute Dirt Apron covering wp[0..5] (+6 m behind gate)
-	#    Top raised to +0.31 m across wp[0..3] to completely bury measured +0.264 m
-	#    jagged terrain triangles, tapering smoothly beneath TrackRibbon at wp[5..6].
+	# 1. Flush Start Chute Dirt Apron covering wp[0..3] (+6 m behind gate)
+	#    Tapers cleanly beneath TrackRibbon before player spawn at wp[4] so there is ZERO
+	#    shelf drop or double-mesh collider at wp[4..5]!
 	# -------------------------------------------------------------------------
-	var max_wi: int = mini(5, wps.size() - 1)
+	var max_wi: int = mini(3, wps.size() - 1)
 	var left_pts: Array[Vector3] = []
 	var right_pts: Array[Vector3] = []
 	var left_skirt: Array[Vector3] = []
@@ -470,7 +470,7 @@ static func build_start_chute_pad(parent: Node3D, track_data: Dictionary, catalo
 	# Anchor station behind gate stilts so packed dirt fills completely beneath the deck
 	var w0_half: float = float(wp0_pose.get("width_m", 12.4)) * 0.5 + 1.1
 	var p_back: Vector3 = wp0_pos - flat_fwd * 6.0
-	var y_back: float = wp0_pos.y + 0.31
+	var y_back: float = wp0_pos.y + 0.24
 	left_pts.append(Vector3(p_back.x, y_back, p_back.z) - right * w0_half)
 	right_pts.append(Vector3(p_back.x, y_back, p_back.z) + right * w0_half)
 	left_skirt.append(Vector3(p_back.x, y_back - 0.75, p_back.z) - right * (w0_half + 0.5))
@@ -485,13 +485,13 @@ static func build_start_chute_pad(parent: Node3D, track_data: Dictionary, catalo
 			wrgt = right
 		else:
 			wrgt = wrgt.normalized()
-		var half_w: float = float(pose.get("width_m", 11.0)) * 0.5 + (1.1 if wi <= 3 else (0.55 if wi == 4 else 0.05))
-		# MatchTrackRibbon (+0.085) smoothly past wp[3] while burying wp[0..3] terrain spikes
-		var y_lift: float = 0.31
-		if wi == 4:
-			y_lift = 0.19
-		elif wi >= 5:
-			y_lift = 0.06
+		var half_w: float = float(pose.get("width_m", 11.0)) * 0.5 + (1.0 if wi <= 1 else (0.45 if wi == 2 else 0.05))
+		# Taper cleanly below TrackRibbon at wp[3] before spawn wp[4] (eliminates wp[5] shelf drop!)
+		var y_lift: float = 0.24
+		if wi == 2:
+			y_lift = 0.08
+		elif wi >= 3:
+			y_lift = -0.10
 		var top_y: float = wpos.y + y_lift
 		var lp := Vector3(wpos.x, top_y, wpos.z) - wrgt * half_w
 		var rp := Vector3(wpos.x, top_y, wpos.z) + wrgt * half_w

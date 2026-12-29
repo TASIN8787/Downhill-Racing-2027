@@ -448,8 +448,29 @@ func step_ai(delta: float, map_loader: MapLoader, player_bike: DownhillBikePhysi
 	if is_finished:
 		desired_spd = maxf(0.0, speed_mps - 4.0 * delta)
 	var spd_cap: float = 40.8 if catchup_active else 39.8
+	# Fair AI water & pothole drag matching the player!
+	var npc_in_water: bool = false
+	if _air_y <= 0.08 and map_loader != null and not is_finished:
+		var w_d_npc: float = map_loader.get_water_depth_at(global_position) if map_loader.has_method("get_water_depth_at") else 0.0
+		var ph_npc: Dictionary = map_loader.get_pothole_interaction_at(global_position) if map_loader.has_method("get_pothole_interaction_at") else {"in_pothole": false}
+		if w_d_npc > 0.06:
+			npc_in_water = true
+			if archetype == "jumper" and w_d_npc >= 0.22 and _air_vy <= 0.0 and speed_mps > 12.0 and stun_timer <= 0.0:
+				_air_y = 0.06
+				_air_vy = clampf(5.2 + speed_mps * 0.06, 5.2, 7.2)
+				_was_air_npc = true
+			else:
+				desired_spd *= lerpf(1.0, 0.48, clampf(w_d_npc / 0.34, 0.0, 1.0))
+				speed_mps = maxf(6.5, speed_mps - clampf(speed_mps * 0.48, 3.8, 15.0) * delta)
+		elif bool(ph_npc.get("in_pothole", false)):
+			npc_in_water = true
+			desired_spd *= 0.72
+			speed_mps = maxf(7.5, speed_mps - 7.5 * delta)
 	desired_spd = clampf(desired_spd, 6.5 if not is_finished else 0.0, spd_cap)
-	speed_mps = lerpf(speed_mps, desired_spd, 1.0 - exp(-4.6 * delta))
+	if not npc_in_water:
+		speed_mps = lerpf(speed_mps, desired_spd, 1.0 - exp(-4.6 * delta))
+	else:
+		speed_mps = lerpf(speed_mps, desired_spd, 1.0 - exp(-2.5 * delta))
 
 	# Advance along XZ toward target_pt
 	var to_t: Vector3 = target_pt - global_position
@@ -571,9 +592,9 @@ func step_ai(delta: float, map_loader: MapLoader, player_bike: DownhillBikePhysi
 		crank_rad += clampf((6.5 if is_sprinting_ai else 5.0) + speed_mps * 0.28, 5.0, 11.5) * delta
 
 	# Distance-throttled skeletal IK & rig update scaled for CPU tier
-	var near_d: float = 42.0 / maxf(0.5, ik_lod_scale)
-	var mid_d: float = 95.0 / maxf(0.5, ik_lod_scale)
-	var far_d: float = 180.0 / maxf(0.5, ik_lod_scale)
+	var near_d: float = 30.0 / maxf(0.5, ik_lod_scale)
+	var mid_d: float = 65.0 / maxf(0.5, ik_lod_scale)
+	var far_d: float = 120.0 / maxf(0.5, ik_lod_scale)
 	var do_pose: bool = (player_dist < near_d) or (player_dist < mid_d and _frame_tick % 2 == 0) or (player_dist < far_d and _frame_tick % 4 == 0)
 	if do_pose and bike_driver != null and rider_anim != null:
 		bike_driver.apply_mechanical_state(clampf(dyaw * 0.5, -0.35, 0.35), 0.025, 0.14, wheel_rad, wheel_rad, crank_rad)

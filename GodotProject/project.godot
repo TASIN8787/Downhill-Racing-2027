@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Downhill Racing 2027"
-config/version="1.0.7"
+config/version="1.0.8"
 config/icon="res://assets/ui_art/app_icon.png"
 config/description="Realistic downhill mountain-bike racing game with V2 riders & bikes (LOD0/1/2), 6 global tracks, full vehicle/non-vehicle animations, analytical 2-bone IK, Jolt 3D bike/foot/ragdoll physics, volumetric clouds, wet mud, road puddles, and dynamic weather."
 run/main_scene="res://scenes/RiderBikeInteractionTest.tscn"
@@ -22,7 +22,7 @@ config/features=PackedStringArray("4.8", "GL Compatibility")
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
-window/vsync/vsync_mode=2
+window/vsync/vsync_mode=1
 
 [dotnet]
 

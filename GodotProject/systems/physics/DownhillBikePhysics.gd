@@ -538,7 +538,7 @@ func _award_stunt(stunt_name: String, base_pts: int) -> void:
 func _physics_process(delta: float) -> void:
 	if world_loading:
 		return
-	if _crash_cooldown > 0.0:
+	if _crash_cooldown > 0.0 and (controls_enabled or _use_external_input or is_crashed):
 		_crash_cooldown -= delta
 	if _obs_hit_cd > 0.0:
 		_obs_hit_cd -= delta
@@ -706,18 +706,18 @@ func _physics_process(delta: float) -> void:
 	_pothole_dip_impulse = lerpf(_pothole_dip_impulse, 0.0, 1.0 - exp(-10.0 * delta))
 
 	var f_water: float = 0.0
-	if w_depth > 0.04:
+	if w_depth > 0.04 and not is_airborne:
 		if in_river_now:
 			trac *= 0.66
-			f_water = 0.5 * 145.0 * fwd_speed_mps * fwd_speed_mps * clampf(w_depth / 0.34, 0.45, 1.25)
+			f_water = minf(0.5 * 28.0 * fwd_speed_mps * fwd_speed_mps * clampf(w_depth / 0.34, 0.45, 1.25), mass * 16.0)
 			front_comp_vel *= exp(-4.0 * delta)
 			rear_comp_vel *= exp(-4.0 * delta)
 		elif w_depth <= 0.44:
 			trac *= 0.78
-			f_water = 0.5 * 72.0 * fwd_speed_mps * fwd_speed_mps * clampf(w_depth / 0.40, 0.15, 1.0)
+			f_water = minf(0.5 * 16.0 * fwd_speed_mps * fwd_speed_mps * clampf(w_depth / 0.40, 0.15, 1.0), mass * 10.5)
 		else:
 			trac *= 0.52
-			f_water = 0.5 * 175.0 * fwd_speed_mps * fwd_speed_mps
+			f_water = minf(0.5 * 42.0 * fwd_speed_mps * fwd_speed_mps, mass * 22.0)
 			front_comp_vel *= exp(-6.0 * delta)
 			rear_comp_vel *= exp(-6.0 * delta)
 		if (prev_w_depth <= 0.04 or _water_splash_cd <= 0.0) and fwd_speed_mps > 2.0:
@@ -816,7 +816,7 @@ func _physics_process(delta: float) -> void:
 
 	var net_accel: float = (f_drive + f_grav - f_brake - f_roll - f_aero - f_water - f_hydro) / mass
 	if is_airborne:
-		net_accel = (-f_aero - f_water) / mass
+		net_accel = (-f_aero) / mass
 	long_accel_mps2 = lerpf(long_accel_mps2, net_accel, 1.0 - exp(-10.0 * delta))
 	# UNCAPPED speed! Bounded strictly by real physics (gravity, slope, aero drag, water/snow drag).
 	# Only a non-gameplay numerical explosion guard (110.0 m/s = 396 km/h) remains.
@@ -1025,7 +1025,7 @@ func _physics_process(delta: float) -> void:
 			_peak_up_pitch = maxf(maxf(0.0, maxf(pitch_rad, target_pitch)), lerpf(_peak_up_pitch, maxf(0.0, pitch_rad), 1.0 - exp(-4.5 * delta)))
 		else:
 			_peak_up_pitch = lerpf(_peak_up_pitch, 0.0, 1.0 - exp(-3.0 * delta))
-		var ramp_launch: bool = (_peak_up_pitch > 0.058 and drop_gap > 0.16 and fwd_speed_mps > 5.0)
+		var ramp_launch: bool = (_peak_up_pitch > 0.11 and drop_gap > 0.24 and fwd_speed_mps > 5.0)
 		var drop_launch: bool = (not ramp_launch) and (drop_gap > 0.45 and fwd_speed_mps > 6.5)
 		if has_ground and (ramp_launch or drop_launch):
 			is_airborne = true
@@ -1047,9 +1047,9 @@ func _physics_process(delta: float) -> void:
 			if hop_held:
 				hop_charge = minf(1.0, hop_charge + delta * 3.4)
 			elif hop_charge > 0.12:
-				# Velocity-scaled realistic MTB bunny-hop (~0.55m slow -> ~1.15m at full DH speed)
-				var spd_hop_bonus: float = clampf(fwd_speed_mps * 0.055, 0.0, 1.25)
-				vert_vel = lerpf(4.2, 6.1, hop_charge) + spd_hop_bonus
+				# Velocity-scaled MTB bunny-hop — clears rivers & potholes cleanly when timed well!
+				var spd_hop_bonus: float = clampf(fwd_speed_mps * 0.065, 0.0, 1.55)
+				vert_vel = lerpf(4.9, 7.1, hop_charge) + spd_hop_bonus
 				pitch_vel = 0.55 * hop_charge
 				is_airborne = true
 				_was_airborne = true

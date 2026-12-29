@@ -13,40 +13,49 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v1.0.7-DFFF00?style=for-the-badge&logoColor=0C0F14" alt="Release v1.0.7" />
+  <img src="https://img.shields.io/badge/Release-v1.0.8-DFFF00?style=for-the-badge&logoColor=0C0F14" alt="Release v1.0.8" />
   <img src="https://img.shields.io/badge/Publisher-TASIN8787-00E5FF?style=for-the-badge" alt="Publisher TASIN8787" />
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-00E5FF?style=for-the-badge" alt="Windows x64" />
   <img src="https://img.shields.io/badge/Engine-Godot%204.8%20%2B%20Jolt%203D-1A222D?style=for-the-badge" alt="Godot 4.8" />
-  <img src="https://img.shields.io/badge/Audit-492%2F494%20PASS-22C55E?style=for-the-badge" alt="492/494 Audit PASS" />
+  <img src="https://img.shields.io/badge/Audit-493%2F494%20PASS-22C55E?style=for-the-badge" alt="493/494 Audit PASS" />
 </p>
 
 ---
 
-## Download & Install (Release v1.0.7 — Published by TASIN8787)
+## Download & Install (Release v1.0.8 — Published by TASIN8787)
 
-1. Download **`TASIN8787-DownhillRacing2027-Setup-1.0.7-win64.exe`** (**1,182.86 MB**, SHA-256: `deb4b624bb1ee6a8a756ce0e9cab6cd136741af8b653f2ddcfa45610b3d9c43c`) from [GitHub Releases v1.0.7](https://github.com/TASIN8787/Downhill-Racing-2027/releases/tag/v1.0.7).
-2. Double-click **`TASIN8787-DownhillRacing2027-Setup-1.0.7-win64.exe`** (per-user install, no administrator privileges required) and launch **Downhill Racing 2027** from the Start Menu or Desktop shortcut.
-   - **Publisher Metadata:** `TASIN8787` embedded in both the game executable and installer PE version info (`1.0.7.0`).
-   - **Fixed Lighting (`GL Compatibility`):** Runs consistently across GPUs without RTX/Forward+ clutter (measured **48.7 avg FPS**, `1% low 30.3`, `530` draw calls at `1080p Medium` on integrated Intel Iris Xe; targeting locked **60 FPS @ 1080p Medium–High** on GTX 1650-class GPUs).
+1. Download **`TASIN8787-DownhillRacing2027-Setup-1.0.8-win64.exe`** (**741.54 MiB / 777.6 MB**, SHA-256: `4f6e18e4e5c88fea9a7aa8194215c78f5685c259d69ee326218106b02f6355b3`) from [GitHub Releases v1.0.8](https://github.com/TASIN8787/Downhill-Racing-2027/releases/tag/v1.0.8).
+2. Double-click **`TASIN8787-DownhillRacing2027-Setup-1.0.8-win64.exe`** (per-user install, no administrator privileges required, **3.5× faster** non-solid `zip/1` extraction) and launch **Downhill Racing 2027** from the Start Menu or Desktop shortcut.
+   - **Publisher Metadata:** `TASIN8787` embedded in both the game executable and installer PE version info (`1.0.8.0`).
+   - **Fixed Lighting (`GL Compatibility`) + Constant 60 FPS Cap:** Default **60 FPS lock** with `VSYNC_ENABLED` and **15 FPS background throttle** for smooth Alt-Tab multitasking. Measured **58.2 avg FPS** (`1% low 34.7`, `362` draw calls, `669.0 MB` VRAM) at native `1080p High` even on integrated Intel Iris Xe (targeting **100+ FPS uncapped headroom / locked 60 FPS** on RTX 3060-class GPUs).
    - **Save Data Isolation:** Settings and saves remain safely in `%APPDATA%\Godot\app_userdata\Downhill Racing 2027\` across upgrades and uninstalls.
 
-> **Windows Security & SmartScreen Note:** Both the exported game payload and `TASIN8787-DownhillRacing2027-Setup-1.0.7-win64.exe` passed **Windows Defender** (`MpCmdRun.exe -Scan -ScanType 3`) with **0 threats detected**. Because this community release is **not signed with a commercial Authenticode certificate** (`codesign/enable=false`), Windows SmartScreen may still show an *Unknown publisher* prompt on first download until reputation builds or it is signed/submitted to Microsoft WDSI. Always verify the SHA-256 hash in `SHA256SUMS_v1.0.7.txt` before clicking *More info → Run anyway*.
+> **Windows Security & SmartScreen Note:** Both `DownhillRacing2027.exe` and `TASIN8787-DownhillRacing2027-Setup-1.0.8-win64.exe` passed **Windows Defender** (`MpCmdRun.exe -Scan -ScanType 3`) with **0 threats detected**. Because this community release is **not signed with a commercial Authenticode certificate** (`codesign/enable=false`), Windows SmartScreen may still show an *Unknown publisher* prompt on first download until reputation builds or it is signed/submitted to Microsoft WDSI. Always verify the SHA-256 hash in `SHA256SUMS_v1.0.8.txt` before clicking *More info → Run anyway*.
 
 ---
 
-## What's New in v1.0.7
+## What's New in v1.0.8
 
-- **All 18 Bridges Fixed (Height, Gorge Span & Guardrail Ground-Ray Launch Bug):**
-  - Removed full-mesh `LAYER_ROAD` trimesh collision on bridge portals and replaced with deck-only colliders (`BridgeDeckRoadCol` / `RegBridgeDeckRoadCol`) + lengthened `4.2 m` beveled entry/exit wedges (`0.030 rad`).
-  - Switched flat ground-level `ExtBridge_00/01` away from sagging `BambooSuspension` to flat-deck `PROP_Bridge_TimberMTB.glb`, keeping towering `5.34 m` `BambooSuspension` strictly on `RegionalBridge` over the real river gorge with dynamic bank-to-bank span fitting (`scaled_local()`).
-  - Fixed wheel ground rays (`_ray_f`, `_ray_r`, `_ray_guard` in `DownhillBikePhysics.gd`, `_ray_g` in `NPCRacer.gd`) to mask `LAYER_ROAD | LAYER_TERRAIN` (`1 | 2`) instead of `LAYER_OBSTACLES` (`4`), eliminating sudden sky-launches when brushing bridge guardrails. Verified **18/18 bridges PASS** (`oh=false`, `air=0`, `nog=0`, `max_dy 0.007–0.238 m`) and **`abrupt_steps = 0`** across all 6 maps.
-- **Unique Balanced Bikes (`OVR 87` / 435 pts each) & Uncapped Gravity Speed:** Distinct per-bike acceleration, flat top speed (`99–118 km/h`), braking, grip, suspension, aero, and wet/snow resistance; speed now responds continuously to uphill/downhill gravity and terrain without an artificial speed cap (reaching `164.5 km/h` on `MAP-ARG-01`).
-- **Dynamic Weather Tire Physics & Pre-Race-Only Selection:** Added continuous rain intensity, heavy-rain speed-dependent hydroplaning, and snow drag physics. Weather and map switching are now locked pre-race (Auto or Custom before launch; read-only in Pause).
-- **Restored Game Audio & Seamless Loops:** Switched all 11 looping ambient/tire/crowd WAVs to proper seamless loop import settings, explicitly unmuted the `Master` bus, tuned menu/pause/race BGM ducking, and restored startup menu music.
-- **Tighter ~3-Minute Courses, Checkpoints & 12-Rider Multiplayer Lobbies:** Tuned course lengths to `5.3–7.2 km` (all 6 full autodrive races finish cleanly with `oob=0`), 12–15 checkpoints per track with missed-checkpoint respawn timer, expanded online lobbies up to 12 riders with registered player names, and fixed MultiMesh stale-readback ghost colliders (`ghost=0`).
-- **Automated Audit Status (Honest Results):** `full_map_audit.json` totals **0** across all 10 geometry/clipping counters; `INTERACTION_AUDIT_REPORT.md` scores **492/494 PASS** (2 known non-blocking checks: `MAP-ITA-05` has `1` avalanche gallery vs `>= 2` after smooth-bridge spacing shift, and `MAP-ARG-01` peaks at `164.5 km/h` vs legacy `140–155 km/h` threshold due to intentional cap removal).
+- **Massive FPS & VRAM Optimization (+27% FPS, −544 MB `.pck`, −463 MB Installer):**
+  - Merged multi-submesh GLB MultiMeshes in `PropLibraryBuilder.gd` (collapsing 103-part utility poles from ~412 draw calls down to 2–4 draw calls).
+  - VRAM-compressed 123 uncompressed 3D textures (S3TC/BPTC + mipmaps), excluded 24 unused raw Poly Haven folders (`403+ MiB`), optimized all 4 major PBR/sky shaders (`terrain_splat_v3`, `ext_canyon_pbr`, `road_wet_puddles`, `volumetric_cloud_sky`), tightened shadow cascades (`78 m` 2-split) & AI IK LOD distances, and defaulted `QualityTier.HIGH` to lean locked-60 settings (`VSYNC_ENABLED` + **60 FPS cap**, configurable in Settings).
+  - Switched `DisplayMode` to true Borderless Fullscreen with **15 FPS background throttling**, auto audio mute, haptic cutoff, and solo auto-pause so Alt-Tab & Windows multitasking stay instant and responsive.
+- **Zero Guardrail, Bridge, Tunnel & Start-Zone Clipping Across All 6 Maps:**
+  - Eliminated **736** guardrail feature-overlap clips, **24** hillside burials, and **8** floating segments (`4,307` segments audited → **0** clips).
+  - Fixed the start-of-race jump & surprise respawn glitch across all 6 tracks (reset cached progress before countdown, tapered start apron below road before spawn, carved base terrain flush against actual `TrackRibbon` vertex heights: `RoadFlush max_d = 0.1419 m`).
+  - Added a smooth 5-segment arched deck collider for `MAP-ENG-06` `StonePackhorse` (**18/18 bridges PASS**, `0.00 m` false air), unified continuous shared-vertex `AvalancheGallery` rock/roof meshes with portal end-caps & uphill cliff auto-orientation (**12/12 galleries PASS** across all 6 maps), and unified `_reserved_feature_wps` clearance (**0 overlaps** across 191 features & 80 checkpoints).
+- **Pure MTB HUD (`STAMINA` / `SPRINTING!`) & Fair Water/Pothole Hopping:**
+  - Removed speedometer (`KM/H`), wattage (`W`), cadence (`RPM`), and heart rate (`BPM`); replaced with a Burnout Paradise-inspired slanted 16-cell **`STAMINA`** bar (`SPRINTING!`, `SPRINT READY [SHIFT]`).
+  - Fixed mid-air water drag (`0` drag while jumping), constrained river/pothole vertical surface checks, shortened rivers to `7.2 m` with velocity-scaled bunny-hops (`18.98 m` jump distance verified), and applied fair water/pothole drag to AI racers.
+- **Lowest-Latency Multiplayer Overhaul (Zero AI, Clean 2-Stage Lobby, Fixed Voting):**
+  - Strictly human-vs-human multiplayer (zero AI fill), clean 2-stage Online/LAN Lobby UI with 90 s stale-room filtering, and CSPRNG host tokens.
+  - Fixed post-race map voting with a bounded results scroll list, visible **`15s REMAINING`** countdown pill + draining progress bar, single-click 4-state `✓` confirmation, and 1 Hz updates.
+  - Optimized cross-region netcode: compact 12-float flat state packets (~50% smaller), 60 Hz WebSocket polling + immediate outbound flush, threaded REST requests, event-driven burst sends on sharp maneuvers, dedicated ENet channel `1` at 30 Hz for LAN, and removed the artificial `+ rtt * 0.35` lag buffer penalty (**cutting 60–120 ms of end-to-end visual delay**).
+- **Faster Slimmed Installer (`v1.0.8`):** Switched to non-solid `zip/1` (`777.6 MB` vs `1,240.3 MB` in `v1.0.7`; silent install `18.3 s` warm / `38.9 s` cold vs `64.6 s`), `0` Windows Defender threats.
+- **Automated Audit Status:** `full_map_audit.json` scores **0/10** across every geometry/clipping total with 6/6 clean full-course autodrives (`0` crashes, `0` OOB); `INTERACTION_AUDIT_REPORT.md` scores **493/494 PASS** (sole remaining fail is the obsolete `140–155 km/h` speed-cap check against uncapped gravity speed `166.2 km/h`).
 
 ---
+
 
 ## Previous Release (v1.0.6)
 

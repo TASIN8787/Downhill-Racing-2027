@@ -340,6 +340,8 @@ static func build_map_guardrails(
 
 	var loop_ranges: Array = track_data.get("loop_wp_ranges", []) as Array
 	var loop_centers: Array = track_data.get("loop_centers_xz", []) as Array
+	var reserved_wps: Array = track_data.get("_reserved_feature_wps", []) as Array
+	var guardrail_xz: Array = []
 	# Build lightweight 2D road grid so guardrails on tight U-turns NEVER intrude onto adjacent road legs!
 	var wp_grid: Dictionary = {}
 	for gi in range(wp_count):
@@ -353,26 +355,43 @@ static func build_map_guardrails(
 		(wp_grid[gck] as Array).append(Vector4(gp.x, gp.z, ghw, float(gi)))
 
 	for wi in range(wi_start, wi_end - step_wp, step_wp):
-		if abs(wi - bridge_idx) <= 4 or abs((wi + step_wp) - bridge_idx) <= 4:
+		var wi1: int = wi + step_wp
+		if abs(wi - bridge_idx) <= 5 or abs(wi1 - bridge_idx) <= 5:
+			continue
+		# Skip ALL reserved world features (bridges, galleries, rivers, ramps, checkpoint pylons) for BOTH endpoints!
+		var in_feat: bool = false
+		for rv_v in reserved_wps:
+			if rv_v is Dictionary:
+				var rd: Dictionary = rv_v as Dictionary
+				var rk: String = String(rd.get("kind", ""))
+				if rk in ["bridge", "gallery", "river", "ramp", "cp"]:
+					var pad_f: int = 3 if rk == "cp" else 4
+					var ra: int = int(rd.get("wi_a", -999)) - pad_f
+					var rb: int = int(rd.get("wi_b", -999)) + pad_f
+					if (wi >= ra and wi <= rb) or (wi1 >= ra and wi1 <= rb):
+						in_feat = true
+						break
+		if in_feat:
 			continue
 		var in_lp: bool = false
 		for lr_v in loop_ranges:
 			var lr: Vector2i = lr_v as Vector2i
-			if wi >= lr.x - 4 and wi <= lr.y + 4:
+			if (wi >= lr.x - 4 and wi <= lr.y + 4) or (wi1 >= lr.x - 4 and wi1 <= lr.y + 4):
 				in_lp = true
 				break
 		if in_lp:
 			continue
 		var pose0: Dictionary = TGU.get_waypoint_pose(track_data, wi)
-		var pose1: Dictionary = TGU.get_waypoint_pose(track_data, wi + step_wp)
+		var pose1: Dictionary = TGU.get_waypoint_pose(track_data, wi1)
 		var wp0: Vector3 = pose0["pos"] as Vector3
 		var wp1: Vector3 = pose1["pos"] as Vector3
+		var wp_mid: Vector3 = (wp0 + wp1) * 0.5
 
 		var near_lp_c: bool = false
 		for lc_v in loop_centers:
 			if lc_v is Vector3:
 				var lc: Vector3 = lc_v as Vector3
-				if Vector2(wp0.x - lc.x, wp0.z - lc.y).length_squared() < 2704.0: # 52 m loop clearance
+				if Vector2(wp0.x - lc.x, wp0.z - lc.y).length_squared() < 2704.0 or Vector2(wp1.x - lc.x, wp1.z - lc.y).length_squared() < 2704.0:
 					near_lp_c = true
 					break
 		if near_lp_c:
@@ -380,7 +399,7 @@ static func build_map_guardrails(
 
 		var near_ramp: bool = false
 		for rp in ramp_positions:
-			if Vector2(wp0.x - rp.x, wp0.z - rp.z).length_squared() < 529.0: # 23m full clearance around mega ramps & cliff drops!
+			if Vector2(wp0.x - rp.x, wp0.z - rp.z).length_squared() < 576.0 or Vector2(wp1.x - rp.x, wp1.z - rp.z).length_squared() < 576.0: # 24m full clearance around mega ramps & cliff drops!
 				near_ramp = true
 				break
 		if near_ramp:
@@ -389,8 +408,9 @@ static func build_map_guardrails(
 		for ex_v in infra_excl:
 			if ex_v is Vector3:
 				var ex: Vector3 = ex_v as Vector3
-				var ir: float = maxf(20.0, ex.z + 2.0)
-				if Vector2(wp0.x - ex.x, wp0.z - ex.y).length_squared() < ir * ir:
+				var ir: float = maxf(22.0, ex.z + 3.0)
+				var ir2: float = ir * ir
+				if Vector2(wp0.x - ex.x, wp0.z - ex.y).length_squared() < ir2 or Vector2(wp1.x - ex.x, wp1.z - ex.y).length_squared() < ir2 or Vector2(wp_mid.x - ex.x, wp_mid.z - ex.y).length_squared() < ir2:
 					near_infra = true
 					break
 		if near_infra:
@@ -419,24 +439,29 @@ static func build_map_guardrails(
 			var e0: Vector3 = wp0 + rgt0 * (side_s * hw0)
 			var e1: Vector3 = wp1 + rgt1 * (side_s * hw1)
 
-			# Ensure guardrail edge point does NOT intrude on any other waypoint's roadway (e.g. tight hairpin)
+			# Ensure BOTH guardrail endpoints & midpoint do NOT intrude on any adjacent roadway (e.g. tight hairpin)
 			var hits_other_road: bool = false
-			var ecx: int = int(floor(e0.x / 24.0))
-			var ecz: int = int(floor(e0.z / 24.0))
-			for gdx in range(-1, 2):
-				for gdz in range(-1, 2):
-					var gck2: int = (ecx + gdx + 4096) * 8192 + (ecz + gdz + 4096)
-					if not wp_grid.has(gck2):
-						continue
-					for gv_v in (wp_grid[gck2] as Array):
-						var gv: Vector4 = gv_v as Vector4
-						if abs(int(gv.w) - wi) <= 3:
+			var e_mid_chk: Vector3 = (e0 + e1) * 0.5
+			for ep_chk in [e0, e_mid_chk, e1]:
+				var pt_c: Vector3 = ep_chk as Vector3
+				var ecx: int = int(floor(pt_c.x / 24.0))
+				var ecz: int = int(floor(pt_c.z / 24.0))
+				for gdx in range(-1, 2):
+					for gdz in range(-1, 2):
+						var gck2: int = (ecx + gdx + 4096) * 8192 + (ecz + gdz + 4096)
+						if not wp_grid.has(gck2):
 							continue
-						var ddx_g: float = e0.x - gv.x
-						var ddz_g: float = e0.z - gv.y
-						var r_g: float = gv.z + 0.8
-						if ddx_g * ddx_g + ddz_g * ddz_g < r_g * r_g:
-							hits_other_road = true
+						for gv_v in (wp_grid[gck2] as Array):
+							var gv: Vector4 = gv_v as Vector4
+							if abs(int(gv.w) - wi) <= 3 or abs(int(gv.w) - wi1) <= 3:
+								continue
+							var ddx_g: float = pt_c.x - gv.x
+							var ddz_g: float = pt_c.z - gv.y
+							var r_g: float = gv.z + 1.1
+							if ddx_g * ddx_g + ddz_g * ddz_g < r_g * r_g:
+								hits_other_road = true
+								break
+						if hits_other_road:
 							break
 					if hits_other_road:
 						break
@@ -445,22 +470,22 @@ static func build_map_guardrails(
 			if hits_other_road:
 				continue
 
-			# Raycast edge ground Y tightly around road height (NEVER snap rails +5m up cliff banks!)
-			q.from = Vector3(e0.x, wp0.y + 3.2, e0.z)
-			q.to = Vector3(e0.x, wp0.y - 4.5, e0.z)
+			# Raycast edge ground Y tightly around road height (zero cliff-bank burial & zero floating rails!)
+			q.from = Vector3(e0.x, wp0.y + 2.8, e0.z)
+			q.to = Vector3(e0.x, wp0.y - 3.6, e0.z)
 			var h0: Dictionary = space.intersect_ray(q)
-			q.from = Vector3(e1.x, wp1.y + 3.2, e1.z)
-			q.to = Vector3(e1.x, wp1.y - 4.5, e1.z)
+			q.from = Vector3(e1.x, wp1.y + 2.8, e1.z)
+			q.to = Vector3(e1.x, wp1.y - 3.6, e1.z)
 			var h1: Dictionary = space.intersect_ray(q)
 			if h0.is_empty() or h1.is_empty():
 				continue
 			var raw_y0: float = (h0["position"] as Vector3).y
 			var raw_y1: float = (h1["position"] as Vector3).y
-			if raw_y0 > wp0.y + 0.95 or raw_y1 > wp1.y + 0.95 or raw_y0 < wp0.y - 1.5 or raw_y1 < wp1.y - 1.5:
+			if raw_y0 > wp0.y + 0.65 or raw_y1 > wp1.y + 0.65 or raw_y0 < wp0.y - 0.95 or raw_y1 < wp1.y - 0.95:
 				continue
-			e0.y = clampf(raw_y0, wp0.y - 1.1, wp0.y + 0.65)
-			e1.y = clampf(raw_y1, wp1.y - 1.1, wp1.y + 0.65)
-			if absf(e1.y - e0.y) > 2.2:
+			e0.y = raw_y0
+			e1.y = raw_y1
+			if absf(e1.y - e0.y) > 1.85:
 				continue
 
 			var span_len: float = e0.distance_to(e1)
@@ -468,6 +493,16 @@ static func build_map_guardrails(
 				continue
 
 			var mid_e: Vector3 = (e0 + e1) * 0.5
+			# Midpoint terrain check: prevent rails/B-nets burying into convex dirt crests OR floating across gullies!
+			q.from = Vector3(mid_e.x, mid_e.y + 3.2, mid_e.z)
+			q.to = Vector3(mid_e.x, mid_e.y - 3.6, mid_e.z)
+			var hm_g: Dictionary = space.intersect_ray(q)
+			if hm_g.is_empty():
+				continue
+			var mid_gy: float = (hm_g["position"] as Vector3).y
+			if (mid_gy - mid_e.y) > 0.24 or (mid_e.y - mid_gy) > 0.45:
+				continue
+			guardrail_xz.append(Vector2(mid_e.x, mid_e.z))
 			var out_pt: Vector3 = mid_e + rgt0 * (side_s * 5.5)
 			q.from = Vector3(out_pt.x, mid_e.y + 14.0, out_pt.z)
 			q.to = Vector3(out_pt.x, mid_e.y - 26.0, out_pt.z)
@@ -496,10 +531,10 @@ static func build_map_guardrails(
 				(chunks_post[seg] as Array).append(Transform3D(Basis(Vector3.UP, atan2(sp_basis.z.x, sp_basis.z.z)), post_pos))
 
 				if use_steel and (dropoff_m > 2.2 or surf == "rock"):
-					var sb_s: Basis = sp_basis.scaled_local(Vector3(1.0, 1.0, span_len + 0.12))
+					var sb_s: Basis = sp_basis.scaled_local(Vector3(1.0, 1.0, maxf(0.5, span_len - 0.04)))
 					(chunks_steel[seg] as Array).append(Transform3D(sb_s, mid_e + Vector3(0.0, 0.68, 0.0)))
 				else:
-					var sb_w1: Basis = sp_basis.scaled_local(Vector3(1.0, 1.0, span_len + 0.10))
+					var sb_w1: Basis = sp_basis.scaled_local(Vector3(1.0, 1.0, maxf(0.5, span_len - 0.04)))
 					(chunks_wood[seg] as Array).append(Transform3D(sb_w1, mid_e + Vector3(0.0, 0.88, 0.0)))
 					(chunks_wood[seg] as Array).append(Transform3D(sb_w1, mid_e + Vector3(0.0, 0.44, 0.0)))
 
@@ -510,7 +545,7 @@ static func build_map_guardrails(
 				# Solid collider (exact rail-face thickness for accurate contact!)
 				var cs_h := CollisionShape3D.new()
 				var bx_h := BoxShape3D.new()
-				bx_h.size = Vector3(0.26, 1.20, span_len + 0.14)
+				bx_h.size = Vector3(0.26, 1.20, maxf(0.5, span_len - 0.02))
 				cs_h.shape = bx_h
 				cs_h.transform = Transform3D(sp_basis, mid_e + Vector3(0.0, 0.58, 0.0))
 				hard_bodies[seg].add_child(cs_h)
@@ -518,7 +553,7 @@ static func build_map_guardrails(
 				soft_segments += 1
 				var use_bnet: bool = ((wi / 8) % 2 == 0)
 				(chunks_stake[seg] as Array).append(Transform3D(Basis.IDENTITY, e0 + Vector3(0.0, 0.42, 0.0)))
-				var sb_sf: Basis = sp_basis.scaled_local(Vector3(1.0, 1.0, span_len + 0.06))
+				var sb_sf: Basis = sp_basis.scaled_local(Vector3(1.0, 1.0, maxf(0.5, span_len - 0.04)))
 				if use_bnet:
 					(chunks_bnet[seg] as Array).append(Transform3D(sb_sf, mid_e + Vector3(0.0, 0.54, 0.0)))
 				else:
@@ -528,7 +563,7 @@ static func build_map_guardrails(
 				# Soft forgiving collider
 				var cs_s := CollisionShape3D.new()
 				var bx_s := BoxShape3D.new()
-				bx_s.size = Vector3(0.20, 1.10, span_len + 0.08)
+				bx_s.size = Vector3(0.20, 1.10, maxf(0.5, span_len - 0.02))
 				cs_s.shape = bx_s
 				cs_s.transform = Transform3D(sp_basis, mid_e + Vector3(0.0, 0.52, 0.0))
 				soft_bodies[seg].add_child(cs_s)
@@ -562,6 +597,7 @@ static func build_map_guardrails(
 		_emit_chunk_mm(root, "GR_Tape_%d" % seg, _mesh_tape_strip, _mat_tape, chunks_tape[seg] as Array)
 		_emit_chunk_mm(root, "GR_Stakes_%d" % seg, _mesh_stake, _mat_stake, chunks_stake[seg] as Array)
 
+	track_data["_guardrail_xz"] = guardrail_xz
 	return {
 		"soft_segments": soft_segments,
 		"hard_segments": hard_segments,

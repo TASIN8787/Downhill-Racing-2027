@@ -141,12 +141,11 @@ void sky() {
 	float sun_disc = smoothstep(cos(sun_disc_size), cos(sun_disc_size * 0.48), cos_theta) * 3.2;
 	sky_col += sun_col * (mie + sun_disc) * (1.0 - storm_fac * 0.90) * smoothstep(-0.05, 0.06, rd.y);
 
-	// Wispy high-altitude cirrus veil (drifts smoothly ahead of cumulus layer)
-	if (rd.y > 0.04) {
+	// Wispy high-altitude cirrus veil (skip under thick storm cover; single-octave fast path at cloud_steps <= 4!)
+	if (rd.y > 0.04 && storm_fac < 0.82) {
 		vec2 wind_2d = vec2(weather_wind_vec.x, weather_wind_vec.z);
 		vec2 cir_uv = rd.xz * (5.2 / max(0.10, rd.y)) + wind_2d * (TIME * 0.0045);
-		float cir_warp = fbm2(cir_uv * 0.35 + vec2(2.7, 9.1));
-		float cir_n = fbm2(cir_uv * vec2(1.4, 0.55) + vec2(cir_warp * 1.1, 0.0));
+		float cir_n = (cloud_steps <= 4) ? noise2d(cir_uv * vec2(1.4, 0.55)) : fbm2(cir_uv * vec2(1.4, 0.55) + vec2(fbm2(cir_uv * 0.35 + vec2(2.7, 9.1)) * 1.1, 0.0));
 		float cir_mask = smoothstep(0.56, 0.86, cir_n) * smoothstep(0.04, 0.28, rd.y) * (1.0 - storm_fac * 0.72);
 		vec3 cir_col = mix(vec3(0.84, 0.90, 0.98), sun_col * 1.25, pow(cos_theta, 3.0) * 0.65);
 		sky_col = mix(sky_col, cir_col, cir_mask * 0.28);
@@ -178,7 +177,8 @@ void sky() {
 				}
 				float t = max(t_enter, t_enter + ((float(i) + 0.5) * dt) + jitter);
 				vec3 p = rd * t;
-				float d = sample_cloud_density(p, t_drift, weather_cloud_coverage, weather_cloud_density * 1.42, false);
+				// Fast 2-octave volumetric shape when steps <= 4 (Medium/High) -> cuts 64 3D hashes/px!
+				float d = sample_cloud_density(p, t_drift, weather_cloud_coverage, weather_cloud_density * 1.42, steps <= 4);
 				if (d > 0.002) {
 					// Fast single-octave sun lighting when cloud_steps <= 4 (Medium/Low) -> ~55% less ALU!
 					float sun_opt = (steps <= 4) ? (d * (1.0 - clamp((p.y - cloud_base_alt) / max(1.0, cloud_top_alt - cloud_base_alt), 0.0, 1.0)) * 1.15) : sample_cloud_density(p + sun_dir * 480.0, t_drift, weather_cloud_coverage, weather_cloud_density * 1.2, true);

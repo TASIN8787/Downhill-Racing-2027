@@ -76,24 +76,33 @@ void fragment() {
 	float cam_d = length(CAMERA_POSITION_WORLD - v_world_pos);
 	vec2 g_uv = v_world_pos.xz * ground_tile_scale;
 
-	float macro_n = vnoise(v_world_pos.xz * 0.022);
-	float patch_n = vnoise(v_world_pos.xz * 0.085 + vec2(4.7, 9.1));
-	float micro_n = cam_d < 120.0 ? vnoise(v_world_pos.xz * 0.65) : 0.5;
+	float macro_n = cam_d < 260.0 ? vnoise(v_world_pos.xz * 0.022) : 0.5;
+	float patch_n = cam_d < 160.0 ? vnoise(v_world_pos.xz * 0.085 + vec2(4.7, 9.1)) : 0.5;
+	float micro_n = cam_d < 75.0 ? vnoise(v_world_pos.xz * 0.65) : 0.5;
 
-	// Steep rock mask (zero UV stretching via world-space triplanar projection!)
+	// Steep rock mask — branch-skip unused 3-tap triplanar rock OR meadow/forest/gravel fetches (~60% fewer taps!)
 	float rock_mask = smoothstep(0.82, 0.72, wn.y);
-	vec3 c_rock = sample_triplanar_albedo(tex_rock_albedo, v_world_pos, wn, rock_triplanar_scale);
-	c_rock *= mix(0.88, 1.12, macro_n * 0.6 + patch_n * 0.4);
+	vec3 c_rock = vec3(0.40, 0.40, 0.39);
+	if (rock_mask > 0.02) {
+		c_rock = sample_triplanar_albedo(tex_rock_albedo, v_world_pos, wn, rock_triplanar_scale);
+		c_rock *= mix(0.88, 1.12, macro_n * 0.6 + patch_n * 0.4);
+	}
 
-	// Gentle slopes: blend meadow grass, forest litter, and verge gravel seamlessly
-	vec3 c_meadow = texture(tex_meadow_albedo, g_uv).rgb * mix(0.88, 1.12, patch_n * 0.55 + micro_n * 0.45);
-	vec3 c_forest = texture(tex_forest_albedo, g_uv * 0.85).rgb * mix(0.86, 1.10, macro_n);
-	vec3 c_gravel = texture(tex_track_albedo, g_uv * 1.45).rgb * mix(0.90, 1.08, micro_n);
-
-	float forest_w = smoothstep(0.36, 0.72, macro_n);
 	float verge_w = smoothstep(0.60, 0.84, 1.0 - v_ao) * 0.52;
-	vec3 c_gentle = mix(c_meadow, c_forest, forest_w * 0.58);
-	c_gentle = mix(c_gentle, c_gravel, verge_w);
+	vec3 c_gentle = vec3(0.28, 0.34, 0.18);
+	if (rock_mask < 0.98) {
+		float forest_w = smoothstep(0.36, 0.72, macro_n);
+		vec3 c_meadow = texture(tex_meadow_albedo, g_uv).rgb * mix(0.88, 1.12, patch_n * 0.55 + micro_n * 0.45);
+		c_gentle = c_meadow;
+		if (forest_w > 0.04) {
+			vec3 c_forest = texture(tex_forest_albedo, g_uv * 0.85).rgb * mix(0.86, 1.10, macro_n);
+			c_gentle = mix(c_gentle, c_forest, forest_w * 0.58);
+		}
+		if (verge_w > 0.02) {
+			vec3 c_gravel = texture(tex_track_albedo, g_uv * 1.45).rgb * mix(0.90, 1.08, micro_n);
+			c_gentle = mix(c_gentle, c_gravel, verge_w);
+		}
+	}
 
 	vec3 base_col = mix(c_gentle, c_rock, rock_mask);
 
@@ -121,12 +130,14 @@ void fragment() {
 	vec3 snow_col = vec3(0.76, 0.81, 0.89) * mix(0.88, 1.02, patch_n);
 	ALBEDO = mix(base_col, snow_col, snow_w);
 
-	// Distance-gated world-space triplanar rock / meadow normal relief
-	if (cam_d < 150.0) {
-		float nf = 1.0 - smoothstep(85.0, 150.0, cam_d);
-		vec3 n_m = texture(tex_meadow_normal, g_uv).rgb * 2.0 - 1.0;
-		NORMAL_MAP = normalize(mix(vec3(0.0, 0.0, 1.0), n_m, nf * (1.0 - rock_mask * 0.85))) * 0.5 + 0.5;
-		NORMAL_MAP_DEPTH = 0.72 * nf * (1.0 - snow_w * 0.5);
+	// Distance-gated world-space triplanar rock / meadow normal relief (gated to 88m!)
+	if (cam_d < 88.0) {
+		float nf = 1.0 - smoothstep(48.0, 88.0, cam_d);
+		if (rock_mask < 0.92) {
+			vec3 n_m = texture(tex_meadow_normal, g_uv).rgb * 2.0 - 1.0;
+			NORMAL_MAP = normalize(mix(vec3(0.0, 0.0, 1.0), n_m, nf * (1.0 - rock_mask * 0.85))) * 0.5 + 0.5;
+			NORMAL_MAP_DEPTH = 0.72 * nf * (1.0 - snow_w * 0.5);
+		}
 		if (rock_mask > 0.08 && snow_w < 0.85) {
 			vec3 tri_wn = sample_triplanar_normal_world(tex_rock_normal, v_world_pos, wn, rock_triplanar_scale, 0.85);
 			vec3 tri_vn = normalize((VIEW_MATRIX * vec4(tri_wn, 0.0)).xyz);

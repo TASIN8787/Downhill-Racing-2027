@@ -64,8 +64,22 @@ static func build_map_obstacles(
 
 	var bridge_idx: int = int(track_data.get("bridge_idx", -999))
 	var infra_excl: Array = track_data.get("_infra_excl_xzr", []) as Array
+	var reserved_wps: Array = track_data.get("_reserved_feature_wps", []) as Array
 	var used_wps: Array[int] = []
 	var candidate_wps: Array[int] = []
+
+	var is_wp_clear_of_reserved := func(wi_c: int, pre_need: int, post_need: int) -> bool:
+		for rv in reserved_wps:
+			if not (rv is Dictionary):
+				continue
+			var rd: Dictionary = rv as Dictionary
+			var ra: int = int(rd.get("wi_a", -999))
+			var rb: int = int(rd.get("wi_b", -999))
+			var rpre: int = int(rd.get("pre", 8))
+			var rpost: int = int(rd.get("post", 8))
+			if (wi_c + post_need) >= (ra - rpre) and (wi_c - pre_need) <= (rb + rpost):
+				return false
+		return true
 
 	var is_straight_enough := func(wi_s: int) -> bool:
 		var i_a: int = maxi(2, wi_s - 4)
@@ -102,7 +116,7 @@ static func build_map_obstacles(
 			continue
 		if not is_straight_enough.call(wi):
 			continue
-		if not is_clear_of_infra.call(wp_positions[wi]):
+		if not is_clear_of_infra.call(wp_positions[wi]) or not is_wp_clear_of_reserved.call(wi, 10, 14):
 			continue
 		var too_close_l: bool = false
 		for uw in used_wps:
@@ -113,6 +127,7 @@ static func build_map_obstacles(
 			continue
 		candidate_wps.append(wi)
 		used_wps.append(wi)
+		reserved_wps.append({"kind": "ramp", "wi_a": wi - 1, "wi_b": wi + 1, "pre": 10, "post": 14})
 
 	# 2. Add scenic mega ramps, cliff drops & tabletops cleanly along straight corridors!
 	var loop_ranges: Array = track_data.get("loop_wp_ranges", []) as Array
@@ -128,9 +143,10 @@ static func build_map_obstacles(
 	var forced_cliff_wps: Dictionary = {}
 	for cwi_v in cliff_wps:
 		var cwi: int = int(cwi_v)
-		if cwi >= 16 and cwi <= wps.size() - 26 and not is_in_loop.call(cwi) and is_clear_of_infra.call(wp_positions[cwi]):
+		if cwi >= 16 and cwi <= wps.size() - 26 and not is_in_loop.call(cwi) and is_clear_of_infra.call(wp_positions[cwi]) and is_wp_clear_of_reserved.call(cwi, 10, 14):
 			candidate_wps.append(cwi)
 			used_wps.append(cwi)
+			reserved_wps.append({"kind": "ramp", "wi_a": cwi - 1, "wi_b": cwi + 1, "pre": 10, "post": 14})
 			forced_cliff_wps[cwi] = true
 
 	var bonus_target: int = 8 if wps.size() >= 680 else 6
@@ -148,7 +164,7 @@ static func build_map_obstacles(
 				var test_wi: int = clampi(target_wi + offset * sgn, 20, wps.size() - 28)
 				if abs(test_wi - bridge_idx) < 22 or is_in_loop.call(test_wi) or not is_straight_enough.call(test_wi):
 					continue
-				if not is_clear_of_infra.call(wp_positions[test_wi]):
+				if not is_clear_of_infra.call(wp_positions[test_wi]) or not is_wp_clear_of_reserved.call(test_wi, 10, 14):
 					continue
 				var too_close: bool = false
 				for uw in used_wps:
@@ -163,7 +179,9 @@ static func build_map_obstacles(
 		if best_wi >= 0:
 			candidate_wps.append(best_wi)
 			used_wps.append(best_wi)
+			reserved_wps.append({"kind": "ramp", "wi_a": best_wi - 1, "wi_b": best_wi + 1, "pre": 10, "post": 14})
 			bonus_added += 1
+	track_data["_reserved_feature_wps"] = reserved_wps
 
 	candidate_wps.sort()
 

@@ -1,5 +1,5 @@
 {
-  "passed": 492,
+  "passed": 493,
   "total": 494,
   "all_pass": false,
   "results": [
@@ -37,7 +37,7 @@
       "category": "Scripts",
       "test": "Exists: systems/race/NPCRacer.gd",
       "pass": true,
-      "detail": "28794 B"
+      "detail": "29887 B"
     },
     {
       "category": "Scripts",
@@ -49,7 +49,7 @@
       "category": "Scripts",
       "test": "Exists: systems/physics/DownhillBikePhysics.gd",
       "pass": true,
-      "detail": "63473 B"
+      "detail": "63600 B"
     },
     {
       "category": "Scripts",
@@ -73,7 +73,7 @@
       "category": "Scripts",
       "test": "Exists: systems/core/GraphicsQualityManager.gd",
       "pass": true,
-      "detail": "20285 B"
+      "detail": "21864 B"
     },
     {
       "category": "Scripts",
@@ -97,13 +97,13 @@
       "category": "Scripts",
       "test": "Exists: systems/net/SupabaseMultiplayerClient.gd",
       "pass": true,
-      "detail": "13443 B"
+      "detail": "15593 B"
     },
     {
       "category": "Scripts",
       "test": "Exists: systems/net/MultiplayerManager.gd",
       "pass": true,
-      "detail": "33662 B"
+      "detail": "37067 B"
     },
     {
       "category": "Scripts",
@@ -115,7 +115,7 @@
       "category": "Scripts",
       "test": "Exists: systems/world/WorldContinuityBuilder.gd",
       "pass": true,
-      "detail": "71157 B"
+      "detail": "71142 B"
     },
     {
       "category": "Scripts",
@@ -127,25 +127,25 @@
       "category": "Scripts",
       "test": "Exists: systems/world/MapLoader.gd",
       "pass": true,
-      "detail": "198101 B"
+      "detail": "214727 B"
     },
     {
       "category": "Scripts",
       "test": "Exists: scenes/RaceQuickMenuUI.gd",
       "pass": true,
-      "detail": "84258 B"
+      "detail": "89836 B"
     },
     {
       "category": "Scripts",
       "test": "Exists: scenes/MainMenuUI.gd",
       "pass": true,
-      "detail": "96176 B"
+      "detail": "102737 B"
     },
     {
       "category": "Scripts",
       "test": "Exists: scenes/RiderBikeInteractionTest.gd",
       "pass": true,
-      "detail": "216616 B"
+      "detail": "223430 B"
     },
     {
       "category": "Scene",
@@ -721,7 +721,7 @@
       "category": "Ragdoll",
       "test": "Ragdoll displaced (>0.4 m)",
       "pass": true,
-      "detail": "3.28 m"
+      "detail": "3.26 m"
     },
     {
       "category": "Ragdoll",
@@ -733,7 +733,7 @@
       "category": "Ragdoll",
       "test": "Ragdoll pelvis world pos recorded",
       "pass": true,
-      "detail": "[-626.57, 696.87, 543.7]"
+      "detail": "[-626.62, 696.93, 543.65]"
     },
     {
       "category": "Grounding",
@@ -751,7 +751,7 @@
       "category": "Grounding",
       "test": "Zero wheel sink during crash tumble (<= 0.045m)",
       "pass": true,
-      "detail": "max=0.0111 m"
+      "detail": "max=0.009 m"
     },
     {
       "category": "RoadFlush",
@@ -823,13 +823,13 @@
       "category": "Contact",
       "test": "Compressed-suspension tire gap <= 0.04m",
       "pass": true,
-      "detail": "gap=0.0042 m"
+      "detail": "gap=0.0049 m"
     },
     {
       "category": "Contact",
       "test": "Boot sole contact error <= 0.04m",
       "pass": true,
-      "detail": "err=0.0103 m"
+      "detail": "err=0.0106 m"
     },
     {
       "category": "World",
@@ -901,103 +901,103 @@
       "category": "ProofShots",
       "test": "Valid PNG: 13_corner_lean_left.png",
       "pass": true,
-      "detail": "1104 KB"
+      "detail": "1033 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 13b_corner_lean_right.png",
       "pass": true,
-      "detail": "915 KB"
+      "detail": "926 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 14_offbike_walk_hands_feet.png",
       "pass": true,
-      "detail": "1277 KB"
+      "detail": "1251 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 15_3d_trees_shrubs_rocks_fences.png",
       "pass": true,
-      "detail": "1163 KB"
+      "detail": "1142 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 16_mega_obstacle_ramp.png",
       "pass": true,
-      "detail": "1340 KB"
+      "detail": "1411 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 17_pedaling_and_sprint_stamina.png",
       "pass": true,
-      "detail": "1387 KB"
+      "detail": "1444 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 18_pause_menu_aaa.png",
       "pass": true,
-      "detail": "829 KB"
+      "detail": "822 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 19_guardrails_soft_hard.png",
       "pass": true,
-      "detail": "1380 KB"
+      "detail": "1363 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 20_npc_race_start_countdown.png",
       "pass": true,
-      "detail": "1096 KB"
+      "detail": "1125 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 21_stunts_combat_wheelie_stoppie.png",
       "pass": true,
-      "detail": "1367 KB"
+      "detail": "1445 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 22_main_menu_home.png",
       "pass": true,
-      "detail": "893 KB"
+      "detail": "945 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 23_select_track_worldmap.png",
       "pass": true,
-      "detail": "440 KB"
+      "detail": "441 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 24_garage_bike_character.png",
       "pass": true,
-      "detail": "684 KB"
+      "detail": "817 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 25_ultra_graphics_vfx_blur.png",
       "pass": true,
-      "detail": "1309 KB"
+      "detail": "1367 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 26_multiplayer_lobby_menu.png",
       "pass": true,
-      "detail": "628 KB"
+      "detail": "592 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 27_indepth_graphics_options.png",
       "pass": true,
-      "detail": "558 KB"
+      "detail": "555 KB"
     },
     {
       "category": "ProofShots",
       "test": "Valid PNG: 28_pro_camera_ai_combat.png",
       "pass": true,
-      "detail": "1356 KB"
+      "detail": "1374 KB"
     },
     {
       "category": "AAAUpgrade",
@@ -1033,7 +1033,7 @@
       "category": "AAAUpgrade",
       "test": "Tight zero-lag Pro Action Chase Camera (2.4\u20133.55m)",
       "pass": true,
-      "detail": "xz_lag=0.005 m"
+      "detail": "xz_lag=0.006 m"
     },
     {
       "category": "AAAUpgrade",
@@ -1801,13 +1801,13 @@
       "category": "MapsSweep",
       "test": "MAP-ARG-01: spawned on Layer-1 road (no void)",
       "pass": true,
-      "detail": "gap=0.1874 m"
+      "detail": "gap=0.1505 m"
     },
     {
       "category": "MapsSweep",
       "test": "MAP-ARG-01: both wheels grounded at spawn",
       "pass": true,
-      "detail": "tire_gap=0.0022 m"
+      "detail": "tire_gap=0.0028 m"
     },
     {
       "category": "MapsSweep",
@@ -1861,7 +1861,7 @@
       "category": "MapsSweep",
       "test": "MAP-ARG-01: big obstacles grounded (>= 6)",
       "pass": true,
-      "detail": "obs=13.0/13.0"
+      "detail": "obs=9.0/9.0"
     },
     {
       "category": "MapsSweep",
@@ -1879,7 +1879,7 @@
       "category": "MapsSweep",
       "test": "MAP-ARG-01: soft & hard guardrails populated",
       "pass": true,
-      "detail": "soft=727.0 hard=444.0"
+      "detail": "soft=426.0 hard=240.0"
     },
     {
       "category": "RoadClearance",
@@ -1927,13 +1927,13 @@
       "category": "HDProps",
       "test": "MAP-ARG-01: HD prop ecosystem populated (>= 350 props)",
       "pass": true,
-      "detail": "props=759.0"
+      "detail": "props=618.0"
     },
     {
       "category": "HDProps",
       "test": "MAP-ARG-01: HD prop tiered hitboxes (>= 80 colliders)",
       "pass": true,
-      "detail": "cols=383.0"
+      "detail": "cols=270.0"
     },
     {
       "category": "MapsSweep",
@@ -1999,7 +1999,7 @@
       "category": "MapsSweep",
       "test": "MAP-BGD-02: big obstacles grounded (>= 6)",
       "pass": true,
-      "detail": "obs=12.0/12.0"
+      "detail": "obs=8.0/8.0"
     },
     {
       "category": "MapsSweep",
@@ -2017,7 +2017,7 @@
       "category": "MapsSweep",
       "test": "MAP-BGD-02: soft & hard guardrails populated",
       "pass": true,
-      "detail": "soft=743.0 hard=250.0"
+      "detail": "soft=493.0 hard=165.0"
     },
     {
       "category": "RoadClearance",
@@ -2065,25 +2065,25 @@
       "category": "HDProps",
       "test": "MAP-BGD-02: HD prop ecosystem populated (>= 350 props)",
       "pass": true,
-      "detail": "props=706.0"
+      "detail": "props=556.0"
     },
     {
       "category": "HDProps",
       "test": "MAP-BGD-02: HD prop tiered hitboxes (>= 80 colliders)",
       "pass": true,
-      "detail": "cols=345.0"
+      "detail": "cols=228.0"
     },
     {
       "category": "MapsSweep",
       "test": "MAP-BRA-03: spawned on Layer-1 road (no void)",
       "pass": true,
-      "detail": "gap=0.1852 m"
+      "detail": "gap=0.1459 m"
     },
     {
       "category": "MapsSweep",
       "test": "MAP-BRA-03: both wheels grounded at spawn",
       "pass": true,
-      "detail": "tire_gap=0.0026 m"
+      "detail": "tire_gap=0.0027 m"
     },
     {
       "category": "MapsSweep",
@@ -2137,7 +2137,7 @@
       "category": "MapsSweep",
       "test": "MAP-BRA-03: big obstacles grounded (>= 6)",
       "pass": true,
-      "detail": "obs=14.0/14.0"
+      "detail": "obs=9.0/9.0"
     },
     {
       "category": "MapsSweep",
@@ -2155,7 +2155,7 @@
       "category": "MapsSweep",
       "test": "MAP-BRA-03: soft & hard guardrails populated",
       "pass": true,
-      "detail": "soft=739.0 hard=435.0"
+      "detail": "soft=480.0 hard=210.0"
     },
     {
       "category": "RoadClearance",
@@ -2203,13 +2203,13 @@
       "category": "HDProps",
       "test": "MAP-BRA-03: HD prop ecosystem populated (>= 350 props)",
       "pass": true,
-      "detail": "props=790.0"
+      "detail": "props=652.0"
     },
     {
       "category": "HDProps",
       "test": "MAP-BRA-03: HD prop tiered hitboxes (>= 80 colliders)",
       "pass": true,
-      "detail": "cols=401.0"
+      "detail": "cols=291.0"
     },
     {
       "category": "MapsSweep",
@@ -2275,7 +2275,7 @@
       "category": "MapsSweep",
       "test": "MAP-IND-04: big obstacles grounded (>= 6)",
       "pass": true,
-      "detail": "obs=15.0/15.0"
+      "detail": "obs=11.0/11.0"
     },
     {
       "category": "MapsSweep",
@@ -2293,7 +2293,7 @@
       "category": "MapsSweep",
       "test": "MAP-IND-04: soft & hard guardrails populated",
       "pass": true,
-      "detail": "soft=956.0 hard=455.0"
+      "detail": "soft=582.0 hard=301.0"
     },
     {
       "category": "RoadClearance",
@@ -2341,25 +2341,25 @@
       "category": "HDProps",
       "test": "MAP-IND-04: HD prop ecosystem populated (>= 350 props)",
       "pass": true,
-      "detail": "props=752.0"
+      "detail": "props=589.0"
     },
     {
       "category": "HDProps",
       "test": "MAP-IND-04: HD prop tiered hitboxes (>= 80 colliders)",
       "pass": true,
-      "detail": "cols=380.0"
+      "detail": "cols=257.0"
     },
     {
       "category": "MapsSweep",
       "test": "MAP-ITA-05: spawned on Layer-1 road (no void)",
       "pass": true,
-      "detail": "gap=0.1852 m"
+      "detail": "gap=0.1518 m"
     },
     {
       "category": "MapsSweep",
       "test": "MAP-ITA-05: both wheels grounded at spawn",
       "pass": true,
-      "detail": "tire_gap=0.0025 m"
+      "detail": "tire_gap=0.003 m"
     },
     {
       "category": "MapsSweep",
@@ -2413,7 +2413,7 @@
       "category": "MapsSweep",
       "test": "MAP-ITA-05: big obstacles grounded (>= 6)",
       "pass": true,
-      "detail": "obs=13.0/13.0"
+      "detail": "obs=8.0/8.0"
     },
     {
       "category": "MapsSweep",
@@ -2431,7 +2431,7 @@
       "category": "MapsSweep",
       "test": "MAP-ITA-05: soft & hard guardrails populated",
       "pass": true,
-      "detail": "soft=561.0 hard=591.0"
+      "detail": "soft=345.0 hard=337.0"
     },
     {
       "category": "RoadClearance",
@@ -2460,8 +2460,8 @@
     {
       "category": "WorldV106",
       "test": "MAP-ITA-05: bridges >= 3 & galleries >= 2 & fords >= 2",
-      "pass": false,
-      "detail": "br=3.0 gal=1.0 ford=2.0"
+      "pass": true,
+      "detail": "br=3.0 gal=2.0 ford=2.0"
     },
     {
       "category": "Checkpoints",
@@ -2479,25 +2479,25 @@
       "category": "HDProps",
       "test": "MAP-ITA-05: HD prop ecosystem populated (>= 350 props)",
       "pass": true,
-      "detail": "props=760.0"
+      "detail": "props=598.0"
     },
     {
       "category": "HDProps",
       "test": "MAP-ITA-05: HD prop tiered hitboxes (>= 80 colliders)",
       "pass": true,
-      "detail": "cols=372.0"
+      "detail": "cols=263.0"
     },
     {
       "category": "MapsSweep",
       "test": "MAP-ENG-06: spawned on Layer-1 road (no void)",
       "pass": true,
-      "detail": "gap=0.2031 m"
+      "detail": "gap=0.1988 m"
     },
     {
       "category": "MapsSweep",
       "test": "MAP-ENG-06: both wheels grounded at spawn",
       "pass": true,
-      "detail": "tire_gap=0.0018 m"
+      "detail": "tire_gap=0.0026 m"
     },
     {
       "category": "MapsSweep",
@@ -2551,7 +2551,7 @@
       "category": "MapsSweep",
       "test": "MAP-ENG-06: big obstacles grounded (>= 6)",
       "pass": true,
-      "detail": "obs=10.0/10.0"
+      "detail": "obs=6.0/6.0"
     },
     {
       "category": "MapsSweep",
@@ -2569,7 +2569,7 @@
       "category": "MapsSweep",
       "test": "MAP-ENG-06: soft & hard guardrails populated",
       "pass": true,
-      "detail": "soft=685.0 hard=394.0"
+      "detail": "soft=497.0 hard=231.0"
     },
     {
       "category": "RoadClearance",
@@ -2617,13 +2617,13 @@
       "category": "HDProps",
       "test": "MAP-ENG-06: HD prop ecosystem populated (>= 350 props)",
       "pass": true,
-      "detail": "props=753.0"
+      "detail": "props=630.0"
     },
     {
       "category": "HDProps",
       "test": "MAP-ENG-06: HD prop tiered hitboxes (>= 80 colliders)",
       "pass": true,
-      "detail": "cols=369.0"
+      "detail": "cols=285.0"
     },
     {
       "category": "MapsSweep",
@@ -2695,7 +2695,7 @@
       "category": "Graphics2026",
       "test": "Structure lights (>= 6)",
       "pass": true,
-      "detail": "lights=16"
+      "detail": "lights=15"
     },
     {
       "category": "Graphics2026",
@@ -2773,13 +2773,13 @@
       "category": "FullMapV107",
       "test": "Top speed reaches 140\u2013155 km/h",
       "pass": false,
-      "detail": "max=164.5 km/h"
+      "detail": "max=166.2 km/h"
     },
     {
       "category": "FullMapV107",
       "test": "Full race duration ~3 min (<= 210s)",
       "pass": true,
-      "detail": "time=183.9 s"
+      "detail": "time=176.1 s"
     },
     {
       "category": "FullMapV107",
@@ -2797,49 +2797,49 @@
       "category": "Screenshots",
       "test": "Valid PNG: 01_riding_side_ortho.png",
       "pass": true,
-      "detail": "1144 KB"
+      "detail": "991 KB"
     },
     {
       "category": "Screenshots",
       "test": "Valid PNG: 02_cockpit_grip_braking.png",
       "pass": true,
-      "detail": "1173 KB"
+      "detail": "975 KB"
     },
     {
       "category": "Screenshots",
       "test": "Valid PNG: 03_startline_straddle.png",
       "pass": true,
-      "detail": "1281 KB"
+      "detail": "1038 KB"
     },
     {
       "category": "Screenshots",
       "test": "Valid PNG: 04_downhill_riding_mud_puddles.png",
       "pass": true,
-      "detail": "948 KB"
+      "detail": "943 KB"
     },
     {
       "category": "Screenshots",
       "test": "Valid PNG: 05_airborne_whip_jump.png",
       "pass": true,
-      "detail": "1198 KB"
+      "detail": "1150 KB"
     },
     {
       "category": "Screenshots",
       "test": "Valid PNG: 06_offbike_walk_push.png",
       "pass": true,
-      "detail": "1299 KB"
+      "detail": "1076 KB"
     },
     {
       "category": "Screenshots",
       "test": "Valid PNG: 07_crash_ragdoll_tumble.png",
       "pass": true,
-      "detail": "1382 KB"
+      "detail": "1221 KB"
     },
     {
       "category": "Screenshots",
       "test": "Valid PNG: 08_podium_victory_snow.png",
       "pass": true,
-      "detail": "669 KB"
+      "detail": "638 KB"
     },
     {
       "category": "WorldShots",
@@ -2851,49 +2851,49 @@
       "category": "WorldShots",
       "test": "Valid PNG: map_01_ARG.png",
       "pass": true,
-      "detail": "1072 KB"
+      "detail": "1127 KB"
     },
     {
       "category": "WorldShots",
       "test": "Valid PNG: map_02_BGD.png",
       "pass": true,
-      "detail": "1193 KB"
+      "detail": "1100 KB"
     },
     {
       "category": "WorldShots",
       "test": "Valid PNG: map_03_BRA.png",
       "pass": true,
-      "detail": "1233 KB"
+      "detail": "994 KB"
     },
     {
       "category": "WorldShots",
       "test": "Valid PNG: map_04_IND.png",
       "pass": true,
-      "detail": "1185 KB"
+      "detail": "1166 KB"
     },
     {
       "category": "WorldShots",
       "test": "Valid PNG: map_05_ITA.png",
       "pass": true,
-      "detail": "1100 KB"
+      "detail": "817 KB"
     },
     {
       "category": "WorldShots",
       "test": "Valid PNG: map_06_ENG.png",
       "pass": true,
-      "detail": "1149 KB"
+      "detail": "1119 KB"
     },
     {
       "category": "WorldShots",
       "test": "Valid PNG: 09_finish_arena_audience.png",
       "pass": true,
-      "detail": "761 KB"
+      "detail": "718 KB"
     },
     {
       "category": "WorldShots",
       "test": "Valid PNG: 10_contact_closeup_tires_boots.png",
       "pass": true,
-      "detail": "1101 KB"
+      "detail": "1227 KB"
     },
     {
       "category": "WorldShots",
@@ -2911,37 +2911,37 @@
       "category": "MidTrackShots",
       "test": "Valid PNG: mid_01_ARG.png",
       "pass": true,
-      "detail": "1350 KB"
+      "detail": "1364 KB"
     },
     {
       "category": "MidTrackShots",
       "test": "Valid PNG: mid_02_BGD.png",
       "pass": true,
-      "detail": "1293 KB"
+      "detail": "1237 KB"
     },
     {
       "category": "MidTrackShots",
       "test": "Valid PNG: mid_03_BRA.png",
       "pass": true,
-      "detail": "1541 KB"
+      "detail": "1486 KB"
     },
     {
       "category": "MidTrackShots",
       "test": "Valid PNG: mid_04_IND.png",
       "pass": true,
-      "detail": "880 KB"
+      "detail": "1147 KB"
     },
     {
       "category": "MidTrackShots",
       "test": "Valid PNG: mid_05_ITA.png",
       "pass": true,
-      "detail": "1444 KB"
+      "detail": "1242 KB"
     },
     {
       "category": "MidTrackShots",
       "test": "Valid PNG: mid_06_ENG.png",
       "pass": true,
-      "detail": "1306 KB"
+      "detail": "1190 KB"
     },
     {
       "category": "Screenshots",
