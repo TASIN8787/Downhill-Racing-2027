@@ -252,14 +252,14 @@ static func build_hand_bone_cache(skel: Skeleton3D, side: String) -> Dictionary:
 	return out
 
 static func apply_hand_grip_pose(skel: Skeleton3D, hand_cache: Dictionary, grip_weight: float, brake_pull: float) -> void:
-	## Curls middle/ring/pinky/thumb tightly around the 22.2mm handlebar grip while extending
-	## index_01 forward and hooking index_02/03 dynamically over the hydraulic brake lever blade!
+	## Wraps all 4 fingers & thumb snugly down and around the 22.2mm handlebar grip (zero splay
+	## or backward claw!) while smoothly hooking index finger cleanly over the brake lever!
 	if skel == null or hand_cache.is_empty():
 		return
 	var sgn: float = float(hand_cache["sgn"])
-	var curl_base: float = deg_to_rad(56.0) * grip_weight
-	var curl_mid: float = deg_to_rad(68.0) * grip_weight
-	var curl_tip: float = deg_to_rad(44.0) * grip_weight
+	var curl_base: float = deg_to_rad(72.0) * grip_weight
+	var curl_mid: float = deg_to_rad(90.0) * grip_weight
+	var curl_tip: float = deg_to_rad(66.0) * grip_weight
 
 	for entry_v in (hand_cache["grip"] as Array):
 		var e: Dictionary = entry_v
@@ -267,15 +267,18 @@ static func apply_hand_grip_pose(skel: Skeleton3D, hand_cache: Dictionary, grip_
 		var ang: float = curl_base if seg == 1 else (curl_mid if seg == 2 else curl_tip)
 		skel.set_bone_pose_rotation(int(e["idx"]), (e["rest_q"] as Quaternion) * Quaternion(Vector3.RIGHT, ang))
 
+	# Thumb curls DOWN (+X -> +Z palm underside) to lock underneath the grip instead of splaying sideways!
 	for entry_v in (hand_cache["thumb"] as Array):
 		var e: Dictionary = entry_v
 		var seg: int = int(e["seg"])
-		var tang: float = deg_to_rad(28.0 if seg == 1 else 36.0) * grip_weight
-		skel.set_bone_pose_rotation(int(e["idx"]), (e["rest_q"] as Quaternion) * Quaternion(Vector3.FORWARD * sgn, tang))
+		var t_down: float = deg_to_rad(38.0 if seg == 1 else (48.0 if seg == 2 else 32.0)) * grip_weight
+		var t_in: float = deg_to_rad(14.0 if seg == 1 else 6.0) * grip_weight * sgn
+		skel.set_bone_pose_rotation(int(e["idx"]), (e["rest_q"] as Quaternion) * Quaternion(Vector3.RIGHT, t_down) * Quaternion(Vector3.BACK, t_in))
 
-	var idx_ang_1: float = deg_to_rad(lerpf(-14.0, 6.0, brake_pull)) * grip_weight
-	var idx_ang_2: float = deg_to_rad(lerpf(22.0, 44.0, brake_pull)) * grip_weight
-	var idx_ang_3: float = deg_to_rad(lerpf(18.0, 38.0, brake_pull)) * grip_weight
+	# Index finger curves cleanly over the grip/hydraulic lever (NEVER hyper-extended backward at -14 deg!)
+	var idx_ang_1: float = deg_to_rad(lerpf(38.0, 58.0, brake_pull)) * grip_weight
+	var idx_ang_2: float = deg_to_rad(lerpf(62.0, 82.0, brake_pull)) * grip_weight
+	var idx_ang_3: float = deg_to_rad(lerpf(48.0, 64.0, brake_pull)) * grip_weight
 	for entry_v in (hand_cache["index"] as Array):
 		var e: Dictionary = entry_v
 		var seg: int = int(e["seg"])
@@ -312,19 +315,18 @@ static func apply_hand_relaxed_pose(skel: Skeleton3D, hand_cache: Dictionary, cu
 				q_out = q_out * Quaternion(Vector3.BACK, sp_ang)
 			skel.set_bone_pose_rotation(int(e["idx"]), q_out)
 
-	# Natural thumb tucked softly beside index knuckle (tightly folded across palm when fist=1.0)
+	# Natural thumb tucked softly beside index knuckle (+X curls toward palm underside!)
 	for entry_v in (all_dict.get("thumb", []) as Array):
 		var e: Dictionary = entry_v
 		var seg: int = int(e["seg"])
 		var rest_q: Quaternion = e["rest_q"] as Quaternion
-		var t_add: float = deg_to_rad((20.0 + c * 22.0) if seg == 1 else (16.0 + c * 26.0))
-		skel.set_bone_pose_rotation(int(e["idx"]), rest_q * Quaternion(Vector3.FORWARD * sgn, t_add))
+		var t_add: float = deg_to_rad((16.0 + c * 24.0) if seg == 1 else (18.0 + c * 32.0))
+		skel.set_bone_pose_rotation(int(e["idx"]), rest_q * Quaternion(Vector3.RIGHT, t_add))
 
 static func apply_hand_fist_pose(skel: Skeleton3D, hand_cache: Dictionary, weight: float = 1.0) -> void:
 	## Tightly clenched anatomical combat fist (all 4 fingers curled 88-102 deg + thumb locked across knuckles!)
 	if skel == null or hand_cache.is_empty():
 		return
-	var sgn: float = float(hand_cache["sgn"])
 	var w: float = clampf(weight, 0.0, 1.0)
 	var all_dict: Dictionary = hand_cache.get("all", {}) as Dictionary
 	for fnm in ["index", "middle", "ring", "pinky"]:
@@ -338,5 +340,5 @@ static func apply_hand_fist_pose(skel: Skeleton3D, hand_cache: Dictionary, weigh
 		var e: Dictionary = entry_v
 		var seg: int = int(e["seg"])
 		var rest_q: Quaternion = e["rest_q"] as Quaternion
-		var tang: float = deg_to_rad((46.0 if seg == 1 else 58.0) * w)
-		skel.set_bone_pose_rotation(int(e["idx"]), rest_q * Quaternion(Vector3.FORWARD * sgn, tang))
+		var tang: float = deg_to_rad((44.0 if seg == 1 else 56.0) * w)
+		skel.set_bone_pose_rotation(int(e["idx"]), rest_q * Quaternion(Vector3.RIGHT, tang))

@@ -45,12 +45,12 @@ const COL_GLASS := Color(0.047, 0.059, 0.078, 0.88)
 const COL_GLASS_HEAVY := Color(0.047, 0.059, 0.078, 0.95)
 
 const TRACK_DATA: Array[Dictionary] = [
-	{"num": "01", "name": "Condor Ridge Descent", "country": "Argentina", "region": "South America", "len": "6.1 KM", "drop": "-820M", "diff": "MEDIUM", "stars": "★★★☆☆", "terrain": "Alpine Ridge, Dirt & Lake Bowl", "gold": "03:50.00", "map_xy": Vector2(0.285, 0.745), "shot": "map_01_ARG.png", "accent": Color("#00E5FF")},
-	{"num": "02", "name": "Sangu Ridge Run", "country": "Bangladesh", "region": "South Asia", "len": "5.3 KM", "drop": "-650M", "diff": "HARD", "stars": "★★★★☆", "terrain": "Red Laterite, Bamboo Bridge & Mist", "gold": "03:35.00", "map_xy": Vector2(0.735, 0.435), "shot": "map_02_BGD.png", "accent": Color("#22C55E")},
-	{"num": "03", "name": "Araucaria Rush", "country": "Brazil", "region": "South America", "len": "6.5 KM", "drop": "-740M", "diff": "MEDIUM", "stars": "★★★☆☆", "terrain": "Freeride Flow Park & Big Air", "gold": "04:05.00", "map_xy": Vector2(0.355, 0.655), "shot": "map_03_BRA.png", "accent": Color("#DFFF00")},
-	{"num": "04", "name": "Deodar Descent", "country": "India", "region": "Himalayas", "len": "7.2 KM", "drop": "-960M", "diff": "EXPERT", "stars": "★★★★★", "terrain": "Snowy Pine Corridor & Scree", "gold": "04:35.00", "map_xy": Vector2(0.700, 0.365), "shot": "map_04_IND.png", "accent": Color("#00E5FF")},
-	{"num": "05", "name": "Pale Spire Downhill", "country": "Italy", "region": "Dolomites", "len": "5.8 KM", "drop": "-880M", "diff": "HARD", "stars": "★★★★☆", "terrain": "Steep Dolomite Scree Chutes", "gold": "03:55.00", "map_xy": Vector2(0.520, 0.285), "shot": "map_05_ITA.png", "accent": Color("#FF5500")},
-	{"num": "06", "name": "Slate & Fell", "country": "England", "region": "Lake District", "len": "5.5 KM", "drop": "-680M", "diff": "HARD", "stars": "★★★★☆", "terrain": "Wet Slate Quarry & Moorland", "gold": "03:45.00", "map_xy": Vector2(0.478, 0.238), "shot": "map_06_ENG.png", "accent": Color("#A78BFA")},
+	{"num": "01", "name": "Condor Ridge Descent", "country": "Argentina", "region": "South America", "len": "22.1 KM", "drop": "-1680M", "diff": "MEDIUM", "stars": "★★★☆☆", "terrain": "Alpine Ridge, Cliff Drops & 360° Loops", "gold": "14:20.00", "map_xy": Vector2(0.285, 0.745), "shot": "map_01_ARG.png", "accent": Color("#00E5FF")},
+	{"num": "02", "name": "Sangu Ridge Run", "country": "Bangladesh", "region": "South Asia", "len": "20.8 KM", "drop": "-1540M", "diff": "HARD", "stars": "★★★★☆", "terrain": "Red Laterite, Jungle Cliffs & Loops", "gold": "13:45.00", "map_xy": Vector2(0.735, 0.435), "shot": "map_02_BGD.png", "accent": Color("#22C55E")},
+	{"num": "03", "name": "Araucaria Rush", "country": "Brazil", "region": "South America", "len": "22.6 KM", "drop": "-1610M", "diff": "MEDIUM", "stars": "★★★☆☆", "terrain": "Mega Ramps, Canyon Drops & Sky Loops", "gold": "14:35.00", "map_xy": Vector2(0.355, 0.655), "shot": "map_03_BRA.png", "accent": Color("#DFFF00")},
+	{"num": "04", "name": "Deodar Descent", "country": "India", "region": "Himalayas", "len": "23.4 KM", "drop": "-1820M", "diff": "EXPERT", "stars": "★★★★★", "terrain": "Himalayan Cliffs, Snow & 360° Loops", "gold": "15:10.00", "map_xy": Vector2(0.700, 0.365), "shot": "map_04_IND.png", "accent": Color("#00E5FF")},
+	{"num": "05", "name": "Pale Spire Downhill", "country": "Italy", "region": "Dolomites", "len": "21.8 KM", "drop": "-1760M", "diff": "HARD", "stars": "★★★★☆", "terrain": "Dolomite Cliffs, Mega Kickers & Loops", "gold": "14:15.00", "map_xy": Vector2(0.520, 0.285), "shot": "map_05_ITA.png", "accent": Color("#FF5500")},
+	{"num": "06", "name": "Slate & Fell", "country": "England", "region": "Lake District", "len": "21.3 KM", "drop": "-1560M", "diff": "HARD", "stars": "★★★★☆", "terrain": "Quarry Cliff Drops, Ramps & Sky Loops", "gold": "13:55.00", "map_xy": Vector2(0.478, 0.238), "shot": "map_06_ENG.png", "accent": Color("#A78BFA")},
 ]
 
 const BIKE_DATA: Array[Dictionary] = [
@@ -369,6 +369,9 @@ var _opt_mus_btns: Array[Button] = []
 var _opt_sfx_btns: Array[Button] = []
 var _opt_haptics_btn: Button
 var _opt_cam_btns: Array[Button] = []
+var _opt_cam_h_slider: HSlider
+var _opt_cam_h_lbl: Label
+var _sel_cam_h: float = 0.18
 var _opt_fov_btns: Array[Button] = []
 var _opt_vsync_btns: Array[Button] = []
 var _opt_fps_btn: Button
@@ -1338,6 +1341,16 @@ func _build_options_view() -> void:
 	_opt_cam_btns = _make_option_row(gv, "RACING CAMERA STYLE", CAM_STYLE_NAMES, func(i: int):
 		_sel_cam_idx = i; _refresh_all_labels(); emit_signal("graphics_setting_changed", "camera_style", i)
 	)
+	var ch_row := HBoxContainer.new(); ch_row.add_theme_constant_override("separation", 10); gv.add_child(ch_row)
+	_opt_cam_h_lbl = _lbl("CAMERA HEIGHT: +0.18 m", 10, COL_VOLT); _opt_cam_h_lbl.custom_minimum_size = Vector2(180.0, 0.0); ch_row.add_child(_opt_cam_h_lbl)
+	_opt_cam_h_slider = HSlider.new(); _opt_cam_h_slider.min_value = -0.30; _opt_cam_h_slider.max_value = 0.85; _opt_cam_h_slider.step = 0.05; _opt_cam_h_slider.value = _sel_cam_h
+	_opt_cam_h_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _opt_cam_h_slider.custom_minimum_size = Vector2(0.0, 22.0)
+	_opt_cam_h_slider.value_changed.connect(func(v: float):
+		_sel_cam_h = v
+		if _opt_cam_h_lbl != null: _opt_cam_h_lbl.text = "CAMERA HEIGHT: %+.2f m" % v
+		emit_signal("graphics_setting_changed", "camera_height", v)
+	)
+	ch_row.add_child(_opt_cam_h_slider)
 	_opt_shadow_btns = _make_option_row(gv, "SHADOW QUALITY", SHADOW_NAMES, func(i: int):
 		_sel_shadow_idx = i; _refresh_all_labels(); emit_signal("graphics_setting_changed", "shadow_quality", i)
 	)
@@ -1533,6 +1546,10 @@ func _refresh_all_labels() -> void:
 	_highlight_row(_opt_mus_btns, _sel_mus_idx)
 	_highlight_row(_opt_sfx_btns, _sel_sfx_idx)
 	_highlight_row(_opt_cam_btns, _sel_cam_idx)
+	if _opt_cam_h_slider != null and absf(_opt_cam_h_slider.value - _sel_cam_h) > 0.005:
+		_opt_cam_h_slider.set_value_no_signal(_sel_cam_h)
+	if _opt_cam_h_lbl != null:
+		_opt_cam_h_lbl.text = "CAMERA HEIGHT: %+.2f m" % _sel_cam_h
 	_highlight_row(_opt_fov_btns, _sel_fov_idx)
 	_highlight_row(_opt_vsync_btns, _sel_vsync_idx)
 	if _opt_haptics_btn != null:
@@ -1578,6 +1595,7 @@ func set_graphics_state(qm: GraphicsQualityManager) -> void:
 	if _opt_hw_lbl != null:
 		_opt_hw_lbl.text = "HW: " + qm.get_hardware_summary()
 	_sel_cam_idx = clampi(qm.camera_style, 0, 3)
+	_sel_cam_h = clampf(qm.camera_height, -0.30, 0.85)
 	_sel_fov_idx = _nearest_idx(qm.camera_fov, FOV_VALUES)
 	_show_fps = qm.show_fps
 	_refresh_all_labels()

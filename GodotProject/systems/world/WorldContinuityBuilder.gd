@@ -181,8 +181,8 @@ static func build_continuous_world_skirt(parent: Node3D, track_data: Dictionary,
 			if y_v < min_wp_y:
 				min_wp_y = y_v
 
-	var floor_y: float = minf(water_z - 0.6, min_wp_y - 2.2)
-	var seam_y: float = floor_y - 2.5
+	var floor_y: float = minf(water_z - 0.6, min_wp_y - 14.0)
+	var seam_y: float = floor_y - 3.0
 
 	var skirt_low: Color = profile.get("skirt_low", Color(0.20, 0.30, 0.20)) as Color
 	var skirt_mid: Color = profile.get("skirt_mid", Color(0.42, 0.44, 0.46)) as Color
@@ -194,17 +194,19 @@ static func build_continuous_world_skirt(parent: Node3D, track_data: Dictionary,
 	parent.add_child(holder)
 
 	# 1. Multi-ring continuous outer terrain skirt (64 angular segments x 8 radial rings)
+	# Strictly monotonic outside half_b so the outer ridge skirt NEVER folds inward over the 22 km course!
 	const NUM_SEG: int = 64
 	const NUM_RINGS: int = 8
+	var r_outer_start: float = maxf(half_b * 1.04, 1500.0)
 	var radii: Array[float] = [
-		half_b * 0.88,
-		half_b * 1.06,
-		1200.0,
-		1850.0,
-		2800.0,
-		4100.0,
-		5700.0,
-		7400.0,
+		maxf(half_b * 0.98, 1200.0),
+		r_outer_start,
+		r_outer_start + 520.0,
+		r_outer_start + 1180.0,
+		r_outer_start + 2050.0,
+		r_outer_start + 3100.0,
+		r_outer_start + 4350.0,
+		r_outer_start + 5800.0,
 	]
 	var env_h: Array[float] = [0.0, 0.0, 0.16, 0.38, 0.62, 0.86, 1.0, 0.84]
 	var max_ridge_h: float = clampf(float(track_data.get("height_max_m", 1100.0)) * 0.72, 420.0, 1180.0)
@@ -289,10 +291,10 @@ static func build_continuous_world_skirt(parent: Node3D, track_data: Dictionary,
 	skirt_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(skirt_mi)
 
-	# 2. Continuous outer valley floor / water expanse disk (r = 7400 m)
+	# 2. Continuous outer valley floor / water expanse disk spanning full outer skirt radius
 	var dst := SurfaceTool.new()
 	dst.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var disk_r: float = 7400.0
+	var disk_r: float = maxf(7400.0, radii[NUM_RINGS - 1])
 	var center_v := Vector3(0.0, floor_y, 0.0)
 	for s_idx in range(NUM_SEG):
 		var a0: float = (float(s_idx) / float(NUM_SEG)) * TAU
@@ -1335,8 +1337,8 @@ static func _collect_barrier_wall(
 	var panel_count: int = maxi(1, int(round(wall_len / 5.0)))
 	var panel_len: float = wall_len / float(panel_count)
 	var panel_h: float = WALL_H - 0.18
-	var panel_basis := Basis(Vector3.UP, yaw).scaled(Vector3(WALL_T, panel_h, panel_len - 0.06))
-	var rail_basis := Basis(Vector3.UP, yaw).scaled(Vector3(WALL_T + 0.10, 0.18, panel_len))
+	var panel_basis := Basis(Vector3.UP, yaw).scaled_local(Vector3(WALL_T, panel_h, panel_len - 0.06))
+	var rail_basis := Basis(Vector3.UP, yaw).scaled_local(Vector3(WALL_T + 0.10, 0.18, panel_len))
 
 	for i in range(panel_count):
 		var frac: float = (float(i) + 0.5) / float(panel_count)

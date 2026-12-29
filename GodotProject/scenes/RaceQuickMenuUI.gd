@@ -38,12 +38,12 @@ signal mp_launch_voted_requested()
 const WEATHER_LABELS: Array[String] = ["Clear", "Overcast", "Wet Mud", "Heavy Rain", "Snow", "Fog"]
 const WEATHER_IDS: Array[String] = ["clear", "overcast", "wet_mud", "heavy_rain", "alpine_snow", "valley_fog"]
 const MAP_META: Array[Dictionary] = [
-	{"num": "01", "code": "ARG", "name": "Condor Ridge Descent", "country": "Argentina", "disc": "Alpine Ridge & Lake", "diff": "MED", "len": "6.1 KM", "drop": "-820M"},
-	{"num": "02", "code": "BGD", "name": "Sangu Ridge Run", "country": "Bangladesh", "disc": "Bamboo Switchbacks", "diff": "HARD", "len": "5.3 KM", "drop": "-650M"},
-	{"num": "03", "code": "BRA", "name": "Araucaria Rush", "country": "Brazil", "disc": "Freeride Flow Park", "diff": "MED", "len": "6.5 KM", "drop": "-740M"},
-	{"num": "04", "code": "IND", "name": "Deodar Descent", "country": "India", "disc": "Himalayan Endurance", "diff": "EXP", "len": "7.2 KM", "drop": "-960M"},
-	{"num": "05", "code": "ITA", "name": "Pale Spire Downhill", "country": "Italy", "disc": "Scree Chutes", "diff": "HARD", "len": "5.8 KM", "drop": "-880M"},
-	{"num": "06", "code": "ENG", "name": "Slate & Fell", "country": "England", "disc": "Slate Quarry & Moor", "diff": "HARD", "len": "5.5 KM", "drop": "-680M"},
+	{"num": "01", "code": "ARG", "name": "Condor Ridge Descent", "country": "Argentina", "disc": "Cliffs & 360° Loops", "diff": "MED", "len": "22.1 KM", "drop": "-1680M"},
+	{"num": "02", "code": "BGD", "name": "Sangu Ridge Run", "country": "Bangladesh", "disc": "Jungle Cliffs & Loops", "diff": "HARD", "len": "20.8 KM", "drop": "-1540M"},
+	{"num": "03", "code": "BRA", "name": "Araucaria Rush", "country": "Brazil", "disc": "Mega Ramps & Loops", "diff": "MED", "len": "22.6 KM", "drop": "-1610M"},
+	{"num": "04", "code": "IND", "name": "Deodar Descent", "country": "India", "disc": "Himalayan 23km Epic", "diff": "EXP", "len": "23.4 KM", "drop": "-1820M"},
+	{"num": "05", "code": "ITA", "name": "Pale Spire Downhill", "country": "Italy", "disc": "Dolomite Cliffs & Loops", "diff": "HARD", "len": "21.8 KM", "drop": "-1760M"},
+	{"num": "06", "code": "ENG", "name": "Slate & Fell", "country": "England", "disc": "Quarry Cliffs & Loops", "diff": "HARD", "len": "21.3 KM", "drop": "-1560M"},
 ]
 const GARAGE_PAIRS: Array[Dictionary] = [
 	{"rider": "Pessi Penlassino", "bike": "BIKE-001 Carbon Pro", "spd": 88, "susp": 90, "hand": 84, "grip": 86},
@@ -373,6 +373,9 @@ var _mus_btns: Array[Button] = []
 var _sfx_btns: Array[Button] = []
 var _haptics_btn: Button
 var _cam_style_btns: Array[Button] = []
+var _cam_h_slider: HSlider
+var _cam_h_lbl: Label
+var _sel_cam_h: float = 0.18
 var _pom_btns: Array[Button] = []
 var _cloud_btns: Array[Button] = []
 var _bloom_btns: Array[Button] = []
@@ -790,6 +793,16 @@ func _build_tab_settings(parent: Control) -> void:
 	_aa_btns = _make_pause_opt_row(qv, "ANTI-ALIASING", ["Off", "FXAA", "MSAA 2x", "MSAA 4x"], func(i: int): _sel_aa_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "aa_mode", i))
 	_wb_btns = _make_pause_opt_row(qv, "WHITE BALANCE", ["Auto Map", "Cool", "Warm", "Daylight"], func(i: int): _sel_wb_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "white_balance_mode", i))
 	_cam_style_btns = _make_pause_opt_row(qv, "CAMERA STYLE", ["Pro Chase", "Close Chase", "Handlebar POV", "Cinematic"], func(i: int): _sel_cam_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "camera_style", i))
+	var ch_p := HBoxContainer.new(); ch_p.add_theme_constant_override("separation", 10); qv.add_child(ch_p)
+	_cam_h_lbl = _lbl("CAMERA HEIGHT: +0.18 m", 9, COL_VOLT); _cam_h_lbl.custom_minimum_size = Vector2(165.0, 0.0); ch_p.add_child(_cam_h_lbl)
+	_cam_h_slider = HSlider.new(); _cam_h_slider.min_value = -0.30; _cam_h_slider.max_value = 0.85; _cam_h_slider.step = 0.05; _cam_h_slider.value = _sel_cam_h
+	_cam_h_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _cam_h_slider.custom_minimum_size = Vector2(0.0, 20.0)
+	_cam_h_slider.value_changed.connect(func(v: float):
+		_sel_cam_h = v
+		if _cam_h_lbl != null: _cam_h_lbl.text = "CAMERA HEIGHT: %+.2f m" % v
+		emit_signal("graphics_setting_changed", "camera_height", v)
+	)
+	ch_p.add_child(_cam_h_slider)
 	_shadow_btns = _make_pause_opt_row(qv, "SHADOW QUALITY", ["Off", "Low", "Med", "High", "Ultra"], func(i: int): _sel_shadow_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "shadow_quality", i))
 	_veg_btns = _make_pause_opt_row(qv, "VEGETATION DENSITY", ["40%", "65%", "85%", "100%"], func(i: int): _sel_veg_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "vegetation_density", [0.40, 0.65, 0.85, 1.00][i]))
 	_pom_btns = _make_pause_opt_row(qv, "PARALLAX OCCLUSION (POM)", ["Off", "Low", "High"], func(i: int): _sel_pom_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "pom_quality", i))
@@ -985,6 +998,9 @@ func set_graphics_state(qm: GraphicsQualityManager) -> void:
 	_sel_shadow_idx = clampi(qm.shadow_quality, 0, 4); _sel_aniso_idx = clampi(qm.anisotropic_level, 0, 4)
 	_sel_aa_idx = clampi(qm.aa_mode, 0, 3); _sel_wb_idx = clampi(qm.white_balance_mode, 0, 3)
 	_haptics_on = qm.haptics_enabled; _drs_on = qm.dynamic_res_enabled; _sel_cam_idx = clampi(qm.camera_style, 0, 3)
+	_sel_cam_h = clampf(qm.camera_height, -0.30, 0.85)
+	if _cam_h_slider != null: _cam_h_slider.set_value_no_signal(_sel_cam_h)
+	if _cam_h_lbl != null: _cam_h_lbl.text = "CAMERA HEIGHT: %+.2f m" % _sel_cam_h
 	if _gpu_info_lbl != null:
 		_gpu_info_lbl.text = "HW: " + qm.get_hardware_summary()
 	_sel_pom_idx = clampi(qm.pom_quality, 0, 2); _sel_cloud_idx = clampi(qm.cloud_quality, 0, 3)

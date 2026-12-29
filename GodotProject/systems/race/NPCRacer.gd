@@ -95,6 +95,7 @@ var _sprint_cd: float = 3.5
 var _overtake_bias: float = 0.0
 var _air_y: float = 0.0
 var _air_vy: float = 0.0
+var _peak_up_slope: float = 0.0
 var _was_air_npc: bool = false
 var _ground_y_smooth: float = 0.0
 var _has_ground_y: bool = false
@@ -140,7 +141,7 @@ func setup(c_idx: int, b_idx: int, d_name: String, lane_m: float, base_spd: floa
 	_apply_perf_flags(self)
 
 	_ray_g = PhysicsRayQueryParameters3D.new()
-	_ray_g.collision_mask = 1 | 2
+	_ray_g.collision_mask = 1 | 2 | 4 # Include Layer 1 Road (ramp decks) + Layer 2 Terrain + Layer 4 Obstacles!
 	_ray_g.hit_from_inside = true
 
 func _apply_perf_flags(root_node: Node) -> void:
@@ -198,6 +199,7 @@ func place_at_waypoint(map_loader: MapLoader, wp_idx: int, lateral_m: float, bac
 	_overtake_bias = 0.0
 	_air_y = 0.0
 	_air_vy = 0.0
+	_peak_up_slope = 0.0
 	_ground_y_smooth = wp_pos.y
 	_has_ground_y = true
 	_fin_cached = false
@@ -217,17 +219,17 @@ func _sample_ground_y(world_pos: Vector3) -> float:
 	if not is_inside_tree() or _ray_g == null:
 		return world_pos.y
 	var sp := get_world_3d().direct_space_state
-	_ray_g.from = world_pos + Vector3(0.0, 28.0, 0.0)
-	_ray_g.to = world_pos + Vector3(0.0, -32.0, 0.0)
+	# +3.8 m ceiling keeps NPCs cleanly UNDER +8.5m 360-degree overpass road loops while catching every ramp!
+	_ray_g.from = world_pos + Vector3(0.0, 3.8, 0.0)
+	_ray_g.to = world_pos + Vector3(0.0, -24.0, 0.0)
 	var hit := sp.intersect_ray(_ray_g)
 	if not hit.is_empty():
 		return (hit["position"] as Vector3).y
 	return world_pos.y
 
 func _sample_ground_y_fast(world_pos: Vector3, map_loader: MapLoader, player_dist: float, delta: float) -> float:
-	# 75% raycast reduction: linear waypoint interpolation when far from player (>55m),
-	# and 30Hz Jolt raycast + smooth lerp when near player!
-	if player_dist > 55.0:
+	# Always raycast real ramp/cliff decks within 95 m of player so NPCs jump ramps & cliffs right alongside player!
+	if player_dist > 95.0:
 		var wps: Array = map_loader.current_track_data.get("waypoints", [])
 		if wps.size() >= 2:
 			var p0: Vector3 = map_loader.get_waypoint_pose(current_wp_idx)["pos"] as Vector3
@@ -239,9 +241,10 @@ func _sample_ground_y_fast(world_pos: Vector3, map_loader: MapLoader, player_dis
 			_ground_y_smooth = interp_y if not _has_ground_y else lerpf(_ground_y_smooth, interp_y, 1.0 - exp(-12.0 * delta))
 			_has_ground_y = true
 			return _ground_y_smooth
-	if (not _has_ground_y) or (_frame_tick % 2 == 0):
+	if (not _has_ground_y) or (player_dist < 55.0) or (_frame_tick % 2 == 0):
 		var sampled: float = _sample_ground_y(world_pos)
-		_ground_y_smooth = sampled if not _has_ground_y else lerpf(_ground_y_smooth, sampled, 0.72)
+		# Crisp immediate ramp tracking (no smoothing lag that would hide a ramp lip drop!)
+		_ground_y_smooth = sampled
 		_has_ground_y = true
 	return _ground_y_smooth
 
@@ -448,21 +451,41 @@ func step_ai(delta: float, map_loader: MapLoader, player_bike: DownhillBikePhysi
 	var prev_gy: float = _ground_y_smooth if _has_ground_y else global_position.y
 	var ground_y: float = _sample_ground_y_fast(next_p, map_loader, player_dist, delta)
 
-	# Ramp & crest hop arc physics scaled by jump_boost trait!
-	var step_slope: float = (ground_y - prev_gy) / maxf(speed_mps * delta, 0.08)
+	# Velocity-based Ramp & Cliff Drop Jump Physics matching the Player!
+	var step_dist: float = maxf(speed_mps * delta, 0.08)
+	var step_slope: float = (ground_y - prev_gy) / step_dist
+	var drop_lip: float = prev_gy - ground_y
 	var j_boost: float = float(_trait.get("jump_boost", 1.0))
-	if _air_y <= 0.01 and step_slope > 0.22 and speed_mps > 13.0 and stun_timer <= 0.0:
-		_air_vy = clampf(speed_mps * 0.24 * j_boost, 3.4, 7.2)
-		_was_air_npc = true
+	if _air_y <= 0.02 and _air_vy <= 0.0:
+		if step_slope > 0.05:
+			_peak_up_slope = maxf(_peak_up_slope, atan(step_slope))
+		else:
+			_peak_up_slope = lerpf(_peak_up_slope, 0.0, 1.0 - exp(-5.0 * delta))
+		var npc_ramp_lip: bool = (_peak_up_slope > 0.11 and drop_lip > 0.18 and speed_mps > 6.5)
+		var npc_cliff_drop: bool = (not npc_ramp_lip) and (drop_lip > 0.55 and speed_mps > 7.5)
+		if (npc_ramp_lip or npc_cliff_drop) and stun_timer <= 0.0:
+			_air_y = maxf(0.05, drop_lip)
+			if npc_ramp_lip:
+				var l_ang: float = clampf(_peak_up_slope, 0.18, 0.54)
+				_air_vy = clampf(speed_mps * sin(l_ang) * 0.92 * j_boost + 0.65, 2.4, 10.2)
+			else:
+				_air_vy = clampf(speed_mps * sin(clampf(pitch_rad, -0.35, 0.25)), -5.0, 1.4)
+			_was_air_npc = true
+			_peak_up_slope = 0.0
 	if _air_y > 0.0 or _air_vy > 0.0:
-		_air_y += _air_vy * delta
-		_air_vy -= 19.5 * delta
-		if _air_y <= 0.0:
+		# Track world Y across lip/cliff drop so NPC doesn't teleport down with sudden terrain cliff drops!
+		var cur_world_y: float = global_position.y
+		var eff_g_npc: float = 15.2 if _air_vy > -2.5 else 21.5
+		_air_vy -= eff_g_npc * delta
+		var next_world_y: float = cur_world_y + _air_vy * delta
+		if next_world_y <= ground_y:
 			_air_y = 0.0
 			_air_vy = 0.0
 			if _was_air_npc and archetype == "jumper":
 				_land_boost_t = 1.5
 			_was_air_npc = false
+		else:
+			_air_y = next_world_y - ground_y
 	next_p.y = ground_y + _air_y
 
 	# Advance waypoint pointer monotonically

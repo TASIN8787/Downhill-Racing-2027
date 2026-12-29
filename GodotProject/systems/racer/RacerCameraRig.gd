@@ -17,6 +17,7 @@ var spring_arm: SpringArm3D
 var locked_override: bool = false
 var photo_mode_active: bool = false
 var base_chase_fov: float = 64.0
+var camera_height_offset: float = 0.18 # Player-adjustable chase camera height slider (-0.30m .. +0.85m)
 var _menu_orbit_yaw: float = 0.0
 var _menu_dragging: bool = false
 var _exclusions_added: bool = false
@@ -207,8 +208,9 @@ func _update_cam(blend: float) -> void:
 
 				var d_min: float = 2.52 if camera_style == 1 else (3.15 if camera_style == 3 else 2.85)
 				var d_max: float = 2.85 if camera_style == 1 else (3.55 if camera_style == 3 else 3.22)
-				var h_off: float = 0.86 if camera_style == 1 else (1.02 if camera_style == 3 else 0.90)
-				var pitch_deg: float = -13.0 if camera_style == 1 else (-12.0 if camera_style == 3 else -12.5)
+				var h_base: float = 0.88 if camera_style == 1 else (1.04 if camera_style == 3 else 0.94)
+				var h_off: float = clampf(h_base + camera_height_offset, 0.55, 2.05)
+				var pitch_deg: float = (-13.0 if camera_style == 1 else (-12.0 if camera_style == 3 else -12.5)) - camera_height_offset * 7.5
 				var dist_cap: float = 3.05 if camera_style == 1 else (3.78 if camera_style == 3 else 3.45)
 				var dist: float = clampf(lerpf(d_min, d_max, spd_fac) + _surge_dist, 2.35, dist_cap)
 
@@ -251,7 +253,7 @@ func _update_cam(blend: float) -> void:
 			var tgt_y: float = racer.foot_body.rotation.y
 			_chase_yaw = lerp_angle(_chase_yaw, tgt_y, clampf(blend * 0.65, 0.0, 1.0))
 			var close_foot: bool = (camera_style % 2 == 1)
-			var pivot_p: Vector3 = focus.global_position + Vector3(0.0, 1.42 if close_foot else 1.52, 0.0)
+			var pivot_p: Vector3 = focus.global_position + Vector3(0.0, (1.42 if close_foot else 1.52) + camera_height_offset * 0.6, 0.0)
 			spring_arm.global_position = spring_arm.global_position.lerp(pivot_p, clampf(blend * 1.4, 0.0, 1.0))
 			spring_arm.global_transform.basis = Basis(Vector3.UP, _chase_yaw) * Basis(Vector3.RIGHT, deg_to_rad(-8.0 if close_foot else -10.5))
 			spring_arm.spring_length = 2.65 if close_foot else 3.75

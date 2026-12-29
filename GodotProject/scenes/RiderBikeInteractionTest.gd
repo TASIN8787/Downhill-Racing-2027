@@ -332,6 +332,7 @@ func _ready() -> void:
 	main_menu.update_multiplayer_lobby({}, mp_mgr.get_host_info())
 	cam_rig.base_chase_fov = quality_mgr.camera_fov
 	cam_rig.camera_style = quality_mgr.camera_style
+	cam_rig.camera_height_offset = quality_mgr.camera_height
 
 	quality_mgr.apply_all_settings(weather_sys, map_loader, racer.wheel_vfx, get_viewport(), cam_rig)
 
@@ -1036,6 +1037,10 @@ func _on_graphics_setting_changed(key: String, value: Variant) -> void:
 		"camera_fov":
 			quality_mgr.camera_fov = clampf(float(value), 58.0, 78.0)
 			cam_rig.base_chase_fov = quality_mgr.camera_fov
+			quality_mgr.save_settings()
+		"camera_height":
+			quality_mgr.camera_height = clampf(float(value), -0.30, 0.85)
+			cam_rig.camera_height_offset = quality_mgr.camera_height
 			quality_mgr.save_settings()
 		"vsync_mode":
 			quality_mgr.set_vsync_mode(int(value))
@@ -2424,6 +2429,38 @@ func _run_automated_verification() -> void:
 				cam_rig.snap_to_mode(RacerCameraRig.CamMode.CHASE)
 				await _save_shot("16_mega_obstacle_ramp.png")
 			racer.bike_physics.set_external_input({}, false)
+			# Also verify an NPC launches off the exact same mega ramp + capture SHOT 31 of the 22 km 360-deg Road Loop!
+			if npc_mgr != null:
+				npc_mgr.spawn_grid(racer.char_index, map_loader, maxi(2, kicker_wp - 3))
+				npc_mgr.start_race()
+				var npc_max_air: float = 0.0
+				for _nf in range(110):
+					await get_tree().physics_frame
+					npc_mgr.step_all(1.0 / 60.0, map_loader, racer.bike_physics, float(_nf) / 60.0, 0.1)
+					for n_chk in npc_mgr.npcs:
+						if is_instance_valid(n_chk):
+							npc_max_air = maxf(npc_max_air, n_chk._air_y)
+				print("[QA NPC RAMP JUMP] max_npc_air_y=%.2f m track_len_m=%.1f loops=%d" % [npc_max_air, float(map_loader.last_load_stats.get("track_length_m", 0.0)), int(map_loader.last_load_stats.get("road_loops", 0))])
+				npc_mgr.clear_npcs()
+			var l_ranges: Array = map_loader.current_track_data.get("loop_wp_ranges", []) as Array
+			if not l_ranges.is_empty():
+				var lr0: Vector2i = l_ranges[0] as Vector2i
+				var l_mid_wi: int = (lr0.x + lr0.y) / 2
+				var lp_p: Vector3 = map_loader.get_waypoint_pose(l_mid_wi)["pos"] as Vector3
+				var lp_f: Vector3 = map_loader.get_waypoint_pose(l_mid_wi)["fwd"] as Vector3
+				lp_f.y = 0.0
+				lp_f = lp_f.normalized() if lp_f.length_squared() > 0.01 else Vector3.FORWARD
+				var lp_r: Vector3 = lp_f.cross(Vector3.UP).normalized()
+				cam_rig.locked_override = true
+				cam_rig.spring_arm.spring_length = 0.0
+				cam_rig.spring_arm.global_position = lp_p - lp_f * 36.0 + lp_r * 38.0 + Vector3(0.0, 22.0, 0.0)
+				cam_rig.spring_arm.look_at(lp_p + Vector3(0.0, 2.0, 0.0), Vector3.UP)
+				cam_rig.camera.transform = Transform3D.IDENTITY
+				cam_rig.camera.fov = 62.0
+				cam_rig.spring_arm.reset_physics_interpolation()
+				cam_rig.camera.reset_physics_interpolation()
+				await _save_shot("31_road_loop_cliff_22km.png")
+				cam_rig.locked_override = false
 
 		# Capture 12_start_gate_crowd.png showing Start Gate, timber launch ramp & varied crowd
 		print("[QA STEP] starting 12_start_gate_crowd")

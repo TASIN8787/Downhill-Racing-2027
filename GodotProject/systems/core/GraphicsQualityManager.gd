@@ -45,6 +45,7 @@ var motion_blur_enabled: bool = true
 var bloom_level: int = 1
 var camera_style: int = 0 # 0=Pro Chase, 1=Close Chase, 2=Handlebar POV, 3=Cinematic Drift
 var camera_fov: float = 64.0
+var camera_height: float = 0.18 # -0.30m (Low) .. +0.85m (High) chase camera height slider!
 var show_fps: bool = false # HIDDEN by default per user request!
 var music_volume: float = 0.75
 var sfx_volume: float = 0.90
@@ -157,6 +158,7 @@ func _load_or_detect() -> void:
 		dynamic_res_enabled = bool(cfg.get_value("graphics", "dynamic_res_enabled", is_forward_plus and def_tier <= QualityTier.MEDIUM))
 		camera_style = clampi(int(cfg.get_value("graphics", "camera_style", 0)), 0, 3)
 		camera_fov = clampf(float(cfg.get_value("graphics", "camera_fov", 64.0)), 58.0, 78.0)
+		camera_height = clampf(float(cfg.get_value("graphics", "camera_height", 0.18)), -0.30, 0.85)
 		show_fps = bool(cfg.get_value("graphics", "show_fps", false))
 		music_volume = clampf(float(cfg.get_value("audio", "music_volume", 0.75)), 0.0, 1.0)
 		sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.90)), 0.0, 1.0)
@@ -255,6 +257,7 @@ func save_settings() -> void:
 	cfg.set_value("graphics", "dynamic_res_enabled", dynamic_res_enabled)
 	cfg.set_value("graphics", "camera_style", camera_style)
 	cfg.set_value("graphics", "camera_fov", camera_fov)
+	cfg.set_value("graphics", "camera_height", camera_height)
 	cfg.set_value("graphics", "show_fps", show_fps)
 	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)

@@ -23,9 +23,9 @@ const LAYER_OBSTACLES: int = 4
 const R_WHEEL: float = 0.36
 const MAX_TRAVEL: float = 0.20
 const WHEELBASE_M: float = 1.28
-const GRAVITY_AIR: float = 16.5
-const GRAVITY_AIR_RISE: float = 10.6 # Lighter low-G parabolic rise & hang-time for mid-air stunts!
-const GRAVITY_AIR_FALL: float = 18.8 # Crisp realistic drop past apex so bike lands cleanly & never floats forever!
+const GRAVITY_AIR: float = 18.2
+const GRAVITY_AIR_RISE: float = 15.2 # Velocity-based responsive MTB rise gravity (no moon bounce!)
+const GRAVITY_AIR_FALL: float = 21.5 # Crisp physical parabolic descent past apex!
 
 @export var pedal_accel_normal: float = 11.4
 @export var pedal_accel_sprint: float = 15.6
@@ -824,11 +824,14 @@ func _physics_process(delta: float) -> void:
 			is_airborne = true
 			_was_airborne = true
 			if ramp_launch:
-				var launch_ang: float = clampf(maxf(pitch_rad, _peak_up_pitch), 0.25, 0.58)
-				vert_vel = clampf(fwd_speed_mps * sin(launch_ang) * 1.38 + 2.8, 8.2, 13.8)
-				pitch_vel = clampf(launch_ang * 1.55, 0.30, 0.95)
+				# Purely velocity- & ramp-angle-based launch: rolling slowly gives a small lip hop,
+				# charging a steep mega kicker/cliff at 24+ m/s launches massive clean air!
+				var launch_ang: float = clampf(maxf(pitch_rad, _peak_up_pitch), 0.16, 0.54)
+				vert_vel = clampf(fwd_speed_mps * sin(launch_ang) * 0.92 + 0.65, 2.2, 10.2)
+				pitch_vel = clampf(launch_ang * 1.35, 0.20, 0.85)
 			else:
-				vert_vel = clampf(fwd_speed_mps * sin(pitch_rad), -6.5, 1.2)
+				# Cliff / step-down drop: carry exact vertical exit velocity (no artificial upward pop!)
+				vert_vel = clampf(fwd_speed_mps * sin(pitch_rad), -7.5, 1.4)
 				pitch_vel = clampf((target_pitch - pitch_rad) * 2.0, -0.9, 0.5)
 			airtime_sec = 0.0
 			hop_charge = 0.0
@@ -837,8 +840,10 @@ func _physics_process(delta: float) -> void:
 			if hop_held:
 				hop_charge = minf(1.0, hop_charge + delta * 3.4)
 			elif hop_charge > 0.12:
-				vert_vel = lerpf(8.4, 11.6, hop_charge)
-				pitch_vel = 0.72 * hop_charge
+				# Velocity-scaled realistic MTB bunny-hop (~0.55m slow -> ~1.15m at full DH speed)
+				var spd_hop_bonus: float = clampf(fwd_speed_mps * 0.055, 0.0, 1.25)
+				vert_vel = lerpf(4.2, 6.1, hop_charge) + spd_hop_bonus
+				pitch_vel = 0.55 * hop_charge
 				is_airborne = true
 				_was_airborne = true
 				airtime_sec = 0.0

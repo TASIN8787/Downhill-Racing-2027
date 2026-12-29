@@ -481,8 +481,10 @@ func _apply_on_bike_pose(delta: float, bike: BikeRigDriver, lean_norm: float, br
 	var ankle_r_deg: float = 11.0
 	var toe_out_l: float = 0.0
 	var toe_out_r: float = 0.0
-	var hand_l_tgt: Vector3 = sock_gl + Vector3(0.020, 0.004, 0.0)
-	var hand_r_tgt: Vector3 = sock_gr + Vector3(-0.020, 0.004, 0.0)
+	# Pull wrist target back/up ~5.4cm from grip centerline so the PALM & CURLED FINGERS wrap
+	# cleanly around the 22.2mm rubber grip (zero grip bar poking through the back of the glove!)
+	var hand_l_tgt: Vector3 = sock_gl + Vector3(0.012, 0.032, -0.054)
+	var hand_r_tgt: Vector3 = sock_gr + Vector3(-0.012, 0.032, -0.054)
 	var arm_motion_wave: float = sin(state_time * 3.1) * 0.018
 	var elbow_flare_x: float = 0.72 + rough_e * 0.14 + arm_absorb * 0.65
 	var elbow_drop_y: float = 0.06 - arm_absorb * 0.45 - rough_e * 0.06 + arm_motion_wave

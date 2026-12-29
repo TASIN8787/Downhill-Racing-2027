@@ -16,6 +16,7 @@ const WCB_SCRIPT := preload("res://systems/world/WorldContinuityBuilder.gd")
 const AUD_SCRIPT := preload("res://systems/world/RaceAudienceSystem.gd")
 const TOB_SCRIPT := preload("res://systems/world/TrackObstacleBuilder.gd")
 const TGB_SCRIPT := preload("res://systems/world/TrackGuardrailBuilder.gd")
+const ETB_SCRIPT := preload("res://systems/world/ExtendedTrackBuilder.gd")
 const TERRAIN_SHADER_PATH: String = "res://shaders/terrain_splat_v3.gdshader"
 const ROAD_SHADER_PATH: String = "res://shaders/road_wet_puddles.gdshader"
 const WATER_SHADER_PATH: String = "res://shaders/water_ripples.gdshader"
@@ -171,6 +172,11 @@ func load_map(map_id: String) -> bool:
 	_current_profile = profile
 	_map_accent_color = profile.get("accent", Color("#38BDF8")) as Color
 
+	# Lift base mountain atomically so the ENTIRE 22 km race descends gradually from summit to valley!
+	var base_mountain_lift_y: float = ETB_SCRIPT.compute_mountain_lift_m(current_track_data, map_id)
+	if base_mountain_lift_y > 0.1:
+		ETB_SCRIPT.shift_base_track_data_y(current_track_data, base_mountain_lift_y)
+
 	current_map_bounds_half = maxf(250.0, float(current_track_data.get("basin_size_m", 1520.0)) * 0.5)
 	_effective_water_y = float(current_track_data.get("water_z_m", 14.2))
 
@@ -193,6 +199,7 @@ func load_map(map_id: String) -> bool:
 
 	var inst := scene_res.instantiate() as Node3D
 	inst.name = "TerrainAndTrack"
+	inst.position.y = base_mountain_lift_y
 	current_root.add_child(inst)
 
 	var terrain_mat: ShaderMaterial = _build_terrain_material(entry)
@@ -201,16 +208,53 @@ func load_map(map_id: String) -> bool:
 	var water_mat: ShaderMaterial = _build_water_material(entry, profile)
 
 	var water_meshes: Array[MeshInstance3D] = []
-	var min_ribbon_y: float = min_wp_y
-	min_ribbon_y = _upgrade_meshes_recursive(inst, terrain_mat, road_material, water_mat, water_meshes, min_ribbon_y)
+	var terrain_meshes: Array[MeshInstance3D] = []
+	var min_ribbon_y: float = 1e9
+	min_ribbon_y = _upgrade_meshes_recursive(inst, terrain_mat, road_material, water_mat, water_meshes, terrain_meshes, min_ribbon_y)
+	var base_min_road_y: float = minf(min_wp_y, (min_ribbon_y + base_mountain_lift_y) if min_ribbon_y < 1e8 else min_wp_y)
 
-	# Ensure NO road vertex (e.g. MAP-BGD-02 low TrackRibbon dips) is ever submerged by Water
-	var min_road_y: float = minf(min_wp_y, min_ribbon_y)
+	# Extend every mountain course seamlessly to ~22.0 km with 360-deg downhill road loops & cliff drops!
+	var ext_stats: Dictionary = ETB_SCRIPT.extend_track_to_22km(
+		current_root, current_track_data, entry, current_map_id, profile, road_material
+	)
+	if bool(ext_stats.get("extended", false)):
+		_wp_positions_godot.clear()
+		_wp_poses_cached.clear()
+		min_wp_y = 1e9
+		wps = current_track_data.get("waypoints", []) as Array
+		for wi_e in range(wps.size()):
+			var wp_e: Dictionary = wps[wi_e] as Dictionary
+			var gpos_e: Vector3 = TGU.blender_to_godot(wp_e["pos"] as Array)
+			_wp_positions_godot.append(gpos_e)
+			_wp_poses_cached.append(TGU.get_waypoint_pose(current_track_data, wi_e))
+			if gpos_e.y < min_wp_y:
+				min_wp_y = gpos_e.y
+		current_map_bounds_half = maxf(current_map_bounds_half, float(current_track_data.get("basin_size_m", 2400.0)) * 0.5)
+		_build_road_clearance_grid()
+
+	# Carve natural exit canyon pass through base TerrainMesh where the 22 km road exits the base square!
+	var ext_start_i: int = int(current_track_data.get("ext_start_wp_idx", -1))
+	for t_mi in terrain_meshes:
+		if ext_start_i > 0:
+			_carve_base_terrain_for_extended_road(t_mi, ext_start_i, base_mountain_lift_y)
+		_add_trimesh_collision(t_mi, LAYER_TERRAIN)
+		_build_terrain_occluder(t_mi)
+		_build_chunked_terrain_visuals(t_mi, terrain_mat)
+	var ext_track_len_m: float = float(ext_stats.get("total_length_m", current_track_data.get("track_length_3d_m", 0.0)))
+	var ext_road_loops: int = int(ext_stats.get("road_loops", 0))
+	var ext_cliff_chutes: int = int(ext_stats.get("cliff_chutes", 0))
+	var ext_self_overlaps: int = int(ext_stats.get("self_overlaps", 0))
+	var ext_road_intrusions: int = int(ext_stats.get("ext_road_intrusions", 0))
+	var ext_c_turns: int = int(ext_stats.get("c_turns", 0))
+	var ext_u_turns: int = int(ext_stats.get("u_turns", 0))
+	var ext_s_chicanes: int = int(ext_stats.get("s_chicanes", 0))
+
+	# Keep upper mountain glacial lake flush inside its alpine bowl (never submerged over base TrackRibbon!)
 	var raw_water_z: float = float(current_track_data.get("water_z_m", 14.2))
 	_effective_water_y = raw_water_z
-	if raw_water_z > min_road_y - 1.5:
-		var shift_y: float = (min_road_y - 1.8) - raw_water_z
-		_effective_water_y = min_road_y - 1.8
+	if raw_water_z > base_min_road_y - 1.5:
+		var shift_y: float = (base_min_road_y - 1.8) - raw_water_z
+		_effective_water_y = base_min_road_y - 1.8
 		for w_mi in water_meshes:
 			w_mi.position.y += shift_y
 	current_track_data["_effective_water_y"] = _effective_water_y
@@ -219,6 +263,7 @@ func load_map(map_id: String) -> bool:
 	WCB_SCRIPT.build_continuous_world_skirt(current_root, current_track_data, profile)
 	WCB_SCRIPT.build_start_chute_pad(current_root, current_track_data, entry, profile)
 	_finish_arena_info = WCB_SCRIPT.build_finish_arena_plaza(current_root, current_track_data, entry, current_map_id, profile)
+	_prune_ext_trees_against_road()
 	_place_bridge_and_props(entry)
 	WCB_SCRIPT.build_world_perimeter_walls(current_root, current_map_bounds_half)
 
@@ -230,6 +275,14 @@ func load_map(map_id: String) -> bool:
 		_finish_arena_info,
 		_map_accent_color
 	)
+	last_load_stats["track_length_m"] = ext_track_len_m
+	last_load_stats["road_loops"] = ext_road_loops
+	last_load_stats["cliff_chutes"] = ext_cliff_chutes
+	last_load_stats["self_overlaps"] = ext_self_overlaps
+	last_load_stats["ext_road_intrusions"] = ext_road_intrusions
+	last_load_stats["c_turns"] = ext_c_turns
+	last_load_stats["u_turns"] = ext_u_turns
+	last_load_stats["s_chicanes"] = ext_s_chicanes
 	last_load_stats["audience"] = int(aud_stats.get("spectators", 0))
 	last_load_stats["flags"] = int(aud_stats.get("flags", 0))
 	last_load_stats["tents"] = int(aud_stats.get("tents", 0))
@@ -261,10 +314,18 @@ func _build_road_clearance_grid() -> void:
 func _is_clear_of_road(wx: float, wz: float, extra_margin: float) -> bool:
 	if _road_grid.is_empty():
 		return true
+	var loop_centers: Array = current_track_data.get("loop_centers_xz", []) as Array
+	for lc_v in loop_centers:
+		if lc_v is Vector3:
+			var lc: Vector3 = lc_v as Vector3
+			var ddx_l: float = wx - lc.x
+			var ddz_l: float = wz - lc.y
+			if ddx_l * ddx_l + ddz_l * ddz_l < 3136.0: # 56 m full 360-deg loop clearance!
+				return false
 	var cx: int = int(floor(wx / ROAD_CELL_M))
 	var cz: int = int(floor(wz / ROAD_CELL_M))
-	for dx in range(-1, 2):
-		for dz in range(-1, 2):
+	for dx in range(-2, 3):
+		for dz in range(-2, 3):
 			var ck: int = (cx + dx + 2048) * 4096 + (cz + dz + 2048)
 			if not _road_grid.has(ck):
 				continue
@@ -289,11 +350,100 @@ func _is_clear_of_road(wx: float, wz: float, extra_margin: float) -> bool:
 				return false
 	return true
 
+func _prune_ext_trees_against_road() -> void:
+	if current_root == null:
+		return
+	var ext_h: Node = current_root.get_node_or_null("Extended22kmCanyon")
+	if ext_h == null:
+		return
+	var zero_xf := Transform3D(Basis.IDENTITY.scaled(Vector3(0.0001, 0.0001, 0.0001)), Vector3(0.0, -9999.0, 0.0))
+	for c_node in ext_h.get_children():
+		var et_mmi := c_node.get_node_or_null("ExtTreesMM") as MultiMeshInstance3D
+		if et_mmi == null or et_mmi.multimesh == null:
+			continue
+		var emm: MultiMesh = et_mmi.multimesh
+		var wpts: PackedVector3Array = et_mmi.get_meta("inst_world_pts", PackedVector3Array()) as PackedVector3Array
+		var has_wpts: bool = wpts.size() == emm.instance_count
+		for i in range(emm.instance_count):
+			var wp_e: Vector3
+			if has_wpts:
+				wp_e = wpts[i]
+				if wp_e.y < -5000.0:
+					continue
+			else:
+				var xf_e: Transform3D = emm.get_instance_transform(i)
+				if xf_e.origin.y < -5000.0:
+					continue
+				wp_e = c_node.position + xf_e.origin
+			if not _is_clear_of_road(wp_e.x, wp_e.z, 5.5):
+				emm.set_instance_transform(i, zero_xf)
+				if has_wpts:
+					wpts[i] = Vector3(0.0, -9999.0, 0.0)
+		if has_wpts:
+			et_mmi.set_meta("inst_world_pts", wpts)
+
+func _carve_base_terrain_for_extended_road(mi: MeshInstance3D, ext_start_wp_idx: int, base_lift_y: float) -> void:
+	if mi == null or mi.mesh == null or mi.mesh.get_surface_count() < 1:
+		return
+	var ab: AABB = mi.mesh.get_aabb()
+	var min_x: float = ab.position.x - 45.0
+	var max_x: float = ab.position.x + ab.size.x + 45.0
+	var min_z: float = ab.position.z - 45.0
+	var max_z: float = ab.position.z + ab.size.z + 45.0
+
+	var wps: Array = current_track_data.get("waypoints", []) as Array
+	var carve_pts: Array[Vector4] = [] # (x, local_y, z, hw)
+	var start_i: int = maxi(0, ext_start_wp_idx - 2)
+	for wi in range(start_i, _wp_positions_godot.size()):
+		var gp: Vector3 = _wp_positions_godot[wi]
+		if gp.x >= min_x and gp.x <= max_x and gp.z >= min_z and gp.z <= max_z:
+			var hw: float = float((wps[wi] as Dictionary).get("width_m", 10.5)) * 0.5
+			carve_pts.append(Vector4(gp.x, gp.y - base_lift_y, gp.z, hw))
+	if carve_pts.is_empty():
+		return
+
+	var arrs: Array = mi.mesh.surface_get_arrays(0)
+	if arrs.size() <= Mesh.ARRAY_VERTEX:
+		return
+	var verts: PackedVector3Array = (arrs[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
+	var modified: bool = false
+	for vi in range(verts.size()):
+		var v: Vector3 = verts[vi]
+		var best_y: float = v.y
+		for cp in carve_pts:
+			var ddx: float = v.x - cp.x
+			var ddz: float = v.z - cp.z
+			var hard_r: float = cp.w + 11.0
+			var soft_r: float = cp.w + 36.0
+			var d2: float = ddx * ddx + ddz * ddz
+			if d2 >= soft_r * soft_r:
+				continue
+			var target_y: float = cp.y - 0.55
+			if d2 <= hard_r * hard_r:
+				if target_y < best_y:
+					best_y = target_y
+			else:
+				var t_b: float = smoothstep(hard_r, soft_r, sqrt(d2))
+				var blend_y: float = lerpf(target_y, v.y, t_b)
+				if blend_y < best_y:
+					best_y = blend_y
+		if best_y < v.y - 0.001:
+			verts[vi] = Vector3(v.x, best_y, v.z)
+			modified = true
+
+	if modified:
+		arrs[Mesh.ARRAY_VERTEX] = verts
+		var carved := ArrayMesh.new()
+		carved.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrs)
+		mi.mesh = carved
+		_terrain_chunk_cache.erase(current_map_id)
+
 func _audit_road_intrusions() -> int:
 	if current_root == null:
 		return 0
+	var is_dummy_render: bool = DisplayServer.get_name() == "headless"
 	var intr: int = 0
-	for holder_nm in ["Trees_ChunkedMM", "Rocks_ChunkedMM"]:
+	for holder_nm in ["Trees_ChunkedMM", "Rocks_ChunkedMM", "TrackEdgeUnderstory"]:
 		var h := current_root.get_node_or_null(holder_nm)
 		if h == null:
 			continue
@@ -303,17 +453,166 @@ func _audit_road_intrusions() -> int:
 				var mm := mmi.multimesh
 				if mm == null:
 					continue
+				var wpts: PackedVector3Array = mmi.get_meta("inst_world_pts", PackedVector3Array()) as PackedVector3Array
+				if wpts.size() == mm.instance_count:
+					for i in range(wpts.size()):
+						var wp: Vector3 = wpts[i]
+						if wp.y < -5000.0:
+							continue
+						if not _is_clear_of_road(wp.x, wp.z, 0.25):
+							intr += 1
+					continue
+				if is_dummy_render:
+					continue
+				var local_inv: Transform3D = (mmi.get_meta("local_xf", Transform3D.IDENTITY) as Transform3D).affine_inverse()
 				for i in range(mm.instance_count):
-					var wp: Vector3 = mmi.position + mm.get_instance_transform(i).origin
+					var xf: Transform3D = mm.get_instance_transform(i)
+					if xf.origin.y < -5000.0:
+						continue
+					var base_xf: Transform3D = xf * local_inv
+					var wp: Vector3 = mmi.position + base_xf.origin
 					if not _is_clear_of_road(wp.x, wp.z, 0.25):
 						intr += 1
+	var ext_h := current_root.get_node_or_null("Extended22kmCanyon")
+	if ext_h != null:
+		for c_node in ext_h.get_children():
+			var et_mmi := c_node.get_node_or_null("ExtTreesMM") as MultiMeshInstance3D
+			if et_mmi == null or et_mmi.multimesh == null:
+				continue
+			var emm: MultiMesh = et_mmi.multimesh
+			var ewpts: PackedVector3Array = et_mmi.get_meta("inst_world_pts", PackedVector3Array()) as PackedVector3Array
+			if ewpts.size() == emm.instance_count:
+				for i in range(ewpts.size()):
+					var wp_e: Vector3 = ewpts[i]
+					if wp_e.y < -5000.0:
+						continue
+					if not _is_clear_of_road(wp_e.x, wp_e.z, 0.25):
+						intr += 1
+				continue
+			if is_dummy_render:
+				continue
+			for i in range(emm.instance_count):
+				var xf_e: Transform3D = emm.get_instance_transform(i)
+				if xf_e.origin.y < -5000.0:
+					continue
+				var wp_e: Vector3 = c_node.position + xf_e.origin
+				if not _is_clear_of_road(wp_e.x, wp_e.z, 0.25):
+					intr += 1
 	return intr
+
+func _clear_vegetation_around_obstacles(obs_positions: Array, clear_r: float = 22.0) -> void:
+	if current_root == null or obs_positions.is_empty():
+		return
+	var r2: float = clear_r * clear_r
+	var zero_xf := Transform3D(Basis.IDENTITY.scaled(Vector3(0.0001, 0.0001, 0.0001)), Vector3(0.0, -9999.0, 0.0))
+	for holder_nm in ["Trees_ChunkedMM", "Shrubs_ChunkedMM", "Rocks_ChunkedMM", "TrackEdgeUnderstory"]:
+		var h := current_root.get_node_or_null(holder_nm)
+		if h == null:
+			continue
+		for ch in h.get_children():
+			if not (ch is MultiMeshInstance3D):
+				continue
+			var mmi := ch as MultiMeshInstance3D
+			var mm: MultiMesh = mmi.multimesh
+			if mm == null:
+				continue
+			var wpts: PackedVector3Array = mmi.get_meta("inst_world_pts", PackedVector3Array()) as PackedVector3Array
+			var has_wpts: bool = wpts.size() == mm.instance_count
+			var local_inv: Transform3D = (mmi.get_meta("local_xf", Transform3D.IDENTITY) as Transform3D).affine_inverse()
+			for i in range(mm.instance_count):
+				var wp: Vector3
+				if has_wpts:
+					wp = wpts[i]
+					if wp.y < -5000.0:
+						continue
+				else:
+					var xf: Transform3D = mm.get_instance_transform(i)
+					if xf.origin.y < -5000.0:
+						continue
+					var base_xf: Transform3D = xf * local_inv
+					wp = mmi.position + base_xf.origin
+				for op_v in obs_positions:
+					if op_v is Vector3:
+						var op: Vector3 = op_v as Vector3
+						var ddx: float = wp.x - op.x
+						var ddz: float = wp.z - op.z
+						if ddx * ddx + ddz * ddz < r2:
+							mm.set_instance_transform(i, zero_xf)
+							if has_wpts:
+								wpts[i] = Vector3(0.0, -9999.0, 0.0)
+							break
+			if has_wpts:
+				mmi.set_meta("inst_world_pts", wpts)
+	var ext_h := current_root.get_node_or_null("Extended22kmCanyon")
+	if ext_h != null:
+		for c_node in ext_h.get_children():
+			var et_mmi := c_node.get_node_or_null("ExtTreesMM") as MultiMeshInstance3D
+			if et_mmi == null or et_mmi.multimesh == null:
+				continue
+			var emm: MultiMesh = et_mmi.multimesh
+			var ewpts: PackedVector3Array = et_mmi.get_meta("inst_world_pts", PackedVector3Array()) as PackedVector3Array
+			var has_ewpts: bool = ewpts.size() == emm.instance_count
+			for i in range(emm.instance_count):
+				var wp_e: Vector3
+				if has_ewpts:
+					wp_e = ewpts[i]
+					if wp_e.y < -5000.0:
+						continue
+				else:
+					var xf_e: Transform3D = emm.get_instance_transform(i)
+					if xf_e.origin.y < -5000.0:
+						continue
+					wp_e = c_node.position + xf_e.origin
+				for op_v in obs_positions:
+					if op_v is Vector3:
+						var op: Vector3 = op_v as Vector3
+						var ddx: float = wp_e.x - op.x
+						var ddz: float = wp_e.z - op.z
+						if ddx * ddx + ddz * ddz < r2:
+							emm.set_instance_transform(i, zero_xf)
+							if has_ewpts:
+								ewpts[i] = Vector3(0.0, -9999.0, 0.0)
+							break
+			if has_ewpts:
+				et_mmi.set_meta("inst_world_pts", ewpts)
+	# Also disable any RockCollider within clear_r of an obstacle so rocks never snag mega ramps!
+	var rc_h := current_root.get_node_or_null("RockColliders")
+	if rc_h != null:
+		for ch in rc_h.get_children():
+			if not (ch is StaticBody3D):
+				continue
+			var sb_r := ch as StaticBody3D
+			for op_v in obs_positions:
+				if op_v is Vector3:
+					var op: Vector3 = op_v as Vector3
+					var ddx: float = sb_r.position.x - op.x
+					var ddz: float = sb_r.position.z - op.z
+					if ddx * ddx + ddz * ddz < r2:
+						sb_r.collision_layer = 0
+						break
+	var tc_h := current_root.get_node_or_null("TreeColliders")
+	if tc_h != null:
+		for ch in tc_h.get_children():
+			if not (ch is StaticBody3D):
+				continue
+			for cnode in ch.get_children():
+				if not (cnode is CollisionShape3D):
+					continue
+				var cs := cnode as CollisionShape3D
+				for op_v in obs_positions:
+					if op_v is Vector3:
+						var op: Vector3 = op_v as Vector3
+						var ddx: float = cs.position.x - op.x
+						var ddz: float = cs.position.z - op.z
+						if ddx * ddx + ddz * ddz < r2:
+							cs.disabled = true
+							break
 
 func apply_vegetation_density(density_01: float) -> void:
 	_veg_density = clampf(density_01, 0.25, 1.0)
 	if current_root == null:
 		return
-	for holder_nm in ["Trees_ChunkedMM", "Shrubs_ChunkedMM", "TrackEdgeUnderstory"]:
+	for holder_nm in ["Trees_ChunkedMM", "Shrubs_ChunkedMM", "Rocks_ChunkedMM", "TrackEdgeUnderstory"]:
 		var h: Node = current_root.get_node_or_null(holder_nm)
 		if h == null:
 			continue
@@ -395,6 +694,8 @@ func resnap_rocks_to_ground() -> int:
 			var local_inv: Transform3D = local_xf.affine_inverse()
 			for idx in range(mm.instance_count):
 				var inst_xf: Transform3D = mm.get_instance_transform(idx)
+				if inst_xf.origin.y < -5000.0:
+					continue
 				var base_xf: Transform3D = inst_xf * local_inv
 				var sc_y: float = maxf(0.4, base_xf.basis.get_scale().y)
 				var world_pt: Vector3 = mmi.position + base_xf.origin
@@ -447,6 +748,8 @@ func resnap_rocks_to_ground() -> int:
 			var local_inv: Transform3D = local_xf.affine_inverse()
 			for idx in range(mm.instance_count):
 				var inst_xf: Transform3D = mm.get_instance_transform(idx)
+				if inst_xf.origin.y < -5000.0:
+					continue
 				var base_xf: Transform3D = inst_xf * local_inv
 				var world_pt: Vector3 = mmi.position + base_xf.origin
 				q_terr.from = Vector3(world_pt.x, world_pt.y + 35.0, world_pt.z)
@@ -489,6 +792,8 @@ func resnap_rocks_to_ground() -> int:
 			var local_inv: Transform3D = local_xf.affine_inverse()
 			for idx in range(mm.instance_count):
 				var inst_xf: Transform3D = mm.get_instance_transform(idx)
+				if inst_xf.origin.y < -5000.0:
+					continue
 				var base_xf: Transform3D = inst_xf * local_inv
 				var world_pt: Vector3 = mmi.position + base_xf.origin
 				q_terr.from = Vector3(world_pt.x, world_pt.y + 30.0, world_pt.z)
@@ -586,17 +891,24 @@ func resnap_rocks_to_ground() -> int:
 	last_load_stats["first_kicker_wp"] = int(obs_stats.get("first_kicker_wp", -1))
 	last_load_stats["first_kicker_pos"] = obs_stats.get("first_kicker_pos", Vector3.ZERO)
 
-	# 5b. Build alternating SOFT (orange B-net / tape) & HARD (timber / steel + chevrons) track-edge guardrails!
+	var obs_positions: Array = obs_stats.get("obstacle_positions", []) as Array
+	# 5a. Clear any trees, shrubs, or understory within 22 m of EVERY mega ramp / tabletop / cliff drop!
+	_clear_vegetation_around_obstacles(obs_positions, 22.0)
+
+	# 5b. Build alternating SOFT (orange B-net / tape) & HARD (timber / steel + chevrons) track-edge guardrails
+	#     with strict 23m clearance around EVERY mega ramp, tabletop, bridge & cliff drop!
 	var gr_stats: Dictionary = TGB_SCRIPT.build_map_guardrails(
 		current_root,
 		world_3d,
 		current_track_data,
 		current_map_id,
-		_current_profile
+		_current_profile,
+		obs_positions
 	)
 	last_load_stats["guardrails_soft"] = int(gr_stats.get("soft_segments", 0))
 	last_load_stats["guardrails_hard"] = int(gr_stats.get("hard_segments", 0))
 	last_load_stats["guardrails_total"] = int(gr_stats.get("total_segments", 0))
+	last_load_stats["road_intrusions"] = _audit_road_intrusions()
 
 	last_load_stats["rocks_resnapped"] = rocks_snapped
 	last_load_stats["trees_resnapped"] = trees_snapped
@@ -626,6 +938,8 @@ func resnap_rocks_to_ground() -> int:
 			var y_off: float = float(mmi.get_meta("y_sink", -0.18))
 			for idx in range(mm.instance_count):
 				var inst_xf: Transform3D = mm.get_instance_transform(idx)
+				if inst_xf.origin.y < -5000.0:
+					continue
 				var base_xf: Transform3D = inst_xf * local_inv
 				var world_pt: Vector3 = mmi.position + base_xf.origin
 				q_terr.from = Vector3(world_pt.x, world_pt.y + 30.0, world_pt.z)
@@ -702,13 +1016,14 @@ func _upgrade_meshes_recursive(
 	road_mat: ShaderMaterial,
 	water_mat: ShaderMaterial,
 	water_meshes: Array[MeshInstance3D],
+	terrain_meshes: Array[MeshInstance3D],
 	min_ribbon_y: float
 ) -> float:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		var nm: String = mi.name.to_lower()
 		if nm.contains("trackribbon"):
-			mi.position.y += 0.035
+			mi.position.y += 0.06
 			mi.material_override = road_mat
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_add_trimesh_collision(mi, LAYER_ROAD)
@@ -726,12 +1041,10 @@ func _upgrade_meshes_recursive(
 		elif nm.contains("terrain") and not nm.contains("horizon") and not nm.contains("chunk"):
 			mi.material_override = terrain_mat
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_add_trimesh_collision(mi, LAYER_TERRAIN)
-			_build_terrain_occluder(mi)
-			_build_chunked_terrain_visuals(mi, terrain_mat)
+			terrain_meshes.append(mi)
 			return min_ribbon_y
 	for ch in node.get_children():
-		min_ribbon_y = _upgrade_meshes_recursive(ch, terrain_mat, road_mat, water_mat, water_meshes, min_ribbon_y)
+		min_ribbon_y = _upgrade_meshes_recursive(ch, terrain_mat, road_mat, water_mat, water_meshes, terrain_meshes, min_ribbon_y)
 	return min_ribbon_y
 
 func _add_trimesh_collision(mi: MeshInstance3D, layer_mask: int) -> void:
@@ -960,7 +1273,7 @@ func _place_bridge_and_props(entry: Dictionary) -> void:
 			var rec: Dictionary = tree_recs[i] as Dictionary
 			var res_t: String = _asset_to_res(String(rec.get("asset", "")))
 			var t_pos: Vector3 = TGU.blender_to_godot(rec["pos"] as Array)
-			if not _is_clear_of_road(t_pos.x, t_pos.z, 2.8):
+			if not _is_clear_of_road(t_pos.x, t_pos.z, 5.5):
 				continue
 			var sc_t: float = _get_effective_tree_scale(res_t, i, float(rec.get("scale", 1.0)))
 			var cx_t: int = clampi(int((t_pos.x + half_b_t) / csize_t), 0, 7)
@@ -999,7 +1312,7 @@ func _place_bridge_and_props(entry: Dictionary) -> void:
 		var rec: Dictionary = rock_recs[i] as Dictionary
 		var res_rk: String = _asset_to_res(String(rec.get("asset", "")))
 		var r_pos: Vector3 = TGU.blender_to_godot(rec["pos"] as Array)
-		if not _is_clear_of_road(r_pos.x, r_pos.z, 2.2):
+		if not _is_clear_of_road(r_pos.x, r_pos.z, 2.4):
 			continue
 		var sc_rk: float = float(rec.get("scale", 1.0))
 		var yaw_rk: float = float(rec.get("rot_z", 0.0))
@@ -1047,35 +1360,12 @@ func _place_bridge_and_props(entry: Dictionary) -> void:
 	#    (Replaces old small floating PROP_Ramp_WoodenDropRoll.glb meshes!)
 	var ramp_count: int = 0
 
-	# 4. Safety barriers (lightweight BoxShape3D on LAYER_OBSTACLES = 4)
+	# 4. Legacy Blender barriers disabled — TrackGuardrailBuilder is the single road-aligned guardrail system
+	#    (eliminates overlapping/misplaced duplicate orange barricades along track edges & ramps!)
 	var barrier_holder := Node3D.new()
 	barrier_holder.name = "Barriers"
 	current_root.add_child(barrier_holder)
 	var barrier_count: int = 0
-	for rec_v in barrier_recs:
-		var rec: Dictionary = rec_v as Dictionary
-		var ps: PackedScene = _load_scene(_asset_to_res(String(rec.get("asset", ""))))
-		if ps == null:
-			continue
-		var b_inst := ps.instantiate() as Node3D
-		var yaw_b: float = float(rec.get("rot_z", 0.0))
-		var sc_b: float = float(rec.get("scale", 1.0))
-		b_inst.position = TGU.blender_to_godot(rec["pos"] as Array)
-		b_inst.basis = Basis(Vector3.UP, yaw_b).scaled(Vector3(sc_b, sc_b, sc_b))
-		_fix_barrier_net_material_recursive(b_inst)
-		var b_sb := StaticBody3D.new()
-		b_sb.name = "BarrierCol"
-		b_sb.collision_layer = LAYER_OBSTACLES
-		b_sb.collision_mask = 0
-		var b_cs := CollisionShape3D.new()
-		var b_box := BoxShape3D.new()
-		b_box.size = Vector3(6.0, 1.5, 0.25)
-		b_cs.shape = b_box
-		b_cs.position = Vector3(0.0, 0.72, 0.0)
-		b_sb.add_child(b_cs)
-		b_inst.add_child(b_sb)
-		barrier_holder.add_child(b_inst)
-		barrier_count += 1
 
 	# 5. Regional architecture & chairlift pylons (visibility_range_end = 520 m for Iris Xe headroom)
 	var arch_holder := Node3D.new()
@@ -1319,9 +1609,9 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 		rgt = rgt.normalized() if rgt.length_squared() > 0.01 else Vector3.RIGHT
 		var half_w: float = float(pose.get("width_m", 10.0)) * 0.5
 		var side_s: float = -1.0 if (ti % 2 == 0) else 1.0
-		var dist_lat: float = half_w + rng.randf_range(5.4, 22.0)
+		var dist_lat: float = half_w + rng.randf_range(6.2, 22.0)
 		var cand_t: Vector3 = wpos + rgt * (side_s * dist_lat)
-		if not _is_clear_of_road(cand_t.x, cand_t.z, 3.4):
+		if not _is_clear_of_road(cand_t.x, cand_t.z, 5.5):
 			continue
 		var tp: String = valid_trees[rng.randi() % valid_trees.size()]
 		var sc: float = _get_effective_tree_scale(tp, 10000 + ti, rng.randf_range(0.88, 1.15))
@@ -1342,9 +1632,9 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 			rgt_s = rgt_s.normalized() if rgt_s.length_squared() > 0.01 else Vector3.RIGHT
 			var half_w_s: float = float(pose_s.get("width_m", 10.0)) * 0.5
 			var side_ss: float = -1.0 if (si % 2 == 1) else 1.0
-			var dist_s: float = half_w_s + rng.randf_range(3.6, 16.5)
+			var dist_s: float = half_w_s + rng.randf_range(5.8, 17.5)
 			var cand_s: Vector3 = wpos_s + rgt_s * (side_ss * dist_s)
-			if not _is_clear_of_road(cand_s.x, cand_s.z, 2.4):
+			if not _is_clear_of_road(cand_s.x, cand_s.z, 5.5):
 				continue
 			var tps: String = valid_trees[rng.randi() % valid_trees.size()]
 			var scs: float = _get_effective_tree_scale(tps, 20000 + si, rng.randf_range(0.34, 0.54))
@@ -1387,9 +1677,9 @@ func _spawn_track_edge_understory_multimesh(entry: Dictionary, _profile: Diction
 		rgt = rgt.normalized() if rgt.length_squared() > 0.01 else Vector3.RIGHT
 		var half_w: float = float(pose.get("width_m", 10.0)) * 0.5
 		var side_s: float = -1.0 if (gi % 2 == 0) else 1.0
-		var dist_lat: float = half_w + rng.randf_range(0.85, 8.5)
+		var dist_lat: float = half_w + rng.randf_range(1.25, 8.5)
 		var cand_g: Vector3 = wpos + rgt * (side_s * dist_lat)
-		if not _is_clear_of_road(cand_g.x, cand_g.z, 0.70):
+		if not _is_clear_of_road(cand_g.x, cand_g.z, 1.05):
 			continue
 		var sc_g: float = rng.randf_range(0.85, 1.65)
 		var b_g := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc_g, sc_g * rng.randf_range(0.85, 1.35), sc_g))
@@ -1677,7 +1967,7 @@ func _spawn_chunked_multimesh_group(
 
 	var buckets: Dictionary = {}
 	var total_spawned: int = 0
-	var road_margin: float = 2.8 if group_name == "Trees" else (2.2 if group_name == "Rocks" else (1.5 if group_name == "Shrubs" else 0.0))
+	var road_margin: float = 5.5 if group_name == "Trees" else (2.4 if group_name == "Rocks" else (2.0 if group_name == "Shrubs" else 0.0))
 	for i in range(0, records.size(), step):
 		var rec: Dictionary = records[i] as Dictionary
 		var res_p: String = _asset_to_res(String(rec.get("asset", "")))

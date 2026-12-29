@@ -13,30 +13,41 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v1.0.4-DFFF00?style=for-the-badge&logoColor=0C0F14" alt="Release v1.0.4" />
+  <img src="https://img.shields.io/badge/Release-v1.0.5-DFFF00?style=for-the-badge&logoColor=0C0F14" alt="Release v1.0.5" />
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-00E5FF?style=for-the-badge" alt="Windows x64" />
   <img src="https://img.shields.io/badge/Engine-Godot%204.8%20%2B%20Jolt%203D-1A222D?style=for-the-badge" alt="Godot 4.8" />
   <img src="https://img.shields.io/badge/Audit-414%2F414%20PASS-22C55E?style=for-the-badge" alt="414/414 Audit PASS" />
-  <img src="https://img.shields.io/badge/FPS-59.1--59.9%20%40%20720p%20%2F%20690.5%20MB%20Setup-00E5FF?style=for-the-badge" alt="59.1-59.9 FPS" />
+  <img src="https://img.shields.io/badge/FPS-59.4%20AVG%20%40%2022%20KM%20%2F%20690.6%20MB%20Setup-00E5FF?style=for-the-badge" alt="59.4 AVG FPS" />
 </p>
 
 ---
 
-## Download & Install (Release v1.0.4)
+## Download & Install (Release v1.0.5)
 
-1. Go to the **[Releases](https://github.com/TASIN8787/Downhill-Racing-2027/releases/tag/v1.0.4)** page.
+1. Go to the **[Releases](https://github.com/TASIN8787/Downhill-Racing-2027/releases/tag/v1.0.5)** page.
 2. Download the **single installer file**:
-   - **`DownhillRacing2027-Setup-1.0.4-win64.exe`** (**690.52 MB** — restored in-race Reset/Mount/Dismount/Camera controls, zero Main Menu input leaks, twist-free anatomical arm IK & full-skeleton walking/jumping/preview animations, lighter stunt-ready jump physics, balanced AI pace & trademark-safe camera labels!)
-   *(Verify integrity with `SHA256SUMS_v1.0.4.txt` — SHA-256: `69c6c8f0058a8f9f3ec17e332b978d7c2c890e382f3f30ccac4c13470d70e10d`.)*
-3. Double-click **`DownhillRacing2027-Setup-1.0.4-win64.exe`** (per-user install, no administrator privileges required) and launch **Downhill Racing 2027** from the Start Menu or Desktop shortcut.
-   - **Default Mode (GL Compatibility):** Smooth **59.1–59.9 avg FPS** at `1280×720` across all 6 tracks on **Intel Iris Xe** (`-41%` to `-57%` draw calls), scaling cleanly to locked **60+ FPS @ 1080p** on GTX 1650/1660 & RTX laptops/PCs.
+   - **`DownhillRacing2027-Setup-1.0.5-win64.exe`** (**690.58 MB** — 20.8–23.4 km continuous gradual mountain courses, C-turns/U-turns/S-chicanes, 360° banked downhill road loops, cliff drops & mega ramps, velocity-based jump & ramp airtime, NPC ramp/cliff jumping, live Camera Height slider, palm-centered finger grip fix & zero road/barricade glitches!)
+   *(Verify integrity with `SHA256SUMS_v1.0.5.txt` — SHA-256: `017d3660db5bba64e53f54dc14710ccf443c4417be67e9a6e5c7622291e346d3`.)*
+3. Double-click **`DownhillRacing2027-Setup-1.0.5-win64.exe`** (per-user install, no administrator privileges required) and launch **Downhill Racing 2027** from the Start Menu or Desktop shortcut.
+   - **Default Mode (GL Compatibility):** Smooth **59.4 avg FPS** (`184` draw calls) across full **22+ km** 6-rider races on **Intel Iris Xe**, scaling cleanly to locked **60+ FPS @ 1080p** on GTX 1650/1660 & RTX laptops/PCs.
    - **Ultra RTX Mode (`Forward+`):** Launch via **Start Menu → Downhill Racing 2027 (Ultra RTX Forward+)** on dedicated NVIDIA RTX / AMD RX GPUs for SSAO and light volumetric fog.
 
-> **SmartScreen Note:** This community build is currently **unsigned**, so Windows SmartScreen may show an *Unknown publisher* prompt. Verify the download using `SHA256SUMS_v1.0.4.txt` on the release page before clicking *More info → Run anyway*.
+> **SmartScreen Note:** This community build is currently **unsigned**, so Windows SmartScreen may show an *Unknown publisher* prompt. Verify the download using `SHA256SUMS_v1.0.5.txt` on the release page before clicking *More info → Run anyway*.
 
 ---
 
-## What's New in v1.0.4
+## What's New in v1.0.5
+
+- **20.8–23.4 km Continuous Mountain Courses with Non-Linear Gradual Descent:** Every single map now runs continuously as one defined road with raised shoulder curbs from summit (~1,850 m) down to the valley Finish Arena (~42 m) using unique per-map non-linear elevation signatures, choreographed **C-turns, U-turns, S-chicanes**, **3 banked 360° downhill road loops** (with elevated viaduct walls, LED rails, canyon piers & rocky floor basins), and **5 cliff-drop chutes**.
+- **Bigger Ramps, Cliff Launches & Zero Misplaced Artifacts:** Upgraded obstacle deck with `MEGA_KICKER` (`16.5 m × 3.85 m`), `SKY_CANYON_KICKER` (`20.5 m × 5.10 m`), `CLIFF_DROP_LAUNCH` (`18.0 m × 4.65 m`), `BIG_TABLETOP` (`23.0 m`), and `NORTH_SHORE_ARCH_BRIDGE` (33–36 big features/map). Fixed all rotated rail/chevron/wall basis scaling (`scaled_local`), removed duplicate legacy barrier fences, cleared guardrails `23 m` around every obstacle, and guaranteed **0 road intrusions** across all 6 tracks.
+- **Velocity-Based Jump Height & Ramp Airtime:** Replaced overly floaty jumps with physics-driven velocity & ramp-angle launch (`GRAVITY_AIR_RISE = 15.2`, `GRAVITY_AIR_FALL = 21.5`, launch clamped `2.2–10.2 m/s`) so slow approaches give modest hops while fast full-send ramp launches deliver crisp, exhilarating hang-time.
+- **NPCs Jump Off Ramps & Cliffs Like the Player:** All 5 AI racers now raycast obstacles (`LAYER_ROAD | LAYER_TERRAIN | LAYER_OBSTACLES`) with `+3.8 m` overpass ceiling protection and launch off kickers and cliff drops with matching parabolic physics.
+- **Camera Height Slider in Settings:** Added a live **Camera Height** slider (`-0.30 m` to `+0.85 m`, default `+0.18 m`) in both **Main Menu → Options** and **Pause Menu → Settings**, saved persistently in `settings.cfg`.
+- **Fixed Handlebar Finger Pose:** Re-anchored wrist IK targets behind the grip center and curled all four fingers and thumb cleanly downward around the rubber grips with zero bar-end poke-through.
+
+---
+
+## Previous Release Highlights (v1.0.4)
 
 - **Restored In-Race Player Controls:** Players can now always use **Reset (`R` / View / Share)** after a crash or anytime on-course, **Mount / Dismount (`F` / D-Pad Down)** cleanly during races, and **Camera Change (`C` / D-Pad Up)** with live HUD confirmation toasts (while admin/practice shortcuts `M`, `N`, `X`, and `1–6` remain locked behind Main Menu → Options).
 - **Zero Main Menu Controller/Key Leaks:** Locked all gameplay/jump/dismount/camera inputs while in the Main Menu or Pause Menu so pressing `A` / `✕` or D-Pad in menus never makes the background rider jump or walk.
@@ -56,7 +67,7 @@
 
 ## Feature Highlights
 
-- **6 Distinct Global Endurance Tracks (5.3 – 7.2 km):** Continuous mountain worlds, zero voids, lush multi-layer PBR terrain, soft & hard guardrails, Start Gate launch chutes, and World Cup Finish Arena stadiums with cheering crowds.
+- **6 Distinct Global Endurance Tracks (20.8 – 23.4 km):** Continuous mountain-top-to-valley worlds with raised-curb defined roads, C-turns/U-turns/S-chicanes, 360° banked downhill loops, cliff drops, mega ramps, zero voids, soft & hard guardrails, Start Gate launch chutes, and World Cup Finish Arena stadiums with cheering crowds.
 - **Physics-Driven Riding & Biomechanics:** Coupled drivetrain pedaling vs freewheel coasting, standing sprint & stamina system, dynamic braking fork dive, wheelie/manual, stoppie/endo, handbrake drift, mid-air whip/superman/360° spins, punch & kick combat, analytical **2-bone IK** (≤ 0.08 m contact error across all 6 rider/bike pairs), and an **11-body Jolt 3D crash ragdoll**.
 - **24/7 Free Worldwide Online Multiplayer + LAN:** Powered by **Supabase Cloud** (zero port forwarding!) with REST-validated **`DH-XXXX` room codes**, Host-only Track/Weather/AI/Max-Riders controls, live **Public Lobby Browser**, quantized velocity dead-reckoning + RTT ping telemetry, post-race **Next-Map Voting**, plus direct **LAN ENet** fallback.
 - **Next-Gen UI/UX & Branding:** Carbon Dark / Neon Cyan / Volt Yellow design system featuring the **Downhill Racing 2027** logo & bike emblem, zoomed auto-rotating minimap + translucent elevation profile, radial speedometer + stamina arc, cadence/heart-rate/power telemetry, locked race Pause Menu, 3D Orbit Garage, and per-map cinematic color grading + Kelvin white balance.
@@ -73,12 +84,12 @@
 
 | # | Track | Country | Length | Vertical Drop | Difficulty | Biome |
 |---|-------|---------|--------|---------------|------------|-------|
-| 01 | **Condor Ridge Descent** | Argentina | 6.1 km | -820 m | Medium | Alpine Ridge, Dirt & Lake Bowl |
-| 02 | **Sangu Ridge Run** | Bangladesh | 5.3 km | -650 m | Hard | Red Laterite, Bamboo Bridges & Mist |
-| 03 | **Araucaria Rush** | Brazil | 6.5 km | -740 m | Medium | Freeride Flow Park & Big Air |
-| 04 | **Deodar Descent** | India | 7.2 km | -960 m | Expert | Snowy Pine Corridor & Scree |
-| 05 | **Pale Spire Downhill** | Italy | 5.8 km | -880 m | Hard | Steep Dolomite Scree Chutes |
-| 06 | **Slate & Fell** | England | 5.5 km | -680 m | Hard | Wet Slate Quarry & Moorland |
+| 01 | **Condor Ridge Descent** | Argentina | 22.1 km | -1,810 m | Medium | Alpine Ridge, C-Turns, 360° Loops & Lake Bowl |
+| 02 | **Sangu Ridge Run** | Bangladesh | 20.8 km | -1,690 m | Hard | Red Laterite Switchbacks, Cliff Drops & Mist |
+| 03 | **Araucaria Rush** | Brazil | 22.6 km | -1,760 m | Medium | High-Speed Flow Park, 360° Loops & Mega Air |
+| 04 | **Deodar Descent** | India | 23.4 km | -1,880 m | Expert | Himalayan Endurance, Glacial Chasms & Scree |
+| 05 | **Pale Spire Downhill** | Italy | 21.8 km | -1,820 m | Hard | Dolomite Limestone Chutes & Banked Loops |
+| 06 | **Slate & Fell** | England | 21.3 km | -1,710 m | Hard | Undulating Fell Waves, Wet Slate & Moorland |
 
 ---
 
@@ -140,7 +151,7 @@
 - **RAM:** 8 GB minimum (16 GB recommended)
 - **Automated Audit:** **`414/414 PASS`** — see [INTERACTION_AUDIT_REPORT.md](GodotProject/INTERACTION_AUDIT_REPORT.md)
 - **Save Location:** `%APPDATA%\Godot\app_userdata\Downhill Racing 2027\` (preserved automatically across updates and uninstalls)
-- **Repository Note:** Source code, shaders, installer scripts, documentation, and marketing art are tracked in Git. Large raw binary game assets (`.glb`/`.wav`/textures) are packaged directly inside the downloadable Release `v1.0.4` Windows installer.
+- **Repository Note:** Source code, shaders, installer scripts, documentation, and marketing art are tracked in Git. Large raw binary game assets (`.glb`/`.wav`/textures) are packaged directly inside the downloadable Release `v1.0.5` Windows installer.
 
 ## Credits & Licenses
 

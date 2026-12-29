@@ -17,7 +17,7 @@ const TGU := preload("res://systems/world/TrackGeoUtil.gd")
 
 const LAYER_GROUND: int = 3 # LAYER_ROAD (1) | LAYER_TERRAIN (2)
 const LAYER_OBSTACLES: int = 4
-const NUM_CHUNKS: int = 12
+const NUM_CHUNKS: int = 24
 const VIS_END_BASE: float = 135.0
 
 const WOOD_ALB_PATH: String = "res://assets/textures/pbr_2026/dark_wooden_planks/dark_wooden_planks_1K_Color.png"
@@ -191,7 +191,8 @@ static func build_map_guardrails(
 	world_3d: World3D,
 	track_data: Dictionary,
 	map_id: String,
-	_profile: Dictionary
+	_profile: Dictionary,
+	extra_obstacle_positions: Array = []
 ) -> Dictionary:
 	if parent == null or world_3d == null:
 		return {"soft_segments": 0, "hard_segments": 0, "total_segments": 0}
@@ -216,12 +217,15 @@ static func build_map_guardrails(
 	var bridge_idx: int = int(track_data.get("bridge_idx", -999))
 	var use_steel: bool = map_id in ["MAP-ARG-01", "MAP-IND-04", "MAP-ITA-05", "MAP-ENG-06"]
 
-	# Collect obstacle positions so guardrails leave clean clearance around jump ramps
+	# Collect ALL obstacle positions (legacy + mega ramps/cliffs/tabletops!) so guardrails NEVER clip any ramp!
 	var ramp_positions: Array[Vector3] = []
 	for rec_v in (track_data.get("placements", []) as Array):
 		var rec: Dictionary = rec_v as Dictionary
 		if String(rec.get("category", "")) == "ramp":
 			ramp_positions.append(TGU.blender_to_godot(rec.get("pos", [0.0, 0.0, 0.0]) as Array))
+	for ep_v in extra_obstacle_positions:
+		if ep_v is Vector3:
+			ramp_positions.append(ep_v as Vector3)
 
 	var root := Node3D.new()
 	root.name = "TrackGuardrails"
@@ -277,17 +281,49 @@ static func build_map_guardrails(
 	if avg_seg_m < 4.2:
 		step_wp = 2
 
+	var loop_ranges: Array = track_data.get("loop_wp_ranges", []) as Array
+	var loop_centers: Array = track_data.get("loop_centers_xz", []) as Array
+	# Build lightweight 2D road grid so guardrails on tight U-turns NEVER intrude onto adjacent road legs!
+	var wp_grid: Dictionary = {}
+	for gi in range(wp_count):
+		var gp: Vector3 = TGU.get_waypoint_pose(track_data, gi)["pos"] as Vector3
+		var ghw: float = float((wps[gi] as Dictionary).get("width_m", 10.0)) * 0.5
+		var gcx: int = int(floor(gp.x / 24.0))
+		var gcz: int = int(floor(gp.z / 24.0))
+		var gck: int = (gcx + 4096) * 8192 + (gcz + 4096)
+		if not wp_grid.has(gck):
+			wp_grid[gck] = []
+		(wp_grid[gck] as Array).append(Vector4(gp.x, gp.z, ghw, float(gi)))
+
 	for wi in range(wi_start, wi_end - step_wp, step_wp):
 		if abs(wi - bridge_idx) <= 4 or abs((wi + step_wp) - bridge_idx) <= 4:
+			continue
+		var in_lp: bool = false
+		for lr_v in loop_ranges:
+			var lr: Vector2i = lr_v as Vector2i
+			if wi >= lr.x - 4 and wi <= lr.y + 4:
+				in_lp = true
+				break
+		if in_lp:
 			continue
 		var pose0: Dictionary = TGU.get_waypoint_pose(track_data, wi)
 		var pose1: Dictionary = TGU.get_waypoint_pose(track_data, wi + step_wp)
 		var wp0: Vector3 = pose0["pos"] as Vector3
 		var wp1: Vector3 = pose1["pos"] as Vector3
 
+		var near_lp_c: bool = false
+		for lc_v in loop_centers:
+			if lc_v is Vector3:
+				var lc: Vector3 = lc_v as Vector3
+				if Vector2(wp0.x - lc.x, wp0.z - lc.y).length_squared() < 2704.0: # 52 m loop clearance
+					near_lp_c = true
+					break
+		if near_lp_c:
+			continue
+
 		var near_ramp: bool = false
 		for rp in ramp_positions:
-			if wp0.distance_squared_to(rp) < 100.0:
+			if Vector2(wp0.x - rp.x, wp0.z - rp.z).length_squared() < 529.0: # 23m full clearance around mega ramps & cliff drops!
 				near_ramp = true
 				break
 		if near_ramp:
@@ -296,30 +332,69 @@ static func build_map_guardrails(
 		var seg: int = clampi(wi * NUM_CHUNKS / wp_count, 0, NUM_CHUNKS - 1)
 		var bank_deg: float = float(pose0.get("bank_deg", 0.0))
 		var surf: String = String(pose0.get("surface", "dirt"))
+		var fwd0: Vector3 = pose0["fwd"] as Vector3
+		var fwd1: Vector3 = pose1["fwd"] as Vector3
+		fwd0.y = 0.0; fwd1.y = 0.0
+		var turn_signed: float = 0.0
+		if fwd0.length_squared() > 0.001 and fwd1.length_squared() > 0.001:
+			fwd0 = fwd0.normalized(); fwd1 = fwd1.normalized()
+			turn_signed = atan2(fwd0.cross(fwd1).y, clampf(fwd0.dot(fwd1), -1.0, 1.0))
 		var rgt0: Vector3 = (pose0["right"] as Vector3)
 		var rgt1: Vector3 = (pose1["right"] as Vector3)
 		rgt0.y = 0.0; rgt1.y = 0.0
 		rgt0 = rgt0.normalized() if rgt0.length_squared() > 0.001 else Vector3.RIGHT
 		rgt1 = rgt1.normalized() if rgt1.length_squared() > 0.001 else Vector3.RIGHT
-		var hw0: float = float(pose0.get("width_m", 6.8)) * 0.5 + 1.15
-		var hw1: float = float(pose1.get("width_m", 6.8)) * 0.5 + 1.15
+		var hw0: float = float(pose0.get("width_m", 6.8)) * 0.5 + 0.92
+		var hw1: float = float(pose1.get("width_m", 6.8)) * 0.5 + 0.92
 
 		for side_i in range(2):
 			var side_s: float = -1.0 if side_i == 0 else 1.0
 			var e0: Vector3 = wp0 + rgt0 * (side_s * hw0)
 			var e1: Vector3 = wp1 + rgt1 * (side_s * hw1)
 
-			# Raycast edge ground Y at start, end, and 5.5m outboard for cliff detection
-			q.from = Vector3(e0.x, wp0.y + 16.0, e0.z)
-			q.to = Vector3(e0.x, wp0.y - 22.0, e0.z)
+			# Ensure guardrail edge point does NOT intrude on any other waypoint's roadway (e.g. tight hairpin)
+			var hits_other_road: bool = false
+			var ecx: int = int(floor(e0.x / 24.0))
+			var ecz: int = int(floor(e0.z / 24.0))
+			for gdx in range(-1, 2):
+				for gdz in range(-1, 2):
+					var gck2: int = (ecx + gdx + 4096) * 8192 + (ecz + gdz + 4096)
+					if not wp_grid.has(gck2):
+						continue
+					for gv_v in (wp_grid[gck2] as Array):
+						var gv: Vector4 = gv_v as Vector4
+						if abs(int(gv.w) - wi) <= 3:
+							continue
+						var ddx_g: float = e0.x - gv.x
+						var ddz_g: float = e0.z - gv.y
+						var r_g: float = gv.z + 0.8
+						if ddx_g * ddx_g + ddz_g * ddz_g < r_g * r_g:
+							hits_other_road = true
+							break
+					if hits_other_road:
+						break
+				if hits_other_road:
+					break
+			if hits_other_road:
+				continue
+
+			# Raycast edge ground Y tightly around road height (NEVER snap rails +5m up cliff banks!)
+			q.from = Vector3(e0.x, wp0.y + 3.2, e0.z)
+			q.to = Vector3(e0.x, wp0.y - 4.5, e0.z)
 			var h0: Dictionary = space.intersect_ray(q)
-			q.from = Vector3(e1.x, wp1.y + 16.0, e1.z)
-			q.to = Vector3(e1.x, wp1.y - 22.0, e1.z)
+			q.from = Vector3(e1.x, wp1.y + 3.2, e1.z)
+			q.to = Vector3(e1.x, wp1.y - 4.5, e1.z)
 			var h1: Dictionary = space.intersect_ray(q)
 			if h0.is_empty() or h1.is_empty():
 				continue
-			e0.y = (h0["position"] as Vector3).y
-			e1.y = (h1["position"] as Vector3).y
+			var raw_y0: float = (h0["position"] as Vector3).y
+			var raw_y1: float = (h1["position"] as Vector3).y
+			if raw_y0 > wp0.y + 0.95 or raw_y1 > wp1.y + 0.95 or raw_y0 < wp0.y - 1.5 or raw_y1 < wp1.y - 1.5:
+				continue
+			e0.y = clampf(raw_y0, wp0.y - 1.1, wp0.y + 0.65)
+			e1.y = clampf(raw_y1, wp1.y - 1.1, wp1.y + 0.65)
+			if absf(e1.y - e0.y) > 2.2:
+				continue
 
 			var span_len: float = e0.distance_to(e1)
 			if span_len < 2.5 or span_len > 22.0:
@@ -332,7 +407,7 @@ static func build_map_guardrails(
 			var ho: Dictionary = space.intersect_ray(q)
 			var dropoff_m: float = (mid_e.y - (ho["position"] as Vector3).y) if not ho.is_empty() else 5.0
 
-			var is_outer_hairpin: bool = absf(bank_deg) > 6.0 and ((bank_deg > 0.0 and side_s > 0.0) or (bank_deg < 0.0 and side_s < 0.0))
+			var is_outer_hairpin: bool = (absf(bank_deg) > 6.0 and ((bank_deg > 0.0 and side_s > 0.0) or (bank_deg < 0.0 and side_s < 0.0))) or (absf(turn_signed) > 0.095 and ((turn_signed > 0.0 and side_s > 0.0) or (turn_signed < 0.0 and side_s < 0.0)))
 			var is_bridge_app: bool = abs(wi - bridge_idx) <= 18
 			var is_hard: bool = (dropoff_m > 2.2) or is_outer_hairpin or is_bridge_app or (surf == "rock" and ((wi / 4) % 2 == 0))
 

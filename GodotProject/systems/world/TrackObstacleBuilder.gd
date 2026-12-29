@@ -81,22 +81,53 @@ static func build_map_obstacles(
 		candidate_wps.append(wi)
 		used_wps.append(wi)
 
-	# 2. Add bonus scenic mid-track obstacles scaled for longer 3.25-4.60 km tracks -> 10-13 big features/map!
-	var bonus_target: int = 4 if wps.size() >= 680 else (3 if wps.size() >= 580 else 2)
+	# 2. Add scenic mega ramps, cliff drops & tabletops across BOTH base track & 22 km extension!
+	var loop_ranges: Array = track_data.get("loop_wp_ranges", []) as Array
+	var cliff_wps: Array = track_data.get("cliff_wp_indices", []) as Array
+	var is_in_loop := func(wi_chk: int) -> bool:
+		for lr in loop_ranges:
+			var v2: Vector2i = lr as Vector2i
+			if wi_chk >= v2.x - 10 and wi_chk <= v2.y + 10:
+				return true
+		return false
+
+	var is_straight_enough := func(wi_s: int) -> bool:
+		var i_a: int = maxi(2, wi_s - 3)
+		var i_b: int = mini(wps.size() - 3, wi_s + 3)
+		var fa: Vector3 = (TGU.get_waypoint_pose(track_data, i_a)["fwd"] as Vector3)
+		var fb: Vector3 = (TGU.get_waypoint_pose(track_data, i_b)["fwd"] as Vector3)
+		fa.y = 0.0; fb.y = 0.0
+		if fa.length_squared() < 0.01 or fb.length_squared() < 0.01:
+			return false
+		return fa.normalized().angle_to(fb.normalized()) < 0.16
+
+	# Ensure every extended cliff chute gets a dramatic rock-faced CLIFF_DROP_LAUNCH feature!
+	var forced_cliff_wps: Dictionary = {}
+	for cwi_v in cliff_wps:
+		var cwi: int = int(cwi_v)
+		if cwi >= 16 and cwi <= wps.size() - 26 and not is_in_loop.call(cwi):
+			candidate_wps.append(cwi)
+			used_wps.append(cwi)
+			forced_cliff_wps[cwi] = true
+
+	var bonus_target: int = 18 if wps.size() >= 1500 else (4 if wps.size() >= 680 else 3)
 	var bonus_added: int = 0
-	var search_targets: Array[int] = [int(wps.size() * 0.22), int(wps.size() * 0.36), int(wps.size() * 0.52), int(wps.size() * 0.68), int(wps.size() * 0.80)]
+	var search_targets: Array[int] = []
+	for bi_s in range(bonus_target):
+		var frac_s: float = lerpf(0.06, 0.94, float(bi_s) / maxf(1.0, float(bonus_target - 1)))
+		search_targets.append(int(float(wps.size()) * frac_s))
 	for target_wi in search_targets:
 		if bonus_added >= bonus_target:
 			break
 		var best_wi: int = -1
-		for offset in range(0, 26):
+		for offset in range(0, 34):
 			for sgn in [1, -1]:
 				var test_wi: int = clampi(target_wi + offset * sgn, 16, wps.size() - 26)
-				if abs(test_wi - bridge_idx) < 18:
+				if abs(test_wi - bridge_idx) < 18 or is_in_loop.call(test_wi) or not is_straight_enough.call(test_wi):
 					continue
 				var too_close: bool = false
 				for uw in used_wps:
-					if abs(test_wi - uw) < 20:
+					if abs(test_wi - uw) < 28:
 						too_close = true
 						break
 				if not too_close:
@@ -117,6 +148,7 @@ static func build_map_obstacles(
 	var mat_timber := _make_timber_mat(Color(0.58, 0.44, 0.30))
 	var mat_timber_dark := _make_timber_mat(Color(0.30, 0.22, 0.15))
 	var mat_dirt := _make_dirt_mat(catalog_entry, track_tint)
+	var mat_rock := _make_rock_mat(catalog_entry)
 	var mat_stripe_white := _make_paint_mat(Color(0.95, 0.96, 0.98))
 	var mat_stripe_accent := _make_paint_mat(accent)
 	var mat_hazard_yellow := _make_paint_mat(Color("#F59E0B"))
@@ -134,6 +166,7 @@ static func build_map_obstacles(
 		"timber": mat_timber,
 		"timber_dark": mat_timber_dark,
 		"dirt": mat_dirt,
+		"rock": mat_rock,
 		"white": mat_stripe_white,
 		"accent": mat_stripe_accent,
 		"yellow": mat_hazard_yellow,
@@ -157,9 +190,11 @@ static func build_map_obstacles(
 
 	var archetypes: Array[String] = [
 		"MEGA_KICKER",
+		"CLIFF_DROP_LAUNCH",
+		"SKY_CANYON_KICKER",
 		"BIG_TABLETOP",
-		"DOUBLE_SPEED_ROLLERS",
 		"STEP_DOWN_DROP",
+		"DOUBLE_SPEED_ROLLERS",
 		"NORTH_SHORE_ARCH_BRIDGE",
 	]
 	var map_rot: int = absi(map_id.hash()) % archetypes.size()
@@ -168,13 +203,16 @@ static func build_map_obstacles(
 	var grounded: int = 0
 	var first_kicker_wp: int = -1
 	var first_kicker_pos: Vector3 = Vector3.ZERO
+	var obstacle_positions: Array[Vector3] = []
 
 	for idx in range(candidate_wps.size()):
 		var wi: int = candidate_wps[idx]
+		var pose_p: Dictionary = TGU.get_waypoint_pose(track_data, maxi(0, wi - 2))
 		var pose: Dictionary = TGU.get_waypoint_pose(track_data, wi)
 		var pose_n: Dictionary = TGU.get_waypoint_pose(track_data, mini(wi + 2, wps.size() - 1))
 		var center: Vector3 = pose["pos"] as Vector3
-		var fwd_raw: Vector3 = (pose_n["pos"] as Vector3) - center
+		# True centered road chord tangent so 16-23m ramps sit 100% aligned inside the road!
+		var fwd_raw: Vector3 = (pose_n["pos"] as Vector3) - (pose_p["pos"] as Vector3)
 		fwd_raw.y = 0.0
 		if fwd_raw.length_squared() < 0.01:
 			fwd_raw = pose["fwd"] as Vector3
@@ -183,15 +221,27 @@ static func build_map_obstacles(
 			fwd_raw = Vector3.FORWARD
 		var flat_fwd: Vector3 = fwd_raw.normalized()
 		var right: Vector3 = flat_fwd.cross(Vector3.UP).normalized()
+		var max_road_w: float = clampf(float(pose.get("width_m", 7.6)) - 0.6, 4.6, 7.2)
 
-		# Force first obstacle to be a thrilling MEGA_KICKER so QA & players hit big air early!
-		var kind: String = "MEGA_KICKER" if idx == 0 else archetypes[(idx + map_rot) % archetypes.size()]
+		# Early showcase sequence: #0 MEGA_KICKER, #1 CLIFF_DROP_LAUNCH, #2 SKY_CANYON_KICKER!
+		var kind: String
+		if forced_cliff_wps.has(wi):
+			kind = "CLIFF_DROP_LAUNCH"
+		elif idx == 0:
+			kind = "MEGA_KICKER"
+		elif idx == 1:
+			kind = "CLIFF_DROP_LAUNCH"
+		elif idx == 2:
+			kind = "SKY_CANYON_KICKER"
+		else:
+			kind = archetypes[(idx + map_rot) % archetypes.size()]
 		var built_ok: bool = _build_single_obstacle(
-			holder, space, q_road, q_any, center, flat_fwd, right, kind, idx, mats
+			holder, space, q_road, q_any, center, flat_fwd, right, kind, idx, mats, max_road_w
 		)
 		if built_ok:
 			count += 1
 			grounded += 1
+			obstacle_positions.append(center)
 			if first_kicker_wp < 0 and (kind == "MEGA_KICKER" or kind == "BIG_TABLETOP"):
 				first_kicker_wp = wi
 				first_kicker_pos = center
@@ -201,6 +251,7 @@ static func build_map_obstacles(
 		"grounded": grounded,
 		"first_kicker_wp": first_kicker_wp,
 		"first_kicker_pos": first_kicker_pos,
+		"obstacle_positions": obstacle_positions,
 	}
 
 static func _ray_y(space: PhysicsDirectSpaceState3D, q_road: PhysicsRayQueryParameters3D, q_any: PhysicsRayQueryParameters3D, pt: Vector3, ref_y: float) -> float:
@@ -226,22 +277,28 @@ static func _build_single_obstacle(
 	right: Vector3,
 	kind: String,
 	idx: int,
-	mats: Dictionary
+	mats: Dictionary,
+	max_road_w: float = 7.2
 ) -> bool:
-	var length_m: float = 11.0
-	var width_m: float = 6.4
-	var segs: int = 10
+	var length_m: float = 16.5
+	var width_m: float = 7.0
+	var segs: int = 12
 	match kind:
 		"MEGA_KICKER":
-			length_m = 11.0; width_m = 6.4; segs = 10
+			length_m = 16.5; width_m = 7.0; segs = 12
+		"SKY_CANYON_KICKER":
+			length_m = 20.5; width_m = 7.2; segs = 14
+		"CLIFF_DROP_LAUNCH":
+			length_m = 18.0; width_m = 7.0; segs = 12
 		"BIG_TABLETOP":
-			length_m = 18.5; width_m = 6.2; segs = 14
+			length_m = 23.0; width_m = 6.8; segs = 16
 		"STEP_DOWN_DROP":
-			length_m = 12.0; width_m = 5.8; segs = 10
+			length_m = 15.0; width_m = 6.4; segs = 12
 		"DOUBLE_SPEED_ROLLERS":
-			length_m = 16.5; width_m = 6.0; segs = 18
+			length_m = 19.5; width_m = 6.4; segs = 18
 		"NORTH_SHORE_ARCH_BRIDGE":
-			length_m = 14.5; width_m = 5.2; segs = 14
+			length_m = 17.5; width_m = 5.8; segs = 14
+	width_m = minf(width_m, max_road_w)
 
 	var half_l: float = length_m * 0.5
 	var half_w: float = width_m * 0.5
@@ -270,46 +327,56 @@ static func _build_single_obstacle(
 		var lift: float = 0.0
 		match kind:
 			"MEGA_KICKER":
-				# Flush embedded entry (-0.12 m) ramping smoothly in parabolic curve up to +2.55 m launch lip!
-				lift = lerpf(-0.12, 2.55, pow(t, 1.55))
+				# Flush embedded entry (-0.12 m) ramping smoothly in parabolic curve up to +3.85 m high launch lip!
+				lift = lerpf(-0.12, 3.85, pow(t, 1.50))
+			"SKY_CANYON_KICKER":
+				# Towering 5.10 m pro-line mega ramp for high-speed canyon flight!
+				lift = lerpf(-0.12, 5.10, pow(t, 1.48))
+			"CLIFF_DROP_LAUNCH":
+				# Dramatic granite cliff overhang rising smoothly to +4.65 m sheer cliff ledge!
+				if t < 0.68:
+					var u_cl: float = t / 0.68
+					lift = lerpf(-0.12, 4.65, pow(u_cl, 1.25))
+				else:
+					lift = 4.65
 			"BIG_TABLETOP":
-				# 6.5m approach -> 5.5m flat deck -> 6.5m smooth landing back to -0.12 m!
+				# Giant 23m freeride tabletop rising to +3.50 m flat deck + smooth down-landing!
 				if t < 0.35:
 					var u: float = t / 0.35
-					lift = lerpf(-0.12, 2.25, smoothstep(0.0, 1.0, u))
+					lift = lerpf(-0.12, 3.50, smoothstep(0.0, 1.0, u))
 				elif t <= 0.65:
-					lift = 2.25
+					lift = 3.50
 				else:
 					var d: float = (t - 0.65) / 0.35
-					lift = lerpf(2.25, -0.12, smoothstep(0.0, 1.0, d))
+					lift = lerpf(3.50, -0.12, smoothstep(0.0, 1.0, d))
 			"STEP_DOWN_DROP":
-				# Flush ramp climb up to elevated horizontal timber drop platform (+2.35 m at t=1.0)!
+				# Flush ramp climb up to elevated horizontal timber drop platform (+3.40 m at t=1.0)!
 				if t < 0.62:
 					var u2: float = t / 0.62
-					lift = lerpf(-0.12, 2.35, pow(u2, 1.15))
+					lift = lerpf(-0.12, 3.40, pow(u2, 1.15))
 				else:
-					lift = 2.35
+					lift = 3.40
 			"DOUBLE_SPEED_ROLLERS":
-				# Twin sculpted dirt/timber rollers: 1.25 m crest #1 & 1.65 m crest #2!
+				# Twin sculpted dirt/timber rollers: 1.85 m crest #1 & 2.45 m crest #2!
 				if t < 0.5:
-					lift = lerpf(-0.10, 1.25, sin((t / 0.5) * PI))
+					lift = lerpf(-0.10, 1.85, sin((t / 0.5) * PI))
 				else:
-					lift = lerpf(-0.10, 1.65, sin(((t - 0.5) / 0.5) * PI))
+					lift = lerpf(-0.10, 2.45, sin(((t - 0.5) / 0.5) * PI))
 				if si == 0 or si == segs:
 					lift = -0.12
 			"NORTH_SHORE_ARCH_BRIDGE":
-				# Dramatic curved arch rising to +1.90 m mid-span with slight kicker kick near exit!
-				var arch: float = sin(t * PI) * 1.90
-				var kick: float = maxf(0.0, (t - 0.72) / 0.28) * 0.55
+				# Dramatic curved sky-arch rising to +2.80 m mid-span with exit lip!
+				var arch: float = sin(t * PI) * 2.80
+				var kick: float = maxf(0.0, (t - 0.72) / 0.28) * 0.75
 				lift = (arch + kick) if (si > 0 and si < segs) else -0.12
 
 		zs.append(z_local)
 		ys_top.append(road_y + lift)
-		ys_base.append(road_y - SKIRT_DEPTH_M)
+		ys_base.append(road_y - (SKIRT_DEPTH_M + 2.8 if kind == "CLIFF_DROP_LAUNCH" else SKIRT_DEPTH_M))
 
-	var use_dirt_body: bool = (kind == "BIG_TABLETOP" or kind == "DOUBLE_SPEED_ROLLERS")
-	var mat_deck: Material = (mats["dirt"] if use_dirt_body else mats["timber"]) as Material
-	var mat_side: Material = (mats["dirt"] if use_dirt_body else mats["timber_dark"]) as Material
+	var use_dirt_body: bool = (kind == "BIG_TABLETOP" or kind == "DOUBLE_SPEED_ROLLERS" or kind == "CLIFF_DROP_LAUNCH")
+	var mat_deck: Material = (mats["rock"] if kind == "CLIFF_DROP_LAUNCH" else (mats["dirt"] if use_dirt_body else mats["timber"])) as Material
+	var mat_side: Material = (mats["rock"] if kind == "CLIFF_DROP_LAUNCH" else (mats["dirt"] if use_dirt_body else mats["timber_dark"])) as Material
 
 	# 1. Rideable curved top deck mesh + LAYER_ROAD = 1 trimesh collider!
 	var dst := SurfaceTool.new()
@@ -473,8 +540,8 @@ static func _build_single_obstacle(
 		var dy: float = y1 - y0
 		var seg_l: float = sqrt(dz * dz + dy * dy)
 		var pitch_s: float = atan2(dy, dz)
-		var rb := Basis(Vector3.RIGHT, pitch_s).scaled(Vector3(0.24, 0.22, seg_l + 0.08))
-		var lb := Basis(Vector3.RIGHT, pitch_s).scaled(Vector3(0.06, 0.045, seg_l + 0.04))
+		var rb := Basis(Vector3.RIGHT, pitch_s).scaled_local(Vector3(0.24, 0.22, seg_l + 0.08))
+		var lb := Basis(Vector3.RIGHT, pitch_s).scaled_local(Vector3(0.06, 0.045, seg_l + 0.04))
 		for side_s in [-1.0, 1.0]:
 			var rx: float = float(side_s) * (half_w + 0.08)
 			var rz: float = (z0 + z1) * 0.5
@@ -491,33 +558,45 @@ static func _build_single_obstacle(
 	var my: float = (ys_top[mark_idx] + ys_top[mark_idx + 1]) * 0.5 + 0.024
 	var mpitch: float = atan2(ys_top[mark_idx + 1] - ys_top[mark_idx], zs[mark_idx] - zs[mark_idx + 1])
 	for side_s in [-1.0, 1.0]:
-		var cv_xf := Transform3D((Basis(Vector3.RIGHT, mpitch) * Basis(Vector3.UP, -float(side_s) * 0.58)).scaled(Vector3(1.65, 0.018, 0.34)), Vector3(float(side_s) * 0.65, my, mz))
+		var cv_xf := Transform3D((Basis(Vector3.RIGHT, mpitch) * Basis(Vector3.UP, -float(side_s) * 0.58)).scaled_local(Vector3(1.65, 0.018, 0.34)), Vector3(float(side_s) * 0.65, my, mz))
 		if kind == "STEP_DOWN_DROP":
 			yellow_xfs.append(cv_xf)
 		else:
 			white_xfs.append(cv_xf)
 
-	if kind == "STEP_DOWN_DROP":
-		# Bold alternating yellow/black hazard stripe right across the drop lip!
-		var lip_y: float = ys_top[segs] + 0.020
-		var lip_z: float = zs[segs] + 0.25
+	if kind == "STEP_DOWN_DROP" or kind == "CLIFF_DROP_LAUNCH" or kind == "SKY_CANYON_KICKER":
+		# Bold alternating yellow/black hazard stripe right across the drop/launch lip!
+		var lip_y: float = ys_top[segs] + 0.022
+		var lip_z: float = zs[segs] + 0.28
 		var seg_w: float = width_m / 8.0
 		for hi in range(8):
-			var h_xf := Transform3D(Basis.IDENTITY.scaled(Vector3(seg_w, 0.025, 0.52)), Vector3(-half_w + (float(hi) + 0.5) * seg_w, lip_y, lip_z))
+			var h_xf := Transform3D(Basis.IDENTITY.scaled(Vector3(seg_w, 0.025, 0.56)), Vector3(-half_w + (float(hi) + 0.5) * seg_w, lip_y, lip_z))
 			if (hi % 2 == 0):
 				yellow_xfs.append(h_xf)
 			else:
 				dark_xfs.append(h_xf)
-		# Groomed dirt catch-mound landing pad 7.5 m downslope of drop lip!
-		var land_pt: Vector3 = center + flat_fwd * (half_l + 7.5)
+		# Sheer granite cliff drop face wall (for CLIFF_DROP_LAUNCH) + groomed catch-mound landing pad downslope!
+		if kind == "CLIFF_DROP_LAUNCH":
+			var cface_mi := MeshInstance3D.new()
+			var cface_box := BoxMesh.new()
+			var cf_h: float = maxf(4.2, ys_top[segs] - ys_base[segs])
+			cface_box.size = Vector3(width_m + 3.2, cf_h, 1.4)
+			cface_mi.mesh = cface_box
+			cface_mi.material_override = mats["rock"] as Material
+			cface_mi.position = Vector3(0.0, ys_top[segs] - cf_h * 0.5, zs[segs] + 0.65)
+			cface_mi.visibility_range_end = 260.0
+			cface_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			obs_root.add_child(cface_mi)
+		var land_dist: float = 11.5 if kind == "SKY_CANYON_KICKER" else (10.0 if kind == "CLIFF_DROP_LAUNCH" else 8.0)
+		var land_pt: Vector3 = center + flat_fwd * (half_l + land_dist)
 		var land_y: float = _ray_y(space, q_road, q_any, land_pt, exit_y)
 		var mound_mi := MeshInstance3D.new()
 		var mound_box := BoxMesh.new()
-		mound_box.size = Vector3(width_m + 1.2, 1.4, 7.5)
+		mound_box.size = Vector3(width_m + 1.8, 2.2, 11.0)
 		mound_mi.mesh = mound_box
 		mound_mi.material_override = mats["dirt"] as Material
-		mound_mi.position = Vector3(0.0, land_y - 0.55, -half_l - 7.5)
-		mound_mi.rotation = Vector3(-0.22, 0.0, 0.0)
+		mound_mi.position = Vector3(0.0, land_y - 0.72, -half_l - land_dist)
+		mound_mi.rotation = Vector3(-0.24, 0.0, 0.0)
 		mound_mi.visibility_range_end = 260.0
 		mound_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		obs_root.add_child(mound_mi)
@@ -603,6 +682,27 @@ static func _make_timber_mat(col: Color) -> StandardMaterial3D:
 	m.albedo_color = col
 	m.roughness = 0.84
 	m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	return m
+
+static func _make_rock_mat(catalog_entry: Dictionary) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.62, 0.60, 0.58)
+	var maps: Dictionary = catalog_entry.get("textures", {}) as Dictionary
+	var alb_p: String = String(maps.get("rock_albedo", ""))
+	var nrm_p: String = String(maps.get("rock_normal", ""))
+	if not alb_p.is_empty() and ResourceLoader.exists(alb_p):
+		var at := load(alb_p) as Texture2D
+		if at != null:
+			m.albedo_texture = at
+	if not nrm_p.is_empty() and ResourceLoader.exists(nrm_p):
+		var nt := load(nrm_p) as Texture2D
+		if nt != null:
+			m.normal_enabled = true
+			m.normal_texture = nt
+			m.normal_scale = 0.85
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(0.18, 0.18, 0.18)
+	m.roughness = 0.88
 	return m
 
 static func _make_dirt_mat(catalog_entry: Dictionary, tint: Color) -> StandardMaterial3D:
