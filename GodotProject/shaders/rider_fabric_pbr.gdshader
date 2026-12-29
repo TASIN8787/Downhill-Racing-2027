@@ -48,6 +48,9 @@ void vertex() {
 
 void fragment() {
 	vec3 base_col = texture(albedo_tex, UV).rgb * albedo_tint.rgb;
+	// Per-element color separation: crisp rider chroma so athlete stands out cleanly vs road & terrain
+	float r_luma0 = dot(base_col, vec3(0.299, 0.587, 0.114));
+	base_col = mix(vec3(r_luma0), base_col, 1.12);
 	vec2 fuv = UV * fabric_uv_scale;
 	vec3 f_nrm = texture(fabric_normal, fuv).rgb * 2.0 - 1.0;
 	float f_rgh_raw = texture(fabric_roughness, fuv).r;

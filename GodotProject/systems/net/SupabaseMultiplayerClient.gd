@@ -18,7 +18,7 @@ signal broadcast_received(event_name: String, payload: Dictionary)
 
 const SUPABASE_URL: String = "https://ouksjumdormoacdpyasm.supabase.co"
 const SUPABASE_KEY: String = "sb_publishable_D1SgaJraorHbOhtowd64bQ_HLqlV45s"
-const MAX_PACKETS_PER_FRAME: int = 32
+const MAX_PACKETS_PER_FRAME: int = 64
 const WS_HEARTBEAT_SEC: float = 20.0
 const HOST_HEARTBEAT_SEC: float = 20.0
 
@@ -45,7 +45,7 @@ var _host_lobby_name: String = ""
 var _host_map_idx: int = 0
 var _host_weather_id: String = "auto"
 var _host_ai_fill: bool = true
-var _host_max_players: int = 6
+var _host_max_players: int = 12
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -85,7 +85,7 @@ func _generate_host_token() -> String:
 		s += "abcdefghijkmnpqrstuvwxyz0123456789"[rng.randi_range(0, 33)]
 	return s
 
-func create_cloud_lobby(code: String, lobby_name: String, host_name: String, map_idx: int, weather_id: String, ai_fill: bool, max_players: int = 6) -> void:
+func create_cloud_lobby(code: String, lobby_name: String, host_name: String, map_idx: int, weather_id: String, ai_fill: bool, max_players: int = 12) -> void:
 	if not is_configured():
 		emit_signal("cloud_error", "Cloud multiplayer is not configured.")
 		return
@@ -98,7 +98,7 @@ func create_cloud_lobby(code: String, lobby_name: String, host_name: String, map
 	_host_map_idx = clampi(map_idx, 0, 5)
 	_host_weather_id = weather_id if not weather_id.is_empty() else "auto"
 	_host_ai_fill = ai_fill
-	_host_max_players = clampi(max_players, 2, 6)
+	_host_max_players = clampi(max_players, 2, 12)
 	_host_hb_accum = 0.0
 	var payload := {
 		"code": current_room_code,
@@ -167,7 +167,7 @@ func update_cloud_lobby_settings(p_lobby_name: String, p_map_idx: int, p_weather
 	_host_map_idx = clampi(p_map_idx, 0, 5)
 	_host_weather_id = p_weather_id if not p_weather_id.is_empty() else "auto"
 	_host_ai_fill = p_ai_fill
-	_host_max_players = clampi(p_max_players, 2, 6)
+	_host_max_players = clampi(p_max_players, 2, 12)
 	if not _host_hb_active or current_room_code.is_empty() or current_host_token.is_empty():
 		return
 	if _http_patch.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:

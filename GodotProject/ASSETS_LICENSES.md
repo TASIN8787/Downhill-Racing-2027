@@ -104,3 +104,33 @@ Stored locally in `C:\Antigravity\WindowsGames\_AssetLibrary\pbr_cc0\` and `hdri
 - **UI Art, Bike Emblem Icon, Logo & Marketing Key Art (`assets/ui_art/*`, `marketing/*`):** Original project branding assets created specifically for **Downhill Racing 2027** (`logo_downhill_2027.png`, `emblem_world_tour.png`, `app_icon.png`, `keyart_hero_banner.png`, `promo_poster_vertical.png`, `github_banner_hero.png`, and showcase composites).
 - **Blendkit Add-on (`addons/blendkit/`):** Editor-only plugin; excluded from the Windows runtime `.pck` export. Zero `res://bk_assets/` files shipped.
 - **Note on `Fern 02`:** Excluded from the v1.0.0 runtime export alongside `Fir Sapling Medium` to eliminate decimated foliage artifacts.
+
+- **Pine Roots** (polyhaven:pine_roots) by Rob Tuytel — CC0 https://polyhaven.com/license — https://polyhaven.com/a/pine_roots — res://assets/open_assets/polyhaven/pine_roots — 2026-12-29 — used for: rounded forest root clusters along mountain trails
+
+- **Asphalt 02** (polyhaven:asphalt_02) by Rob Tuytel — CC0 https://polyhaven.com/license — https://polyhaven.com/a/asphalt_02 — res://assets/open_assets/polyhaven/asphalt_02 — 2026-12-29 — used for: High-res 2K road micro-grain PBR
+
+- **Forest Ground 03** (polyhaven:forrest_ground_03) by Rob Tuytel — CC0 https://polyhaven.com/license — https://polyhaven.com/a/forrest_ground_03 — res://assets/open_assets/polyhaven/forrest_ground_03 — 2026-12-29 — used for: High-res 2K lush mossy forest terrain
+
+- **Wooden Crate 01** (polyhaven:wooden_crate_01) by James Ray Cock — CC0 https://polyhaven.com/license — https://polyhaven.com/a/wooden_crate_01 — res://assets/open_assets/polyhaven/wooden_crate_01 — 2026-12-29 — used for: Roadside & outpost race supply crates
+
+- **Barrel_01** (polyhaven:Barrel_01) by Jorge Camacho — CC0 https://polyhaven.com/license — https://polyhaven.com/a/Barrel_01 — res://assets/open_assets/polyhaven/Barrel_01 — 2026-12-29 — used for: Reflective metallic trailside marker drums
+
+- **Coast Land Rocks 02** (polyhaven:coast_land_rocks_02) by Rob Tuytel, Rico Cilliers — CC0 https://polyhaven.com/license — https://polyhaven.com/a/coast_land_rocks_02 — res://assets/open_assets/polyhaven/coast_land_rocks_02 — 2026-12-29 — used for: Layered riverbank & roadside boulders
+
+- **Concrete Road Barrier** (polyhaven:concrete_road_barrier) by Amal Kumar — CC0 https://polyhaven.com/license — https://polyhaven.com/a/concrete_road_barrier — res://assets/open_assets/polyhaven/concrete_road_barrier — 2026-12-30 — used for: concrete crash barrier along sharp turns and finish arena
+
+- **Modular Chainlink Fence** (polyhaven:modular_chainlink_fence) by James Ray Cock, Amal Kumar — CC0 https://polyhaven.com/license — https://polyhaven.com/a/modular_chainlink_fence — res://assets/open_assets/polyhaven/modular_chainlink_fence — 2026-12-30 — used for: metal perimeter fencing around resort and finish zones
+
+- **Modular Electricity Poles** (polyhaven:modular_electricity_poles) by James Ray Cock — CC0 https://polyhaven.com/license — https://polyhaven.com/a/modular_electricity_poles — res://assets/open_assets/polyhaven/modular_electricity_poles — 2026-12-30 — used for: roadside mountain utility poles
+
+- **Coast Rocks 01** (polyhaven:coast_rocks_01) by Rob Tuytel, Rico Cilliers — CC0 https://polyhaven.com/license — https://polyhaven.com/a/coast_rocks_01 — res://assets/open_assets/polyhaven/coast_rocks_01 — 2026-12-30 — used for: compact craggy trailside rock clusters
+
+- **Dead Tree Trunk 02** (polyhaven:dead_tree_trunk_02) by Jenelle van Heerden, Rico Cilliers — CC0 https://polyhaven.com/license — https://polyhaven.com/a/dead_tree_trunk_02 — res://assets/open_assets/polyhaven/dead_tree_trunk_02 — 2026-12-30 — used for: broken tree trunks and forest stumps
+
+- **Dry Branches Medium 01** (polyhaven:dry_branches_medium_01) by Rico Cilliers — CC0 https://polyhaven.com/license — https://polyhaven.com/a/dry_branches_medium_01 — res://assets/open_assets/polyhaven/dry_branches_medium_01 — 2026-12-30 — used for: fallen storm branches and trailside twigs
+
+- **Bark Debris 01** (polyhaven:bark_debris_01) by Greg Zaal, Jenelle van Heerden — CC0 https://polyhaven.com/license — https://polyhaven.com/a/bark_debris_01 — res://assets/open_assets/polyhaven/bark_debris_01 — 2026-12-30 — used for: forest floor bark pieces and debris
+
+- **Dandelion 01** (polyhaven:dandelion_01) by Rob Tuytel, Rico Cilliers — CC0 https://polyhaven.com/license — https://polyhaven.com/a/dandelion_01 — res://assets/open_assets/polyhaven/dandelion_01 — 2026-12-30 — used for: wildflowers and mountain flower ground cover
+
+- **Fir Tree 01** (polyhaven:fir_tree_01) by Rob Tuytel, Rico Cilliers — CC0 https://polyhaven.com/license — https://polyhaven.com/a/fir_tree_01 — res://assets/open_assets/polyhaven/fir_tree_01 — 2026-12-30 — used for: high-detail alpine fir tree accent

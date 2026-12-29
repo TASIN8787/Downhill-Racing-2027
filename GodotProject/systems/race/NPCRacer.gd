@@ -13,40 +13,40 @@ static var ik_lod_scale: float = 1.0
 
 const RIDER_TRAITS: Array[Dictionary] = [
 	{
-		"archetype": "carver", "trait_label": "APEX CARVER", "base_spd": 21.4,
+		"archetype": "carver", "trait_label": "APEX CARVER", "base_spd": 32.8,
 		"corner_pen_mul": 0.62, "apex_mul": 1.28, "aggression": 0.45,
-		"jump_boost": 1.05, "sprint_bonus": 2.0, "sprint_cd_min": 5.5, "sprint_cd_max": 8.5,
-		"draft_bonus": 1.3, "late_boost": 0.4, "stun_resist": 0.90, "lean_mul": 1.20,
+		"jump_boost": 1.05, "sprint_bonus": 3.9, "sprint_cd_min": 4.4, "sprint_cd_max": 6.4,
+		"draft_bonus": 1.8, "late_boost": 0.7, "stun_resist": 0.90, "lean_mul": 1.20,
 	},
 	{
-		"archetype": "brawler", "trait_label": "BRAWLER", "base_spd": 21.0,
+		"archetype": "brawler", "trait_label": "BRAWLER", "base_spd": 32.2,
 		"corner_pen_mul": 0.85, "apex_mul": 0.95, "aggression": 1.30,
-		"jump_boost": 1.00, "sprint_bonus": 2.1, "sprint_cd_min": 5.2, "sprint_cd_max": 8.0,
-		"draft_bonus": 1.2, "late_boost": 0.5, "stun_resist": 0.75, "lean_mul": 1.05,
+		"jump_boost": 1.00, "sprint_bonus": 3.8, "sprint_cd_min": 4.2, "sprint_cd_max": 6.2,
+		"draft_bonus": 1.7, "late_boost": 0.8, "stun_resist": 0.75, "lean_mul": 1.05,
 	},
 	{
-		"archetype": "jumper", "trait_label": "AIR FREAK", "base_spd": 21.2,
+		"archetype": "jumper", "trait_label": "AIR FREAK", "base_spd": 32.6,
 		"corner_pen_mul": 0.82, "apex_mul": 1.00, "aggression": 0.60,
-		"jump_boost": 1.32, "sprint_bonus": 1.9, "sprint_cd_min": 5.6, "sprint_cd_max": 8.6,
-		"draft_bonus": 1.3, "late_boost": 0.6, "stun_resist": 0.95, "lean_mul": 1.12,
+		"jump_boost": 1.32, "sprint_bonus": 3.6, "sprint_cd_min": 4.6, "sprint_cd_max": 6.6,
+		"draft_bonus": 1.8, "late_boost": 0.9, "stun_resist": 0.95, "lean_mul": 1.12,
 	},
 	{
-		"archetype": "sprinter", "trait_label": "SPRINT QUEEN", "base_spd": 21.6,
+		"archetype": "sprinter", "trait_label": "SPRINT QUEEN", "base_spd": 33.8,
 		"corner_pen_mul": 0.80, "apex_mul": 1.05, "aggression": 0.70,
-		"jump_boost": 1.05, "sprint_bonus": 2.9, "sprint_cd_min": 4.2, "sprint_cd_max": 6.8,
-		"draft_bonus": 1.6, "late_boost": 0.6, "stun_resist": 0.92, "lean_mul": 1.08,
+		"jump_boost": 1.05, "sprint_bonus": 4.6, "sprint_cd_min": 3.8, "sprint_cd_max": 5.8,
+		"draft_bonus": 2.2, "late_boost": 0.9, "stun_resist": 0.92, "lean_mul": 1.08,
 	},
 	{
-		"archetype": "closer", "trait_label": "LATE CHARGER", "base_spd": 20.8,
+		"archetype": "closer", "trait_label": "LATE CHARGER", "base_spd": 31.8,
 		"corner_pen_mul": 0.78, "apex_mul": 1.08, "aggression": 0.80,
-		"jump_boost": 1.08, "sprint_bonus": 2.3, "sprint_cd_min": 4.8, "sprint_cd_max": 7.5,
-		"draft_bonus": 1.5, "late_boost": 1.4, "stun_resist": 0.85, "lean_mul": 1.10,
+		"jump_boost": 1.08, "sprint_bonus": 4.2, "sprint_cd_min": 4.0, "sprint_cd_max": 6.0,
+		"draft_bonus": 2.0, "late_boost": 2.0, "stun_resist": 0.85, "lean_mul": 1.10,
 	},
 	{
-		"archetype": "drifter", "trait_label": "WILDCARD DRIFTER", "base_spd": 21.1,
+		"archetype": "drifter", "trait_label": "WILDCARD DRIFTER", "base_spd": 32.4,
 		"corner_pen_mul": 0.70, "apex_mul": 1.15, "aggression": 0.95,
-		"jump_boost": 1.18, "sprint_bonus": 2.2, "sprint_cd_min": 4.8, "sprint_cd_max": 7.5,
-		"draft_bonus": 1.4, "late_boost": 0.7, "stun_resist": 0.88, "lean_mul": 1.25,
+		"jump_boost": 1.18, "sprint_bonus": 3.7, "sprint_cd_min": 4.2, "sprint_cd_max": 6.2,
+		"draft_bonus": 1.9, "late_boost": 1.0, "stun_resist": 0.88, "lean_mul": 1.25,
 	},
 ]
 
@@ -115,7 +115,9 @@ func setup(c_idx: int, b_idx: int, d_name: String, lane_m: float, base_spd: floa
 	archetype = String(_trait["archetype"])
 	trait_label = String(_trait["trait_label"])
 	_race_jitter = randf_range(-0.35, 0.45)
-	base_speed_mps = (float(_trait["base_spd"]) + _race_jitter) if base_spd <= 0.0 else maxf(base_spd, float(_trait["base_spd"]) - 0.35)
+	var b_stats: Dictionary = BikeStatsDB.get_bike(bike_idx)
+	var b_spd_bonus: float = (float(b_stats.get("flat_top_kmh", 108.0)) - 108.0) * 0.14
+	base_speed_mps = (float(_trait["base_spd"]) + b_spd_bonus + _race_jitter) if base_spd <= 0.0 else maxf(base_spd, float(_trait["base_spd"]) + b_spd_bonus - 0.35)
 	name = "NPC_" + char_slug
 
 	bike_pivot = Node3D.new()
@@ -141,7 +143,7 @@ func setup(c_idx: int, b_idx: int, d_name: String, lane_m: float, base_spd: floa
 	_apply_perf_flags(self)
 
 	_ray_g = PhysicsRayQueryParameters3D.new()
-	_ray_g.collision_mask = 1 | 2 | 4 # Include Layer 1 Road (ramp decks) + Layer 2 Terrain + Layer 4 Obstacles!
+	_ray_g.collision_mask = 1 | 2 # Layer 1 Road (includes ramp/bridge decks) + Layer 2 Terrain; ignore Layer 4 rails/obstacles!
 	_ray_g.hit_from_inside = true
 
 func _apply_perf_flags(root_node: Node) -> void:
@@ -254,6 +256,10 @@ func execute_attack_on_player(player_bike: DownhillBikePhysics, side_to_player: 
 	if rider_anim != null:
 		rider_anim.trigger_combat_attack(kind)
 	if player_bike != null and not player_bike.is_crashed:
+		var hb_chk: Dictionary = NPCRacerManager.check_strike_hitbox(global_transform, player_bike.global_transform, sgn, is_heavy)
+		if not bool(hb_chk.get("hit", false)):
+			_attack_cd = 0.55
+			return {"hit": false, "npc": display_name, "trait": trait_label, "kind": kind, "heavy": is_heavy}
 		var push_dir: Vector3 = global_transform.basis.x * sgn
 		push_dir.y = 0.0
 		if push_dir.length_squared() > 0.001:
@@ -357,25 +363,32 @@ func step_ai(delta: float, map_loader: MapLoader, player_bike: DownhillBikePhysi
 		var dp0: Vector3 = global_position - player_bike.global_position
 		player_dist = Vector2(dp0.x, dp0.z).length()
 
-	# Look ahead along track spline for apex cutting, lane guidance & hairpin braking
+	# 3-point curve lookahead (+2, +5, +10 waypoints) so AI anticipates C-turns, U-turns & 360° loops cleanly
 	var tgt_wi: int = mini(current_wp_idx + 2, wps.size() - 1)
-	var look_wi: int = mini(current_wp_idx + 6, wps.size() - 1)
+	var mid_wi: int = mini(current_wp_idx + 5, wps.size() - 1)
+	var look_wi: int = mini(current_wp_idx + 10, wps.size() - 1)
 	var cur_pose: Dictionary = map_loader.get_waypoint_pose(current_wp_idx)
 	var tgt_pose: Dictionary = map_loader.get_waypoint_pose(tgt_wi)
+	var mid_pose: Dictionary = map_loader.get_waypoint_pose(mid_wi)
 	var far_pose: Dictionary = map_loader.get_waypoint_pose(look_wi)
 
 	var half_w: float = float(tgt_pose.get("half_w", 6.5))
 	var t_fwd: Vector3 = tgt_pose["fwd"] as Vector3
 	t_fwd.y = 0.0
 	t_fwd = t_fwd.normalized() if t_fwd.length_squared() > 0.01 else Vector3.FORWARD
+	var m_fwd: Vector3 = mid_pose["fwd"] as Vector3
+	m_fwd.y = 0.0
+	m_fwd = m_fwd.normalized() if m_fwd.length_squared() > 0.01 else t_fwd
 	var f_fwd: Vector3 = far_pose["fwd"] as Vector3
 	f_fwd.y = 0.0
-	f_fwd = f_fwd.normalized() if f_fwd.length_squared() > 0.01 else t_fwd
+	f_fwd = f_fwd.normalized() if f_fwd.length_squared() > 0.01 else m_fwd
 	var t_rgt: Vector3 = t_fwd.cross(Vector3.UP).normalized()
 
-	# Smart apex cutting scaled by rider trait!
-	var turn_ang: float = absf(t_fwd.angle_to(f_fwd))
-	var turn_cross_y: float = t_fwd.cross(f_fwd).y
+	# Smart apex cutting scaled by rider trait using 3-point curvature anticipation!
+	var turn_ang_mid: float = absf(t_fwd.angle_to(m_fwd))
+	var turn_ang_far: float = absf(t_fwd.angle_to(f_fwd))
+	var turn_ang: float = maxf(turn_ang_mid, turn_ang_far * 0.85)
+	var turn_cross_y: float = t_fwd.cross(m_fwd).y if turn_ang_mid >= turn_ang_far * 0.7 else t_fwd.cross(f_fwd).y
 	var apex_shift: float = 0.0
 	if turn_ang > 0.09:
 		# turn_cross_y > 0 means turning left (-t_rgt), < 0 means turning right (+t_rgt)
@@ -413,30 +426,30 @@ func step_ai(delta: float, map_loader: MapLoader, player_bike: DownhillBikePhysi
 	var catchup_active: bool = false
 	if player_prog >= 0.0 and not is_finished:
 		var d_prog: float = progress_01 - player_prog
-		if d_prog < -0.012:
-			rubber_mult = 1.0 + clampf((-d_prog - 0.012) * 5.2, 0.0, 0.18)
-			catchup_active = (d_prog < -0.032)
-		elif d_prog <= 0.014:
+		if d_prog < -0.008:
+			rubber_mult = 1.0 + clampf((-d_prog - 0.008) * 6.5, 0.0, 0.22)
+			catchup_active = (d_prog < -0.024)
+		elif d_prog <= 0.012:
 			rubber_mult = 1.0
-		elif d_prog > 0.014:
-			rubber_mult = 1.0 - clampf((d_prog - 0.014) * 3.8, 0.0, 0.18)
+		elif d_prog > 0.012:
+			rubber_mult = 1.0 - clampf((d_prog - 0.012) * 3.8, 0.0, 0.14)
 
 	var launch_bonus: float = 1.2 if _launch_burst_t > 0.0 else 0.0
-	var sprint_bonus: float = float(_trait.get("sprint_bonus", 2.2)) if _sprint_timer > 0.0 else 0.0
-	var late_bonus: float = float(_trait.get("late_boost", 0.6)) * clampf((progress_01 - 0.45) / 0.45, 0.0, 1.0)
+	var sprint_bonus: float = float(_trait.get("sprint_bonus", 2.8)) if _sprint_timer > 0.0 else 0.0
+	var late_bonus: float = float(_trait.get("late_boost", 0.7)) * clampf((progress_01 - 0.45) / 0.45, 0.0, 1.0)
 	var land_bonus: float = 1.4 if _land_boost_t > 0.0 else 0.0
-	var corner_pen: float = clampf(turn_ang / 0.90, 0.0, 1.0) * 6.4 * float(_trait.get("corner_pen_mul", 0.80))
-	var desired_spd: float = (base_speed_mps + slope_s * 10.5 + sprint_bonus + launch_bonus + draft_bonus_live + late_bonus + land_bonus) * rubber_mult - corner_pen
+	var corner_pen: float = clampf(turn_ang / 0.90, 0.0, 1.0) * 5.6 * float(_trait.get("corner_pen_mul", 0.80))
+	var desired_spd: float = (base_speed_mps + slope_s * 16.5 + sprint_bonus + launch_bonus + draft_bonus_live + late_bonus + land_bonus) * rubber_mult - corner_pen
 	if catchup_active and stun_timer <= 0.0:
-		var pl_spd: float = player_bike.fwd_speed_mps if player_bike != null else 21.0
-		desired_spd = maxf(desired_spd, clampf(pl_spd + 1.6, 21.5, 27.0))
+		var pl_spd: float = player_bike.fwd_speed_mps if player_bike != null else 32.0
+		desired_spd = maxf(desired_spd, clampf(pl_spd + 2.5, 30.0, 40.2))
 	if stun_timer > 0.0:
 		desired_spd *= 0.48
 	if is_finished:
 		desired_spd = maxf(0.0, speed_mps - 4.0 * delta)
-	var spd_cap: float = 28.4 if catchup_active else 27.4
+	var spd_cap: float = 40.8 if catchup_active else 39.8
 	desired_spd = clampf(desired_spd, 6.5 if not is_finished else 0.0, spd_cap)
-	speed_mps = lerpf(speed_mps, desired_spd, 1.0 - exp(-4.2 * delta))
+	speed_mps = lerpf(speed_mps, desired_spd, 1.0 - exp(-4.6 * delta))
 
 	# Advance along XZ toward target_pt
 	var to_t: Vector3 = target_pt - global_position
@@ -445,7 +458,7 @@ func step_ai(delta: float, map_loader: MapLoader, player_bike: DownhillBikePhysi
 	var move_dir: Vector3 = to_t / maxf(dist_xz, 0.01)
 	var desired_yaw: float = atan2(-move_dir.x, -move_dir.z)
 	var dyaw: float = wrapf(desired_yaw - yaw_rad, -PI, PI)
-	yaw_rad = wrapf(yaw_rad + clampf(dyaw, -3.2 * delta, 3.2 * delta), -PI, PI)
+	yaw_rad = wrapf(yaw_rad + clampf(dyaw, -4.8 * delta, 4.8 * delta), -PI, PI)
 	var flat_fwd := Vector3(-sin(yaw_rad), 0.0, -cos(yaw_rad))
 	var next_p: Vector3 = global_position + flat_fwd * (speed_mps * delta)
 	var prev_gy: float = _ground_y_smooth if _has_ground_y else global_position.y
@@ -532,7 +545,7 @@ func step_ai(delta: float, map_loader: MapLoader, player_bike: DownhillBikePhysi
 			wobble_roll += signf(randf_range(-1.0, 1.0)) * deg_to_rad(14.0)
 			speed_mps *= 0.88
 			player_bike.apply_external_bump(-n_sep, 0.36, -signf(n_sep.dot(player_bike.global_transform.basis.x)) * 2.4, 0.90)
-		elif _attack_cd <= 0.0 and stun_timer <= 0.0 and not is_finished and not player_bike.is_crashed and player_dist < 2.65 and absf(diff_p.y) < 1.65:
+		elif _attack_cd <= 0.0 and stun_timer <= 0.0 and not is_finished and not player_bike.is_crashed and player_dist < 2.25 and absf(diff_p.y) < 1.65:
 			var rel_to_pl: Vector3 = player_bike.global_position - next_p
 			var fwd_diff: float = rel_to_pl.dot(flat_fwd)
 			if absf(fwd_diff) < 1.85:
@@ -540,8 +553,10 @@ func step_ai(delta: float, map_loader: MapLoader, player_bike: DownhillBikePhysi
 				var side_pl: float = signf(rel_to_pl.dot(npc_rgt))
 				if absf(side_pl) < 0.1:
 					side_pl = 1.0
-				var is_heavy: bool = (player_dist > 1.85) or (randf() < (0.60 if archetype == "brawler" else 0.38))
-				execute_attack_on_player(player_bike, side_pl, is_heavy)
+				var is_heavy: bool = (player_dist > 1.75) or (randf() < (0.60 if archetype == "brawler" else 0.38))
+				var atk_xf := Transform3D(Basis(Vector3.UP, yaw_rad), next_p)
+				if bool(NPCRacerManager.check_strike_hitbox(atk_xf, player_bike.global_transform, side_pl, is_heavy).get("hit", false)):
+					execute_attack_on_player(player_bike, side_pl, is_heavy)
 
 	var lean_mul: float = float(_trait.get("lean_mul", 1.10))
 	var target_roll: float = clampf(dyaw * 2.0 * lean_mul, -deg_to_rad(32.0), deg_to_rad(32.0)) + wobble_roll

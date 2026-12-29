@@ -17,8 +17,10 @@ signal bike_bumped(intensity: float, side_sign: float)
 signal hopped()
 signal out_of_bounds_recovered(reason: String)
 signal stunt_completed(stunt_name: String, points: int)
+signal water_splashed(depth_m: float, speed_mps: float)
 
 const LAYER_ROAD_TERRAIN_OBS: int = 1 | 2 | 4
+const LAYER_ROAD_TERRAIN: int = 1 | 2
 const LAYER_OBSTACLES: int = 4
 const R_WHEEL: float = 0.36
 const MAX_TRAVEL: float = 0.20
@@ -27,12 +29,23 @@ const GRAVITY_AIR: float = 18.2
 const GRAVITY_AIR_RISE: float = 15.2 # Velocity-based responsive MTB rise gravity (no moon bounce!)
 const GRAVITY_AIR_FALL: float = 21.5 # Crisp physical parabolic descent past apex!
 
-@export var pedal_accel_normal: float = 11.4
-@export var pedal_accel_sprint: float = 15.6
-@export var max_pedal_speed_flat: float = 17.5
-@export var max_sprint_speed_flat: float = 26.0
-@export var brake_decel_rear: float = 13.0
-@export var brake_decel_front: float = 17.5
+@export var pedal_accel_normal: float = 14.8
+@export var pedal_accel_sprint: float = 19.8
+@export var max_pedal_speed_flat: float = 30.0
+@export var max_sprint_speed_flat: float = 33.6
+@export var brake_decel_rear: float = 16.5
+@export var brake_decel_front: float = 22.0
+
+var bike_profile_idx: int = 0
+var bike_stats: Dictionary = {}
+var bike_aero_cda: float = 0.315
+var bike_grip_mul: float = 1.0
+var bike_susp_mul: float = 1.0
+var bike_air_ctrl: float = 1.0
+var bike_wet_res: float = 1.0
+var bike_snow_res: float = 1.0
+var hydroplane_01: float = 0.0
+var weather_drift_rad: float = 0.0
 
 var weather_system: WeatherSystem
 var map_loader: MapLoader = null
@@ -89,9 +102,20 @@ var stoppie_pitch_rad: float = 0.0
 var stoppie_sec: float = 0.0
 var air_spin_yaw_rad: float = 0.0
 var air_spin_accum_deg: float = 0.0
+var _air_spin_rate_rad_s: float = 0.0
 var air_flip_pitch_rad: float = 0.0
 var air_flip_accum_deg: float = 0.0
+var _air_flip_rate_rad_s: float = 0.0
+var _last_flip_dir: float = 1.0
 var active_air_stunt: String = ""
+var water_submerge_depth: float = 0.0
+var _water_splash_cd: float = 0.0
+var _prev_in_pothole: bool = false
+var _pothole_pop_cd: float = 0.0
+var _pothole_dip_impulse: float = 0.0
+var in_river_now: bool = false
+var pothole_jumps_count: int = 0
+var last_obstacle_kind: String = ""
 var _special_alt: bool = false
 var _special_prev: bool = false
 var _off_track_timer: float = 0.0
@@ -119,7 +143,26 @@ var hop_charge: float = 0.0
 var is_manual: bool = false
 var is_airborne: bool = false
 var airtime_sec: float = 0.0
-var current_grip: Dictionary = {"traction": 1.0, "lateral_grip": 1.05, "braking": 1.0, "rolling_drag": 0.018, "vfx_kind": "dry_dust"}
+var current_grip: Dictionary = {"traction": 1.0, "lateral_grip": 1.05, "braking": 1.0, "rolling_drag": 0.018, "vfx_kind": "dry_dust", "tire_state_label": "DRY GRIP"}
+
+func apply_bike_profile(idx: int) -> void:
+	bike_profile_idx = posmod(idx, BikeStatsDB.get_count())
+	bike_stats = BikeStatsDB.get_bike(bike_profile_idx)
+	mass = float(bike_stats.get("mass_kg", 90.0))
+	bike_aero_cda = float(bike_stats.get("cda", 0.315))
+	var acc_m: float = float(bike_stats.get("pedal_accel_mul", 1.0))
+	pedal_accel_normal = 13.8 * acc_m
+	pedal_accel_sprint = 18.6 * acc_m
+	max_pedal_speed_flat = float(bike_stats.get("flat_top_speed_mps", 30.0))
+	max_sprint_speed_flat = max_pedal_speed_flat * 1.12
+	var brk_m: float = float(bike_stats.get("brake_mul", 1.0))
+	brake_decel_front = 22.0 * brk_m
+	brake_decel_rear = 16.5 * brk_m
+	bike_grip_mul = float(bike_stats.get("grip_mul", 1.0))
+	bike_susp_mul = float(bike_stats.get("susp_mul", 1.0))
+	bike_air_ctrl = float(bike_stats.get("air_ctrl", 1.0))
+	bike_wet_res = float(bike_stats.get("wet_res", 1.0))
+	bike_snow_res = float(bike_stats.get("snow_res", 1.0))
 var current_slip_norm: float = 0.0
 
 var _was_airborne: bool = false
@@ -146,6 +189,7 @@ var _ray_obs: PhysicsRayQueryParameters3D
 var _ray_guard: PhysicsRayQueryParameters3D
 var _shape_sweep: PhysicsShapeQueryParameters3D
 var _sweep_capsule: CapsuleShape3D
+var _sweep_box: BoxShape3D
 
 func _ready() -> void:
 	mass = 90.0
@@ -211,11 +255,11 @@ func _ready() -> void:
 
 	var excl: Array[RID] = [get_rid()]
 	_ray_f = PhysicsRayQueryParameters3D.new()
-	_ray_f.collision_mask = LAYER_ROAD_TERRAIN_OBS
+	_ray_f.collision_mask = LAYER_ROAD_TERRAIN
 	_ray_f.exclude = excl
 	_ray_f.hit_from_inside = true
 	_ray_r = PhysicsRayQueryParameters3D.new()
-	_ray_r.collision_mask = LAYER_ROAD_TERRAIN_OBS
+	_ray_r.collision_mask = LAYER_ROAD_TERRAIN
 	_ray_r.exclude = excl
 	_ray_r.hit_from_inside = true
 	_ray_obs = PhysicsRayQueryParameters3D.new()
@@ -223,18 +267,20 @@ func _ready() -> void:
 	_ray_obs.exclude = excl
 	_ray_obs.hit_from_inside = false
 	_ray_guard = PhysicsRayQueryParameters3D.new()
-	_ray_guard.collision_mask = LAYER_ROAD_TERRAIN_OBS
+	_ray_guard.collision_mask = LAYER_ROAD_TERRAIN
 	_ray_guard.exclude = excl
 	_ray_guard.hit_from_inside = true
 
 	_sweep_capsule = CapsuleShape3D.new()
 	_sweep_capsule.radius = 0.34
 	_sweep_capsule.height = 1.18
+	_sweep_box = BoxShape3D.new()
+	_sweep_box.size = Vector3(0.56, 1.02, 1.60)
 	_shape_sweep = PhysicsShapeQueryParameters3D.new()
-	_shape_sweep.shape = _sweep_capsule
+	_shape_sweep.shape = _sweep_box
 	_shape_sweep.collision_mask = LAYER_OBSTACLES
 	_shape_sweep.exclude = excl
-	_shape_sweep.margin = 0.01
+	_shape_sweep.margin = 0.015
 
 	freeze = true
 	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
@@ -272,9 +318,13 @@ func set_world_loading(loading: bool) -> void:
 		stoppie_sec = 0.0
 		air_spin_yaw_rad = 0.0
 		air_spin_accum_deg = 0.0
+		_air_spin_rate_rad_s = 0.0
 		air_flip_pitch_rad = 0.0
 		air_flip_accum_deg = 0.0
+		_air_flip_rate_rad_s = 0.0
 		active_air_stunt = ""
+		water_submerge_depth = 0.0
+		_water_splash_cd = 0.0
 		_off_track_timer = 0.0
 		_no_ground_time = 0.0
 		instability = 0.0
@@ -304,16 +354,19 @@ func _read_input() -> Dictionary:
 	var handbrake_btn: bool = Input.is_action_pressed("handbrake_drift")
 	var wheelie_btn: bool = Input.is_action_pressed("trick_wheelie")
 	var stoppie_btn: bool = Input.is_action_pressed("trick_stoppie")
+	var spin_l: float = Input.get_action_strength("trick_spin_left")
+	var spin_r: float = Input.get_action_strength("trick_spin_right")
 	var special_btn: bool = Input.is_action_pressed("stunt_special")
 	return {
 		"throttle": thr,
 		"brake_rear": brk_r,
 		"brake_front": brk_f,
 		"steer": str_l - str_r,
+		"spin": spin_l - spin_r,
 		"sprint": Input.is_action_pressed("sprint_tuck") or ui_sprint_active,
 		"hop_held": Input.is_action_pressed("jump_hop"),
 		"whip": whip_btn,
-		"manual": wheelie_btn or (whip_btn and thr > 0.2 and not is_airborne),
+		"manual": wheelie_btn,
 		"handbrake": handbrake_btn,
 		"wheelie": wheelie_btn,
 		"stoppie": stoppie_btn,
@@ -380,9 +433,14 @@ func reset_at(xform: Transform3D) -> void:
 	stoppie_sec = 0.0
 	air_spin_yaw_rad = 0.0
 	air_spin_accum_deg = 0.0
+	_air_spin_rate_rad_s = 0.0
 	air_flip_pitch_rad = 0.0
 	air_flip_accum_deg = 0.0
+	_air_flip_rate_rad_s = 0.0
+	_last_flip_dir = 1.0
 	active_air_stunt = ""
+	water_submerge_depth = 0.0
+	_water_splash_cd = 0.0
 	_special_prev = false
 	_off_track_timer = 0.0
 	_last_safe_wp_idx = 4
@@ -484,6 +542,8 @@ func _physics_process(delta: float) -> void:
 		_crash_cooldown -= delta
 	if _obs_hit_cd > 0.0:
 		_obs_hit_cd -= delta
+	if _water_splash_cd > 0.0:
+		_water_splash_cd -= delta
 	instability = maxf(0.0, instability - 0.55 * delta)
 	if combo_timer > 0.0:
 		combo_timer -= delta
@@ -526,6 +586,7 @@ func _physics_process(delta: float) -> void:
 	var b_rear: float = clampf(float(inp.get("brake_rear", 0.0)), 0.0, 1.0)
 	var b_front: float = clampf(float(inp.get("brake_front", 0.0)), 0.0, 1.0)
 	var steer_in: float = clampf(float(inp.get("steer", 0.0)), -1.0, 1.0)
+	var spin_in: float = clampf(float(inp.get("spin", 0.0)), -1.0, 1.0)
 	var sprint: bool = bool(inp.get("sprint", false))
 	var hop_held: bool = bool(inp.get("hop_held", false))
 	var whip_in: bool = bool(inp.get("whip", false))
@@ -539,10 +600,32 @@ func _physics_process(delta: float) -> void:
 	is_manual = (not is_airborne) and (bool(inp.get("manual", false)) or wheelie_in) and fwd_speed_mps > 3.2 and not stoppie_in
 	is_stoppie = (not is_airborne) and stoppie_in and fwd_speed_mps > 4.0
 
-	var trac: float = float(current_grip.get("traction", 1.0))
-	var lat_grip: float = float(current_grip.get("lateral_grip", 1.05))
-	var brk_mul: float = float(current_grip.get("braking", 1.0))
-	var roll_drag: float = float(current_grip.get("rolling_drag", 0.018))
+	var raw_trac: float = float(current_grip.get("traction", 1.0))
+	var raw_lat: float = float(current_grip.get("lateral_grip", 1.05))
+	var raw_brk: float = float(current_grip.get("braking", 1.0))
+	var raw_drag: float = float(current_grip.get("rolling_drag", 0.018))
+	var wet_i: float = float(current_grip.get("wetness", 0.0))
+	var snow_i: float = float(current_grip.get("snow_cover", 0.0))
+	var rain_i: float = float(current_grip.get("rain_intensity", 0.0))
+	var snow_drag_mul: float = float(current_grip.get("snow_drag_mul", 1.0))
+	var hydro_onset: float = float(current_grip.get("hydroplane_onset_mps", 999.0)) * bike_wet_res
+	var hydro_sev: float = float(current_grip.get("hydroplane_severity", 0.0))
+	# Modulate weather grip losses by bike tire compound (wet_res / snow_res)!
+	var wet_bonus: float = clampf(1.0 + (bike_wet_res - 1.0) * wet_i, 0.90, 1.28)
+	var snow_bonus: float = clampf(1.0 + (bike_snow_res - 1.0) * snow_i, 0.90, 1.32)
+	var trac: float = clampf(raw_trac * bike_grip_mul * wet_bonus * snow_bonus, 0.30, 1.28)
+	var lat_grip: float = clampf(raw_lat * bike_grip_mul * wet_bonus * snow_bonus, 0.28, 1.30)
+	var brk_mul: float = clampf(raw_brk * wet_bonus * snow_bonus, 0.30, 1.26)
+	var roll_drag: float = raw_drag * (snow_drag_mul / maxf(0.85, bike_snow_res) if snow_i >= 0.20 else 1.0)
+	# Heavy-rain speed-dependent HYDROPLANING physics!
+	if (not is_airborne) and rain_i >= 0.25 and fwd_speed_mps > hydro_onset:
+		hydroplane_01 = clampf(((fwd_speed_mps - hydro_onset) / 14.0) * maxf(0.55, hydro_sev), 0.0, 0.68)
+		lat_grip *= (1.0 - hydroplane_01 * 0.42)
+		brk_mul *= (1.0 - hydroplane_01 * 0.38)
+		if absf(steer_in) > 0.35:
+			instability = clampf(instability + hydroplane_01 * 0.48 * delta, 0.0, 1.4)
+	else:
+		hydroplane_01 = lerpf(hydroplane_01, 0.0, 1.0 - exp(-8.0 * delta))
 
 	# 1. Steering angle & rotational inertia yaw rate (A/+1 = Left -> +yaw_rate -> +visual_roll = LEAN LEFT!)
 	var speed_t: float = clampf(fwd_speed_mps / 22.0, 0.0, 1.0)
@@ -558,25 +641,99 @@ func _physics_process(delta: float) -> void:
 	elif b_rear > 0.35 and fwd_speed_mps > 3.0:
 		turn_auth *= 1.32 # progressive rear-brake oversteer drift carve!
 	var steer_scale: float = clampf(0.28 + fwd_speed_mps / 4.2, 0.28, 1.0)
-	var target_yaw_rate: float = (0.0 if is_airborne else steer_in * turn_auth * steer_scale)
-	yaw_rate_rad_s = lerpf(yaw_rate_rad_s, target_yaw_rate, 1.0 - exp(-10.5 * delta))
-	yaw_rad += yaw_rate_rad_s * delta
+	if is_airborne:
+		# Mid-air separation: A/D/L-Stick X applies ONLY subtle aerodynamic air-steer (never spins/whips!)
+		yaw_rate_rad_s = lerpf(yaw_rate_rad_s, steer_in * 0.36, 1.0 - exp(-10.0 * delta))
+		yaw_rad += steer_in * 0.36 * delta
+	else:
+		var target_yaw_rate: float = steer_in * turn_auth * steer_scale
+		yaw_rate_rad_s = lerpf(yaw_rate_rad_s, target_yaw_rate, 1.0 - exp(-10.5 * delta))
+		yaw_rad += yaw_rate_rad_s * delta
 	lat_accel_mps2 = fwd_speed_mps * yaw_rate_rad_s # + = left turn centripetal accel
-	var drift_tgt: float = (-steer_in * deg_to_rad(25.0)) if (is_handbraking and fwd_speed_mps > 3.0) else 0.0
+	var w_drift_tgt: float = 0.0
+	if (not is_airborne) and fwd_speed_mps > 6.0 and absf(steer_in) > 0.25:
+		if snow_i >= 0.35:
+			w_drift_tgt = -steer_in * deg_to_rad(14.0) * clampf(snow_i, 0.35, 1.0) / maxf(0.85, bike_snow_res)
+		elif hydroplane_01 > 0.08:
+			w_drift_tgt = -steer_in * deg_to_rad(18.0) * hydroplane_01
+		elif rain_i >= 0.25:
+			w_drift_tgt = -steer_in * deg_to_rad(8.0) * rain_i / maxf(0.85, bike_wet_res)
+	weather_drift_rad = lerpf(weather_drift_rad, w_drift_tgt, 1.0 - exp(-7.5 * delta))
+	var drift_tgt: float = (-steer_in * deg_to_rad(25.0)) if (is_handbraking and fwd_speed_mps > 3.0) else weather_drift_rad
 	drift_slip_rad = lerpf(drift_slip_rad, drift_tgt, 1.0 - exp(-9.5 * delta))
 
 	var flat_fwd := Vector3(-sin(yaw_rad), 0.0, -cos(yaw_rad))
 	var pos: Vector3 = _sim_pos if _use_sim_pos else global_position
 
+	# 2a. Hydrodynamic water depth query (flowing river heavy drag, pothole dip/jump/splash, deep-lake recovery)
+	if _pothole_pop_cd > 0.0:
+		_pothole_pop_cd -= delta
+	var prev_w_depth: float = water_submerge_depth
+	var w_depth: float = map_loader.get_water_depth_at(pos) if (map_loader != null and map_loader.has_method("get_water_depth_at")) else 0.0
+	water_submerge_depth = w_depth
+	if w_depth > 0.92:
+		_recover_active_to_waypoint("deep_water_submerged")
+		return
+	var ph_info: Dictionary = map_loader.get_pothole_interaction_at(pos) if (map_loader != null and map_loader.has_method("get_pothole_interaction_at")) else {"in_pothole": false, "r_norm": 1.0, "depth_m": 0.0}
+	var in_ph: bool = bool(ph_info.get("in_pothole", false))
+	var ph_r: float = float(ph_info.get("r_norm", 1.0))
+	in_river_now = (w_depth >= 0.22 and w_depth <= 0.58 and not in_ph)
+	if in_ph and not is_airborne:
+		# Pothole entry/basin dip + water splash!
+		if not _prev_in_pothole:
+			front_comp_vel += clampf(fwd_speed_mps * 0.11, 0.8, 2.2)
+			rear_comp_vel += clampf(fwd_speed_mps * 0.09, 0.6, 1.8)
+			_pothole_dip_impulse = 0.14
+			if fwd_speed_mps > 2.5 and _water_splash_cd <= 0.0:
+				_water_splash_cd = 0.22
+				emit_signal("water_splashed", 0.18, fwd_speed_mps)
+		# Exit-lip upward kick / mini-jump when blasting across pothole lip!
+		if ph_r >= 0.56 and _pothole_pop_cd <= 0.0 and fwd_speed_mps > 7.5:
+			_pothole_pop_cd = 0.65
+			vert_vel = maxf(vert_vel, clampf(fwd_speed_mps * 0.14, 1.8, 4.0))
+			is_airborne = true
+			pitch_vel -= 0.85
+			pothole_jumps_count += 1
+			emit_signal("water_splashed", 0.24, fwd_speed_mps)
+	elif _prev_in_pothole and not in_ph and not is_airborne and _pothole_pop_cd <= 0.0 and fwd_speed_mps > 7.5:
+		_pothole_pop_cd = 0.65
+		vert_vel = maxf(vert_vel, clampf(fwd_speed_mps * 0.135, 1.7, 3.8))
+		is_airborne = true
+		pitch_vel -= 0.80
+		pothole_jumps_count += 1
+		emit_signal("water_splashed", 0.22, fwd_speed_mps)
+	_prev_in_pothole = in_ph
+	_pothole_dip_impulse = lerpf(_pothole_dip_impulse, 0.0, 1.0 - exp(-10.0 * delta))
+
+	var f_water: float = 0.0
+	if w_depth > 0.04:
+		if in_river_now:
+			trac *= 0.66
+			f_water = 0.5 * 145.0 * fwd_speed_mps * fwd_speed_mps * clampf(w_depth / 0.34, 0.45, 1.25)
+			front_comp_vel *= exp(-4.0 * delta)
+			rear_comp_vel *= exp(-4.0 * delta)
+		elif w_depth <= 0.44:
+			trac *= 0.78
+			f_water = 0.5 * 72.0 * fwd_speed_mps * fwd_speed_mps * clampf(w_depth / 0.40, 0.15, 1.0)
+		else:
+			trac *= 0.52
+			f_water = 0.5 * 175.0 * fwd_speed_mps * fwd_speed_mps
+			front_comp_vel *= exp(-6.0 * delta)
+			rear_comp_vel *= exp(-6.0 * delta)
+		if (prev_w_depth <= 0.04 or _water_splash_cd <= 0.0) and fwd_speed_mps > 2.0:
+			_water_splash_cd = 0.22
+			emit_signal("water_splashed", w_depth, fwd_speed_mps)
+
 	# 2. Dual-axle ground probe directly beneath front (+0.64m) & rear (-0.64m) axles
 	var space := get_world_3d().direct_space_state
 	var probe_down_y: float = -48.0 if is_airborne else -7.5
+	var probe_up_y: float = 3.5 if is_airborne else 2.2
 	var f_xy: Vector3 = pos + flat_fwd * 0.64
 	var r_xy: Vector3 = pos - flat_fwd * 0.64
-	_ray_f.from = Vector3(f_xy.x, pos.y + 4.5, f_xy.z)
+	_ray_f.from = Vector3(f_xy.x, pos.y + probe_up_y, f_xy.z)
 	_ray_f.to = Vector3(f_xy.x, pos.y + probe_down_y, f_xy.z)
 	var hf := space.intersect_ray(_ray_f)
-	_ray_r.from = Vector3(r_xy.x, pos.y + 4.5, r_xy.z)
+	_ray_r.from = Vector3(r_xy.x, pos.y + probe_up_y, r_xy.z)
 	_ray_r.to = Vector3(r_xy.x, pos.y + probe_down_y, r_xy.z)
 	var hr := space.intersect_ray(_ray_r)
 
@@ -633,14 +790,18 @@ func _physics_process(delta: float) -> void:
 	var f_brake: float = 0.0
 	var f_grav: float = mass * 9.81 * slope_sin
 	var f_roll: float = 0.0
-	var cda: float = 0.31 if is_sprinting else (0.34 if (not is_pedaling and slope_sin > 0.06) else (0.42 if want_stand else 0.50))
+	var aero_scale: float = bike_aero_cda / 0.315
+	var dh_tuck: float = clampf((slope_sin - 0.04) / 0.16, 0.0, 1.0)
+	var cda: float = (lerpf(0.20, 0.122, dh_tuck) if is_sprinting else (lerpf(0.24, 0.138, dh_tuck) if (not is_pedaling and slope_sin > 0.05) else (0.36 if want_stand else lerpf(0.32, 0.162, dh_tuck)))) * aero_scale
 	var f_aero: float = 0.5 * 1.225 * cda * fwd_speed_mps * fwd_speed_mps
+	var f_hydro: float = 0.5 * 0.42 * hydroplane_01 * fwd_speed_mps * fwd_speed_mps if hydroplane_01 > 0.01 else 0.0
 
 	if not is_airborne:
-		var p_max: float = max_sprint_speed_flat if is_sprinting else max_pedal_speed_flat
+		var p_max: float = maxf(12.0, (max_sprint_speed_flat if is_sprinting else max_pedal_speed_flat) + minf(0.0, slope_sin) * 42.0)
 		if is_pedaling:
 			var base_thrust: float = (pedal_accel_sprint * 1.38 if is_sprinting else (pedal_accel_sprint if want_stand else pedal_accel_normal)) * mass
-			var spinout_taper: float = clampf(1.0 - maxf(0.0, fwd_speed_mps - p_max) / 11.5, 0.14 if is_sprinting else 0.08, 1.0)
+			# Pedal drive tapers smoothly to 0 at bike's own flat-line top speed (gravity can push far beyond it!)
+			var spinout_taper: float = clampf(1.0 - maxf(0.0, fwd_speed_mps - (p_max - 4.0)) / 4.0, 0.0, 1.0)
 			var cadence_pulse: float = 1.0 + 0.08 * sin(crank_rad * 2.0) * pedaling_weight
 			f_drive = maxf(throttle, 1.0 if is_sprinting else 0.0) * base_thrust * trac * spinout_taper * cadence_pulse
 		# Longitudinal weight transfer from previous tick accel & slope
@@ -653,73 +814,98 @@ func _physics_process(delta: float) -> void:
 		f_brake = f_brk_front + f_brk_rear + f_brk_hb
 		f_roll = mass * 9.81 * cos(pitch_rad) * (roll_drag * 1.15) * clampf(fwd_speed_mps / 0.8, 0.0, 1.0)
 
-	var net_accel: float = (f_drive + f_grav - f_brake - f_roll - f_aero) / mass
+	var net_accel: float = (f_drive + f_grav - f_brake - f_roll - f_aero - f_water - f_hydro) / mass
 	if is_airborne:
-		net_accel = -f_aero / mass
+		net_accel = (-f_aero - f_water) / mass
 	long_accel_mps2 = lerpf(long_accel_mps2, net_accel, 1.0 - exp(-10.0 * delta))
-	var max_spd_cap: float = 30.5 if is_sprinting else 25.0
-	fwd_speed_mps = clampf(fwd_speed_mps + net_accel * delta, 0.0, max_spd_cap)
+	# UNCAPPED speed! Bounded strictly by real physics (gravity, slope, aero drag, water/snow drag).
+	# Only a non-gameplay numerical explosion guard (110.0 m/s = 396 km/h) remains.
+	if w_depth > 0.44 and fwd_speed_mps > 4.2:
+		fwd_speed_mps = clampf(fwd_speed_mps + net_accel * delta, 4.2, 110.0)
+	else:
+		fwd_speed_mps = clampf(fwd_speed_mps + net_accel * delta, 0.0, 110.0)
 
-	# 4. Full-speed Capsule Obstacle Collision Sweep (trees, rocks, podium, fences!)
+	# 4. Oriented Full-Footprint Bike Obstacle Sweep (front wheel, handlebars & rear wheel accurate contact!)
 	var move_vec: Vector3 = flat_fwd * (fwd_speed_mps * delta)
 	if move_vec.length_squared() > 1e-8:
-		var sweep_xf := Transform3D(Basis.IDENTITY, pos + Vector3(0.0, 0.72, 0.0))
+		var bike_basis := Basis(Vector3.UP, yaw_rad)
+		var sweep_xf := Transform3D(bike_basis, pos + Vector3(0.0, 0.74, 0.0))
 		_shape_sweep.transform = sweep_xf
 		_shape_sweep.motion = move_vec
 		var cast_res: PackedFloat32Array = space.cast_motion(_shape_sweep)
 		var safe_frac: float = cast_res[0] if cast_res.size() >= 2 else 1.0
 		if safe_frac < 0.999:
-			var hit_xf := Transform3D(Basis.IDENTITY, sweep_xf.origin + move_vec * cast_res[1])
+			var hit_xf := Transform3D(bike_basis, sweep_xf.origin + move_vec * cast_res[1])
 			_shape_sweep.transform = hit_xf
 			_shape_sweep.motion = Vector3.ZERO
 			var rest: Dictionary = space.get_rest_info(_shape_sweep)
 			var n_obs: Vector3 = (rest.get("normal", -flat_fwd) as Vector3) if not rest.is_empty() else -flat_fwd
 			var hit_obj: Object = instance_from_id(int(rest.get("collider_id", 0))) if not rest.is_empty() else null
+			var obs_kind: String = String(hit_obj.get_meta("obstacle_kind", "")) if (hit_obj != null and hit_obj.has_meta("obstacle_kind")) else ""
 			var is_soft_rail: bool = (hit_obj != null and hit_obj.has_meta("guardrail_type") and String(hit_obj.get_meta("guardrail_type")) == "soft")
+			var is_hard_rail: bool = (hit_obj != null and hit_obj.has_meta("guardrail_type") and String(hit_obj.get_meta("guardrail_type")) == "hard")
+			var is_soft_pad: bool = (obs_kind == "soft_pad")
+			var is_knockable: bool = (obs_kind == "knockable")
+			var is_soft_like: bool = is_soft_rail or is_soft_pad
+			last_obstacle_kind = obs_kind if not obs_kind.is_empty() else ("soft_rail" if is_soft_rail else ("hard_rail" if is_hard_rail else "solid"))
 			n_obs.y = 0.0
 			if n_obs.length_squared() < 0.01:
 				n_obs = -flat_fwd
 			else:
 				n_obs = n_obs.normalized()
 			var v_into: float = maxf(0.0, (flat_fwd * fwd_speed_mps).dot(-n_obs))
-			var hard_thr: float = 5.2 if (absf(visual_roll_rad) > deg_to_rad(18.0) or instability > 0.45) else 7.4
-			var soft_thr: float = 12.5 if instability > 0.45 else 16.5
-			var crash_thr: float = soft_thr if is_soft_rail else hard_thr
-			if _crash_cooldown <= 0.0 and v_into > crash_thr:
-				pos += move_vec * maxf(0.0, safe_frac - 0.02)
-				global_position = pos
-				trigger_crash(fwd_speed_mps)
-				return
-			# Advance to contact, re-sweep tangent slide (soft B-net/tape gives gentler deflection!)
-			pos += move_vec * maxf(0.0, safe_frac - 0.02)
-			var rem: Vector3 = move_vec * (1.0 - safe_frac)
-			var slide_damp: float = 0.88 if is_soft_rail else 0.75
-			var slide: Vector3 = (rem - n_obs * rem.dot(n_obs)) * slide_damp
-			if slide.length_squared() > 1e-8:
-				_shape_sweep.transform = Transform3D(Basis.IDENTITY, pos + Vector3(0.0, 0.72, 0.0))
-				_shape_sweep.motion = slide
-				var s_res: PackedFloat32Array = space.cast_motion(_shape_sweep)
-				var s_frac: float = s_res[0] if s_res.size() >= 2 else 1.0
-				pos += slide * maxf(0.0, s_frac - 0.02)
-			var abs_frac: float = clampf(v_into / 18.0, 0.08, 0.42) if is_soft_rail else clampf(v_into / 9.5, 0.15, 0.92)
-			fwd_speed_mps *= (1.0 - abs_frac)
-			front_comp_vel += v_into * (0.22 if is_soft_rail else 0.45)
-			var obs_side: float = signf(flat_fwd.cross(n_obs).y)
-			steer_rad += obs_side * clampf(v_into * (0.024 if is_soft_rail else 0.018), 0.0, 0.12)
-			roll_vel += obs_side * clampf(v_into * (0.28 if is_soft_rail else 0.55), 0.6, 4.2)
-			instability = clampf(instability + (clampf(v_into * 0.05, 0.08, 0.35) if is_soft_rail else clampf(v_into * 0.095, 0.18, 0.65)), 0.0, 1.4)
-			if instability >= 1.0 and fwd_speed_mps > 4.5 and _crash_cooldown <= 0.0 and not _use_external_input:
-				global_position = pos
-				trigger_crash(fwd_speed_mps)
-				return
-			if v_into > 1.2 and _obs_hit_cd <= 0.0:
-				_obs_hit_cd = 0.18
-				emit_signal("obstacle_collided", v_into, is_soft_rail, obs_side)
+			if is_knockable:
+				# Knockable light props (cones, boundary stakes, course poles, warning signs): NEVER crash!
+				pos += move_vec * 0.96
+				fwd_speed_mps *= 0.93
+				var kn_side: float = signf(flat_fwd.cross(n_obs).y)
+				steer_rad += kn_side * clampf(v_into * 0.008, 0.0, 0.06)
+				roll_vel += kn_side * clampf(v_into * 0.10, 0.2, 1.2)
+				instability = clampf(instability + 0.08, 0.0, 1.4)
+				if v_into > 0.8 and _obs_hit_cd <= 0.0:
+					_obs_hit_cd = 0.16
+					emit_signal("obstacle_collided", minf(v_into, 4.5), true, kn_side)
+			else:
+				var base_hard_thr: float = 9.5 if is_hard_rail else (8.5 if (obs_kind == "ramp_wall" or obs_kind == "prop") else (6.8 if (obs_kind == "tree" or obs_kind == "rock" or obs_kind == "concrete_barrier" or obs_kind == "vehicle" or obs_kind == "building") else 7.4))
+				var hard_thr: float = (base_hard_thr - 1.8) if (absf(visual_roll_rad) > deg_to_rad(18.0) or instability > 0.45) else base_hard_thr
+				var soft_thr: float = 18.5 if is_soft_pad else (12.5 if instability > 0.45 else 16.5)
+				var crash_thr: float = soft_thr if is_soft_like else hard_thr
+				if _crash_cooldown <= 0.0 and v_into > crash_thr:
+					pos += move_vec * maxf(0.0, safe_frac - 0.015)
+					global_position = pos
+					trigger_crash(fwd_speed_mps)
+					return
+				# Advance to exact contact, re-sweep tangent slide along surface normal!
+				pos += move_vec * maxf(0.0, safe_frac - 0.015)
+				var rem: Vector3 = move_vec * (1.0 - safe_frac)
+				var slide_damp: float = 0.92 if is_soft_pad else (0.90 if is_soft_rail else (0.84 if is_hard_rail else 0.72))
+				var slide: Vector3 = (rem - n_obs * rem.dot(n_obs)) * slide_damp
+				if slide.length_squared() > 1e-8:
+					_shape_sweep.transform = Transform3D(bike_basis, pos + Vector3(0.0, 0.74, 0.0))
+					_shape_sweep.motion = slide
+					var s_res: PackedFloat32Array = space.cast_motion(_shape_sweep)
+					var s_frac: float = s_res[0] if s_res.size() >= 2 else 1.0
+					pos += slide * maxf(0.0, s_frac - 0.015)
+				var abs_frac: float = clampf(v_into / 20.0, 0.10, 0.34) if is_soft_pad else (clampf(v_into / 18.0, 0.08, 0.42) if is_soft_rail else (clampf(v_into / 12.0, 0.12, 0.65) if is_hard_rail else clampf(v_into / 8.8, 0.18, 0.94)))
+				fwd_speed_mps *= (1.0 - abs_frac)
+				front_comp_vel += v_into * (0.16 if is_soft_pad else (0.20 if is_soft_rail else (0.35 if is_hard_rail else 0.52)))
+				var obs_side: float = signf(flat_fwd.cross(n_obs).y)
+				steer_rad += obs_side * clampf(v_into * (0.022 if is_soft_like else 0.018), 0.0, 0.12)
+				roll_vel += obs_side * clampf(v_into * (0.22 if is_soft_pad else (0.26 if is_soft_rail else 0.58)), 0.5, 4.4)
+				instability = clampf(instability + (clampf(v_into * 0.035, 0.05, 0.24) if is_soft_pad else (clampf(v_into * 0.045, 0.06, 0.32) if is_soft_rail else clampf(v_into * 0.095, 0.16, 0.65))), 0.0, 1.4)
+				if instability >= 1.0 and fwd_speed_mps > 4.5 and _crash_cooldown <= 0.0 and not _use_external_input:
+					global_position = pos
+					trigger_crash(fwd_speed_mps)
+					return
+				if v_into > 1.2 and _obs_hit_cd <= 0.0:
+					_obs_hit_cd = 0.18
+					emit_signal("obstacle_collided", v_into, is_soft_like, obs_side)
 		else:
 			pos += move_vec
 
-	# Low-speed depenetration guard against starting/turning flush against solid obstacles
-	_shape_sweep.transform = Transform3D(Basis.IDENTITY, pos + Vector3(0.0, 0.72, 0.0))
+	# Low-speed depenetration guard using oriented full-footprint sweep box (matches motion sweep!)
+	var bike_basis_dp := Basis(Vector3.UP, yaw_rad)
+	_shape_sweep.transform = Transform3D(bike_basis_dp, pos + Vector3(0.0, 0.74, 0.0))
 	_shape_sweep.motion = Vector3.ZERO
 	var depen: Dictionary = space.get_rest_info(_shape_sweep)
 	if not depen.is_empty():
@@ -729,33 +915,48 @@ func _physics_process(delta: float) -> void:
 			dn = dn.normalized()
 			var cp: Vector3 = depen.get("point", pos) as Vector3
 			var rad_dist: float = Vector2(cp.x - pos.x, cp.z - pos.z).length()
-			var pen_depth: float = clampf(_sweep_capsule.radius - rad_dist, 0.01, 0.08)
+			var box_half_w: float = (_sweep_box.size.x * 0.5) if _sweep_box != null else 0.28
+			var pen_depth: float = clampf(box_half_w - rad_dist, 0.015, 0.10)
 			pos += dn * pen_depth
 
 	# Re-probe ground at new XZ for crisp zero-lag surface tracking
-	var probe_down_y2: float = -48.0 if is_airborne else -7.5
+	var probe_down_y2: float = -65.0 if is_airborne else -7.5
+	var probe_up_y2: float = 3.5 if is_airborne else 2.2
 	var nf_xy: Vector3 = pos + flat_fwd * 0.64
 	var nr_xy: Vector3 = pos - flat_fwd * 0.64
-	_ray_f.from = Vector3(nf_xy.x, pos.y + 4.5, nf_xy.z)
+	_ray_f.from = Vector3(nf_xy.x, pos.y + probe_up_y2, nf_xy.z)
 	_ray_f.to = Vector3(nf_xy.x, pos.y + probe_down_y2, nf_xy.z)
 	var nhf := space.intersect_ray(_ray_f)
-	_ray_r.from = Vector3(nr_xy.x, pos.y + 4.5, nr_xy.z)
+	_ray_r.from = Vector3(nr_xy.x, pos.y + probe_up_y2, nr_xy.z)
 	_ray_r.to = Vector3(nr_xy.x, pos.y + probe_down_y2, nr_xy.z)
 	var nhr := space.intersect_ray(_ray_r)
 	var npf_y: float = pf_y
 	var npr_y: float = pr_y
+	var on_road_l1: bool = false
+	if not nhf.is_empty():
+		var cf_obj: Object = nhf.get("collider", null)
+		if cf_obj is CollisionObject3D and (((cf_obj as CollisionObject3D).collision_layer & 1) != 0):
+			on_road_l1 = true
+	if not nhr.is_empty():
+		var cr_obj: Object = nhr.get("collider", null)
+		if cr_obj is CollisionObject3D and (((cr_obj as CollisionObject3D).collision_layer & 1) != 0):
+			on_road_l1 = true
 	if not nhf.is_empty() and not nhr.is_empty():
 		var npf: Vector3 = nhf["position"] as Vector3
 		var npr: Vector3 = nhr["position"] as Vector3
 		npf_y = npf.y
 		npr_y = npr.y
 		ground_y = (npf_y + npr_y) * 0.5
+		# Hollow-Interior Escape Guard: NEVER let the bike sink inside a ramp, bridge, or prop shell!
+		if not is_airborne and on_road_l1 and (ground_y > pos.y + 0.35 and ground_y < pos.y + 1.85):
+			pos.y = ground_y + 0.02
+			vert_vel = maxf(vert_vel, 0.0)
 		var ndiff: Vector3 = npf - npr
 		if ndiff.length_squared() > 0.0001:
 			target_pitch = asin(clampf(ndiff.normalized().y, -0.58, 0.58))
 		has_ground = true
 
-	# Active void / out-of-bounds recovery guard
+	# Active void / out-of-bounds recovery guard (NEVER triggers while on Layer-1 road!)
 	if has_ground:
 		_no_ground_time = 0.0
 	else:
@@ -763,16 +964,16 @@ func _physics_process(delta: float) -> void:
 
 	var is_oob: bool = false
 	var oob_reason: String = ""
-	if _no_ground_time > (2.4 if is_airborne else 1.15):
+	if _no_ground_time > (5.5 if is_airborne else 1.8):
 		is_oob = true
 		oob_reason = "no_ground"
-	elif map_loader != null:
+	elif map_loader != null and not on_road_l1:
 		if map_loader.is_out_of_bounds(pos):
 			is_oob = true
 			oob_reason = "map_edge"
 		else:
 			_oob_check_tick += 1
-			var need_wp_check: bool = (_oob_check_tick >= 10) or (_has_prev_ground and pos.y < _prev_ground_y - 20.0 and _oob_check_tick >= 4) or (pos.y < -28.0 and _oob_check_tick >= 8)
+			var need_wp_check: bool = (_oob_check_tick >= 10) or (_has_prev_ground and pos.y < _prev_ground_y - 26.0 and _oob_check_tick >= 4) or (pos.y < -35.0 and _oob_check_tick >= 8)
 			if need_wp_check:
 				_oob_check_tick = 0
 				var wp_idx_chk: int = map_loader.find_nearest_waypoint_idx_hint(pos, _last_safe_wp_idx)
@@ -781,19 +982,25 @@ func _physics_process(delta: float) -> void:
 				var wp_y: float = wp_pos_c.y
 				var lat_dist_c: float = Vector2(pos.x - wp_pos_c.x, pos.z - wp_pos_c.z).length()
 				var half_w_c: float = float(wp_chk.get("half_w", 6.5))
-				if lat_dist_c <= half_w_c + 16.0:
+				if lat_dist_c <= half_w_c + 24.0:
 					_last_safe_wp_idx = wp_idx_chk
-				if pos.y < wp_y - 28.0:
+				if pos.y < wp_y - 45.0:
 					is_oob = true
 					oob_reason = "fell_below_track"
-				elif not _use_external_input and lat_dist_c > half_w_c + 26.0:
+				elif not _use_external_input and lat_dist_c > half_w_c + 44.0:
 					_off_track_timer += delta * 10.0
-					if _off_track_timer > 1.6:
+					if _off_track_timer > 3.0:
 						_off_track_timer = 0.0
 						is_oob = true
 						oob_reason = "off_track_shortcut"
 				else:
 					_off_track_timer = maxf(0.0, _off_track_timer - delta * 6.0)
+	elif map_loader != null and on_road_l1:
+		_off_track_timer = 0.0
+		_oob_check_tick += 1
+		if _oob_check_tick >= 6:
+			_oob_check_tick = 0
+			_last_safe_wp_idx = map_loader.find_nearest_waypoint_idx_hint(pos, _last_safe_wp_idx)
 
 	if is_oob:
 		_recover_active_to_waypoint(oob_reason)
@@ -827,7 +1034,7 @@ func _physics_process(delta: float) -> void:
 				# Purely velocity- & ramp-angle-based launch: rolling slowly gives a small lip hop,
 				# charging a steep mega kicker/cliff at 24+ m/s launches massive clean air!
 				var launch_ang: float = clampf(maxf(pitch_rad, _peak_up_pitch), 0.16, 0.54)
-				vert_vel = clampf(fwd_speed_mps * sin(launch_ang) * 0.92 + 0.65, 2.2, 10.2)
+				vert_vel = clampf(fwd_speed_mps * sin(launch_ang) * 0.72 + 0.55, 2.2, 10.4)
 				pitch_vel = clampf(launch_ang * 1.35, 0.20, 0.85)
 			else:
 				# Cliff / step-down drop: carry exact vertical exit velocity (no artificial upward pop!)
@@ -886,7 +1093,9 @@ func _physics_process(delta: float) -> void:
 
 				whip_norm = lerpf(whip_norm, 0.0, 1.0 - exp(-12.0 * delta))
 				air_spin_yaw_rad = lerpf(air_spin_yaw_rad, 0.0, 1.0 - exp(-12.0 * delta))
+				_air_spin_rate_rad_s = 0.0
 				air_flip_pitch_rad = lerpf(air_flip_pitch_rad, 0.0, 1.0 - exp(-12.0 * delta))
+				_air_flip_rate_rad_s = 0.0
 				active_air_stunt = ""
 	else:
 		front_grounded = false
@@ -899,22 +1108,34 @@ func _physics_process(delta: float) -> void:
 		var eff_g: float = GRAVITY_AIR_RISE if vert_vel > -2.5 else GRAVITY_AIR_FALL
 		vert_vel -= eff_g * delta
 		pos.y += vert_vel * delta
-		var whip_tgt: float = (steer_in if absf(steer_in) > 0.05 else 1.0) if whip_in else 0.0
+		# Tail whip responds strictly to dedicated whip_in (U / Num 7 / X), NEVER steer_in!
+		var whip_tgt: float = 1.0 if whip_in else 0.0
 		whip_norm = lerpf(whip_norm, whip_tgt, 1.0 - exp(-10.0 * delta))
-		# Mid-air 360/720 spins (A/D), backflip/frontflip (Z/T), special stunts (Q)!
+		# Dedicated inertial stunt controls: J/L / Num 4/6 / R-Stick X for 360/720 spins; I/K / Num 8/5 / R-Stick Y for flips; O / Num 9 / Y for special!
 		if airtime_sec > 0.10:
-			if absf(steer_in) > 0.1:
-				var d_yaw: float = steer_in * deg_to_rad(310.0) * delta
+			var tgt_spin_rate: float = spin_in * deg_to_rad(350.0) * bike_air_ctrl
+			var spin_resp: float = 9.0 if absf(spin_in) > 0.05 else 4.2
+			_air_spin_rate_rad_s = lerpf(_air_spin_rate_rad_s, tgt_spin_rate, 1.0 - exp(-spin_resp * delta))
+			if absf(_air_spin_rate_rad_s) > 0.01:
+				var d_yaw: float = _air_spin_rate_rad_s * delta
 				air_spin_yaw_rad = wrapf(air_spin_yaw_rad + d_yaw, -PI, PI)
 				air_spin_accum_deg += absf(rad_to_deg(d_yaw))
-			if wheelie_in:
-				var d_fl: float = deg_to_rad(340.0) * delta
+			var flip_in: float = (1.0 if wheelie_in else 0.0) - (1.0 if stoppie_in else 0.0)
+			if absf(flip_in) > 0.05:
+				_last_flip_dir = signf(flip_in)
+			var tgt_flip_rate: float = flip_in * deg_to_rad(360.0) * bike_air_ctrl
+			var flip_resp: float = 9.5 if absf(flip_in) > 0.05 else 4.5
+			_air_flip_rate_rad_s = lerpf(_air_flip_rate_rad_s, tgt_flip_rate, 1.0 - exp(-flip_resp * delta))
+			if absf(_air_flip_rate_rad_s) > 0.01:
+				var d_fl: float = _air_flip_rate_rad_s * delta
 				air_flip_pitch_rad = wrapf(air_flip_pitch_rad + d_fl, -PI, PI)
-				air_flip_accum_deg += rad_to_deg(d_fl)
-			elif stoppie_in:
-				var d_fr: float = -deg_to_rad(340.0) * delta
-				air_flip_pitch_rad = wrapf(air_flip_pitch_rad + d_fr, -PI, PI)
-				air_flip_accum_deg += absf(rad_to_deg(d_fr))
+				air_flip_accum_deg += absf(rad_to_deg(d_fl))
+			# Gentle auto-align assist when nearing touchdown within ±34 deg of full 360/720 rotation
+			if vert_vel < 0.0 and has_ground and (pos.y - ground_y) < 1.25:
+				if absf(spin_in) < 0.05 and air_spin_accum_deg >= 285.0 and absf(air_spin_yaw_rad) <= deg_to_rad(34.0):
+					air_spin_yaw_rad = lerpf(air_spin_yaw_rad, 0.0, 1.0 - exp(-10.0 * delta))
+				if absf(flip_in) < 0.05 and air_flip_accum_deg >= 275.0 and absf(air_flip_pitch_rad) <= deg_to_rad(34.0):
+					air_flip_pitch_rad = lerpf(air_flip_pitch_rad, 0.0, 1.0 - exp(-10.0 * delta))
 			if special_just:
 				_special_alt = not _special_alt
 				active_air_stunt = "SUPERMAN" if _special_alt else "NO_HANDER"
@@ -930,7 +1151,7 @@ func _physics_process(delta: float) -> void:
 			var r_touch: bool = r_clear <= 0.0
 			if f_touch or r_touch or pos.y <= ground_y:
 				var impact_v: float = absf(vert_vel)
-				# Generous ±32 deg auto-level forgiveness so big tricks feel responsive & exhilarating!
+				# Generous ±34 deg auto-level forgiveness so big tricks feel responsive & exhilarating!
 				var bad_pitch: bool = absf(air_flip_pitch_rad) > deg_to_rad(72.0) and air_flip_accum_deg > 95.0 and air_flip_accum_deg < 275.0
 				var bad_yaw: bool = absf(air_spin_yaw_rad) > deg_to_rad(82.0) and air_spin_accum_deg > 105.0 and air_spin_accum_deg < 265.0
 				var bad_roll_land: bool = (absf(visual_roll_rad) > deg_to_rad(30.0) and impact_v > 7.8)
@@ -950,29 +1171,42 @@ func _physics_process(delta: float) -> void:
 				front_grounded = true
 				rear_grounded = true
 				if (bad_pitch or bad_yaw or bad_roll_land) and _crash_cooldown <= 0.0 and not _use_external_input:
-					air_spin_yaw_rad = 0.0; air_spin_accum_deg = 0.0
-					air_flip_pitch_rad = 0.0; air_flip_accum_deg = 0.0
+					air_spin_yaw_rad = 0.0; air_spin_accum_deg = 0.0; _air_spin_rate_rad_s = 0.0
+					air_flip_pitch_rad = 0.0; air_flip_accum_deg = 0.0; _air_flip_rate_rad_s = 0.0
 					active_air_stunt = ""
 					trick_combo = 0
 					trigger_crash(fwd_speed_mps)
 					return
-				# Award clean mid-air stunts with Combo Multiplier & Stamina Refill!
+				# Award clean mid-air stunts with Combo Multiplier, Stamina Refill & +1.8 m/s Landing Pump!
+				var clean_snap_spin: bool = (air_spin_accum_deg >= 285.0 and absf(air_spin_yaw_rad) <= deg_to_rad(34.0))
+				var clean_snap_flip: bool = (air_flip_accum_deg >= 275.0 and absf(air_flip_pitch_rad) <= deg_to_rad(34.0))
+				var completed_stunt: bool = false
 				if air_spin_accum_deg >= 600.0:
 					_award_stunt("720° SPIN", 3200)
+					completed_stunt = true
 				elif air_spin_accum_deg >= 285.0:
 					_award_stunt("360° SPIN", 1500)
+					completed_stunt = true
 				if air_flip_accum_deg >= 275.0:
-					_award_stunt("BACKFLIP" if wheelie_in or air_flip_pitch_rad >= 0.0 else "FRONTFLIP", 2200)
+					_award_stunt("BACKFLIP" if _last_flip_dir >= 0.0 else "FRONTFLIP", 2200)
+					completed_stunt = true
 				if active_air_stunt == "SUPERMAN":
 					_award_stunt("SUPERMAN", 1800)
+					completed_stunt = true
 				elif active_air_stunt == "NO_HANDER":
 					_award_stunt("NO-HANDER", 1600)
+					completed_stunt = true
 				elif absf(whip_norm) > 0.35 and airtime_sec > 0.16:
 					_award_stunt("TAIL WHIP", 1200)
+					completed_stunt = true
+				if completed_stunt and (clean_snap_spin or clean_snap_flip or (air_spin_accum_deg < 90.0 and air_flip_accum_deg < 90.0)):
+					fwd_speed_mps = minf(fwd_speed_mps + 1.8, 110.0) # Uncapped gravity landing pump!
 				air_spin_yaw_rad = 0.0
 				air_spin_accum_deg = 0.0
+				_air_spin_rate_rad_s = 0.0
 				air_flip_pitch_rad = 0.0
 				air_flip_accum_deg = 0.0
+				_air_flip_rate_rad_s = 0.0
 				active_air_stunt = ""
 				if _was_airborne and airtime_sec > 0.14 and impact_v > 1.8:
 					emit_signal("landed", impact_v)
@@ -989,8 +1223,9 @@ func _physics_process(delta: float) -> void:
 	var prog_r: float = 1.0 + 2.4 * pow(clampf(rear_comp_m / MAX_TRAVEL, 0.0, 1.0), 2.0)
 	var c_f: float = 15.0 if front_comp_vel >= 0.0 else 20.0
 	var c_r: float = 15.0 if rear_comp_vel >= 0.0 else 20.0
-	front_comp_vel += (95.0 * prog_f * (sag_f - front_comp_m) - c_f * front_comp_vel) * delta
-	rear_comp_vel += (90.0 * prog_r * (sag_r - rear_comp_m) - c_r * rear_comp_vel) * delta
+	var impact_snow_cushion: float = 0.88 if snow_i >= 0.35 else 1.0
+	front_comp_vel += (95.0 * bike_susp_mul * prog_f * (sag_f - front_comp_m) - c_f * impact_snow_cushion * front_comp_vel) * delta
+	rear_comp_vel += (90.0 * bike_susp_mul * prog_r * (sag_r - rear_comp_m) - c_r * impact_snow_cushion * rear_comp_vel) * delta
 	front_comp_m = clampf(front_comp_m + front_comp_vel * delta, 0.0, MAX_TRAVEL)
 	rear_comp_m = clampf(rear_comp_m + rear_comp_vel * delta, 0.0, MAX_TRAVEL)
 	if front_comp_m <= 0.0005 or front_comp_m >= MAX_TRAVEL - 0.0005:
@@ -1000,7 +1235,9 @@ func _physics_process(delta: float) -> void:
 
 	# 7. Physical 2nd-order lean spring-damper (CORRECT SIGN: +roll_rad = LEAN LEFT on LEFT turn!)
 	var lean_eq: float = 0.0
-	if fwd_speed_mps > 0.5:
+	if is_airborne:
+		lean_eq = steer_in * deg_to_rad(6.0)
+	elif fwd_speed_mps > 0.5:
 		var dynamic_lean: float = atan2(lat_accel_mps2 * 1.15, 9.81) # + when turning LEFT -> +roll = LEAN LEFT!
 		var steer_init_lean: float = steer_in * deg_to_rad(14.0) * clampf(fwd_speed_mps / 3.5, 0.0, 1.0)
 		lean_eq = dynamic_lean + steer_init_lean
@@ -1142,6 +1379,30 @@ func _recover_active_to_waypoint(reason: String) -> void:
 	_prev_pf_y = safe_y
 	_prev_pr_y = safe_y
 	_has_prev_ground = true
+	water_submerge_depth = 0.0
+	_water_splash_cd = 0.0
+	steer_rad = 0.0
+	lean_norm = 0.0
+	whip_norm = 0.0
+	is_manual = false
+	is_handbraking = false
+	drift_slip_rad = 0.0
+	is_stoppie = false
+	wheelie_pitch_rad = 0.0
+	wheelie_sec = 0.0
+	stoppie_pitch_rad = 0.0
+	stoppie_sec = 0.0
+	air_spin_yaw_rad = 0.0
+	air_spin_accum_deg = 0.0
+	_air_spin_rate_rad_s = 0.0
+	air_flip_pitch_rad = 0.0
+	air_flip_accum_deg = 0.0
+	_air_flip_rate_rad_s = 0.0
+	active_air_stunt = ""
+	instability = 0.0
+	current_slip_norm = 0.0
+	_off_track_timer = 0.0
+	_last_safe_wp_idx = wp_idx
 	var basis_rec: Basis = Basis(Vector3.UP, yaw_rad) * Basis(Vector3.RIGHT, pitch_rad)
 	global_transform = Transform3D(basis_rec, rec_pos)
 	PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, global_transform)

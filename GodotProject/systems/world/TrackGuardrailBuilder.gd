@@ -33,13 +33,66 @@ static var _mat_bnet: StandardMaterial3D
 static var _mat_tape: StandardMaterial3D
 static var _mat_stake: StandardMaterial3D
 
-static var _mesh_post: BoxMesh
-static var _mesh_rail_wood: BoxMesh
-static var _mesh_rail_steel: BoxMesh
+static var _mesh_post: CylinderMesh
+static var _mesh_rail_wood: ArrayMesh
+static var _mesh_rail_steel: ArrayMesh
 static var _mesh_chevron: BoxMesh
 static var _mesh_bnet_panel: BoxMesh
 static var _mesh_tape_strip: BoxMesh
 static var _mesh_stake: CylinderMesh
+
+static func _make_beveled_rail_mesh(half_w: float, half_h: float, is_w_beam: bool) -> ArrayMesh:
+	# Smooth 10-point beveled/rounded rail profile extruded along Z in [-0.5..+0.5]
+	var prof: Array[Vector2] = []
+	if is_w_beam:
+		# Classic contoured galvanized W-beam cross-section facing inward (-X/+X)
+		prof = [
+			Vector2(-half_w * 0.4, -half_h),
+			Vector2(half_w * 0.65, -half_h * 0.85),
+			Vector2(half_w, -half_h * 0.45),
+			Vector2(half_w * 0.25, 0.0),
+			Vector2(half_w, half_h * 0.45),
+			Vector2(half_w * 0.65, half_h * 0.85),
+			Vector2(-half_w * 0.4, half_h),
+			Vector2(-half_w, half_h * 0.65),
+			Vector2(-half_w * 0.65, 0.0),
+			Vector2(-half_w, -half_h * 0.65),
+		]
+	else:
+		# Smooth rounded 10-segment timber split-rail cross-section
+		for i in range(10):
+			var ang: float = (float(i) / 10.0) * TAU
+			prof.append(Vector2(cos(ang) * half_w, sin(ang) * half_h))
+	var n: int = prof.size()
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for z_i in range(2):
+		var z_val: float = -0.5 if z_i == 0 else 0.5
+		for i in range(n):
+			var p: Vector2 = prof[i]
+			verts.append(Vector3(p.x, p.y, z_val))
+			var nrm := Vector3(p.x / maxf(0.01, half_w), p.y / maxf(0.01, half_h), 0.0).normalized()
+			norms.append(nrm)
+			uvs.append(Vector2(float(z_i), float(i) / float(n)))
+	for i in range(n):
+		var ni: int = (i + 1) % n
+		var a: int = i
+		var b: int = ni
+		var c: int = n + ni
+		var d: int = n + i
+		indices.append(a); indices.append(d); indices.append(c)
+		indices.append(a); indices.append(c); indices.append(b)
+	var arrs: Array = []
+	arrs.resize(Mesh.ARRAY_MAX)
+	arrs[Mesh.ARRAY_VERTEX] = verts
+	arrs[Mesh.ARRAY_NORMAL] = norms
+	arrs[Mesh.ARRAY_TEX_UV] = uvs
+	arrs[Mesh.ARRAY_INDEX] = indices
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrs)
+	return am
 
 static func _make_chevron_tex() -> ImageTexture:
 	var w := 128
@@ -124,14 +177,15 @@ static func _ensure_assets() -> void:
 	_mat_stake.albedo_color = Color(0.86, 0.88, 0.90)
 	_mat_stake.roughness = 0.62
 
-	_mesh_post = BoxMesh.new()
-	_mesh_post.size = Vector3(0.16, 1.85, 0.16)
+	_mesh_post = CylinderMesh.new()
+	_mesh_post.top_radius = 0.088
+	_mesh_post.bottom_radius = 0.098
+	_mesh_post.height = 1.85
+	_mesh_post.radial_segments = 10
+	_mesh_post.rings = 1
 
-	_mesh_rail_wood = BoxMesh.new()
-	_mesh_rail_wood.size = Vector3(0.10, 0.24, 1.0)
-
-	_mesh_rail_steel = BoxMesh.new()
-	_mesh_rail_steel.size = Vector3(0.12, 0.32, 1.0)
+	_mesh_rail_wood = _make_beveled_rail_mesh(0.055, 0.12, false)
+	_mesh_rail_steel = _make_beveled_rail_mesh(0.068, 0.17, true)
 
 	_mesh_chevron = BoxMesh.new()
 	_mesh_chevron.size = Vector3(0.06, 0.36, 1.55)
@@ -226,6 +280,7 @@ static func build_map_guardrails(
 	for ep_v in extra_obstacle_positions:
 		if ep_v is Vector3:
 			ramp_positions.append(ep_v as Vector3)
+	var infra_excl: Array = track_data.get("_infra_excl_xzr", []) as Array
 
 	var root := Node3D.new()
 	root.name = "TrackGuardrails"
@@ -256,6 +311,7 @@ static func build_map_guardrails(
 		hsb.collision_layer = LAYER_OBSTACLES
 		hsb.collision_mask = 0
 		hsb.set_meta("guardrail_type", "hard")
+		hsb.set_meta("obstacle_kind", "guardrail")
 		root.add_child(hsb)
 		hard_bodies.append(hsb)
 
@@ -264,6 +320,7 @@ static func build_map_guardrails(
 		ssb.collision_layer = LAYER_OBSTACLES
 		ssb.collision_mask = 0
 		ssb.set_meta("guardrail_type", "soft")
+		ssb.set_meta("obstacle_kind", "guardrail")
 		root.add_child(ssb)
 		soft_bodies.append(ssb)
 
@@ -328,6 +385,16 @@ static func build_map_guardrails(
 				break
 		if near_ramp:
 			continue
+		var near_infra: bool = false
+		for ex_v in infra_excl:
+			if ex_v is Vector3:
+				var ex: Vector3 = ex_v as Vector3
+				var ir: float = maxf(20.0, ex.z + 2.0)
+				if Vector2(wp0.x - ex.x, wp0.z - ex.y).length_squared() < ir * ir:
+					near_infra = true
+					break
+		if near_infra:
+			continue
 
 		var seg: int = clampi(wi * NUM_CHUNKS / wp_count, 0, NUM_CHUNKS - 1)
 		var bank_deg: float = float(pose0.get("bank_deg", 0.0))
@@ -344,8 +411,8 @@ static func build_map_guardrails(
 		rgt0.y = 0.0; rgt1.y = 0.0
 		rgt0 = rgt0.normalized() if rgt0.length_squared() > 0.001 else Vector3.RIGHT
 		rgt1 = rgt1.normalized() if rgt1.length_squared() > 0.001 else Vector3.RIGHT
-		var hw0: float = float(pose0.get("width_m", 6.8)) * 0.5 + 0.92
-		var hw1: float = float(pose1.get("width_m", 6.8)) * 0.5 + 0.92
+		var hw0: float = float(pose0.get("width_m", 6.8)) * 0.5 + 1.18
+		var hw1: float = float(pose1.get("width_m", 6.8)) * 0.5 + 1.18
 
 		for side_i in range(2):
 			var side_s: float = -1.0 if side_i == 0 else 1.0
@@ -437,13 +504,13 @@ static func build_map_guardrails(
 					(chunks_wood[seg] as Array).append(Transform3D(sb_w1, mid_e + Vector3(0.0, 0.44, 0.0)))
 
 				if is_outer_hairpin and (wi % 3 == 0):
-					var ch_off: Vector3 = -rgt0 * (side_s * 0.10)
+					var ch_off: Vector3 = -rgt0 * (side_s * 0.18)
 					(chunks_chev[seg] as Array).append(Transform3D(sp_basis, mid_e + ch_off + Vector3(0.0, 0.96, 0.0)))
 
-				# Solid collider
+				# Solid collider (exact rail-face thickness for accurate contact!)
 				var cs_h := CollisionShape3D.new()
 				var bx_h := BoxShape3D.new()
-				bx_h.size = Vector3(0.32, 1.20, span_len + 0.15)
+				bx_h.size = Vector3(0.26, 1.20, span_len + 0.14)
 				cs_h.shape = bx_h
 				cs_h.transform = Transform3D(sp_basis, mid_e + Vector3(0.0, 0.58, 0.0))
 				hard_bodies[seg].add_child(cs_h)
@@ -461,13 +528,33 @@ static func build_map_guardrails(
 				# Soft forgiving collider
 				var cs_s := CollisionShape3D.new()
 				var bx_s := BoxShape3D.new()
-				bx_s.size = Vector3(0.28, 1.10, span_len + 0.10)
+				bx_s.size = Vector3(0.20, 1.10, span_len + 0.08)
 				cs_s.shape = bx_s
 				cs_s.transform = Transform3D(sp_basis, mid_e + Vector3(0.0, 0.52, 0.0))
 				soft_bodies[seg].add_child(cs_s)
 
+	# Reflective cat's-eye studs on hard guardrail posts (metallic + low roughness + subtle glow!)
+	var refl_mesh := BoxMesh.new()
+	refl_mesh.size = Vector3(0.14, 0.10, 0.08)
+	var refl_mat := StandardMaterial3D.new()
+	refl_mat.albedo_color = Color(0.96, 0.98, 1.0)
+	refl_mat.metallic = 0.88
+	refl_mat.roughness = 0.12
+	refl_mat.clearcoat_enabled = true
+	refl_mat.clearcoat = 1.0
+	refl_mat.clearcoat_roughness = 0.06
+	refl_mat.emission_enabled = true
+	refl_mat.emission = Color(1.0, 0.34, 0.18)
+	refl_mat.emission_energy_multiplier = 0.95
+
 	for seg in range(NUM_CHUNKS):
 		_emit_chunk_mm(root, "GR_Posts_%d" % seg, _mesh_post, _mat_post_dark, chunks_post[seg] as Array)
+		var stud_xfs: Array = []
+		for px_v in (chunks_post[seg] as Array):
+			var pxf: Transform3D = px_v as Transform3D
+			stud_xfs.append(Transform3D(pxf.basis, pxf.origin + Vector3(0.0, 0.46, 0.0)))
+		if not stud_xfs.is_empty():
+			_emit_chunk_mm(root, "GR_Reflectors_%d" % seg, refl_mesh, refl_mat, stud_xfs)
 		_emit_chunk_mm(root, "GR_Wood_%d" % seg, _mesh_rail_wood, _mat_timber, chunks_wood[seg] as Array)
 		_emit_chunk_mm(root, "GR_Steel_%d" % seg, _mesh_rail_steel, _mat_steel, chunks_steel[seg] as Array)
 		_emit_chunk_mm(root, "GR_Chevrons_%d" % seg, _mesh_chevron, _mat_chevron, chunks_chev[seg] as Array)

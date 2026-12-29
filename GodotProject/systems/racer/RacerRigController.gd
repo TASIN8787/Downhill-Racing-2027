@@ -163,6 +163,8 @@ func load_custom_pair(c_idx: int, b_idx: int) -> void:
 	char_index = posmod(c_idx, RiderAnimationController.CHAR_SLUGS.size())
 	bike_index = posmod(b_idx, BikeRigDriver.BIKE_SLUGS.size())
 	pair_index = char_index
+	if bike_physics != null and bike_physics.has_method("apply_bike_profile"):
+		bike_physics.apply_bike_profile(bike_index)
 	bike_driver.load_bike(BikeRigDriver.BIKE_SLUGS[bike_index])
 	var socks: Dictionary = bike_driver.manifest.get("stage3_rider_sockets_blender", {})
 	var fa_arr: Array = socks.get("front_axle", [0.0, -0.64, 0.3594])
@@ -331,9 +333,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		elif event.is_action_pressed("attack_kick_r") and not bike_physics.is_airborne:
 			trigger_combat("kick_r")
-			return
-		elif event.is_action_pressed("stunt_special") and not bike_physics.is_airborne:
-			trigger_combat("kick_l")
 			return
 	if mode == Mode.MODE_CRASHED_RAGDOLL:
 		if event.is_action_pressed("mount_dismount") or event.is_action_pressed("jump_hop"):
@@ -561,6 +560,8 @@ func _physics_process(delta: float) -> void:
 	_pose_telemetry["brake_front"] = brake_f
 	_pose_telemetry["brake_rear"] = brake_r
 	_pose_telemetry["whip_norm"] = bike_physics.whip_norm
+	_pose_telemetry["air_spin_rate"] = bike_physics._air_spin_rate_rad_s
+	_pose_telemetry["air_flip_rate"] = bike_physics._air_flip_rate_rad_s
 	_pose_telemetry["crank_rad"] = bike_physics.crank_rad
 	_pose_telemetry["off_airborne"] = foot_body.is_airborne
 	_pose_telemetry["foot_vel_y"] = foot_body.velocity.y

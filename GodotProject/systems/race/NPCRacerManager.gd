@@ -40,13 +40,13 @@ func spawn_grid(player_pair_idx: int, map_loader: MapLoader, start_wp_idx: int =
 	_shuffle_ints(unused_chars)
 	_shuffle_ints(unused_bikes)
 
-	# 2-row staggered starting grid (lateral_m, back_m) around player Slot 1!
+	# 2-row wide staggered starting grid keeping dead-center behind player 100% clear for chase camera!
 	var grid_slots: Array[Vector2] = [
-		Vector2(-2.1, 0.0),  # Slot 2 left of player
-		Vector2(2.1, 0.0),   # Slot 3 right of player
-		Vector2(-2.6, 2.8),  # Slot 4 back-left
-		Vector2(0.0, 2.8),   # Slot 5 back-center
-		Vector2(2.6, 2.8),   # Slot 6 back-right
+		Vector2(-2.2, 0.0),  # Slot 2 left of player
+		Vector2(2.2, 0.0),   # Slot 3 right of player
+		Vector2(-3.2, 2.6),  # Slot 4 back-left
+		Vector2(3.2, 2.6),   # Slot 5 back-right
+		Vector2(-4.4, -0.4), # Slot 6 outer-left
 	]
 	# Each AI rival uses its own signature trait archetype speed (zero slow 19 m/s stragglers!)
 	for i in range(mini(5, unused_chars.size())):
@@ -134,24 +134,57 @@ func trigger_test_ai_attack(player_bike: DownhillBikePhysics) -> Dictionary:
 	attacker.global_transform = Transform3D(Basis(Vector3.UP, attacker.yaw_rad), attacker.global_position)
 	return attacker.execute_attack_on_player(player_bike, 1.0, false)
 
+## Accurate oriented 3D strike hitbox vs rider+bike hurtbox (2D XZ SAT + exact Y overlap).
+## Target hurtbox (target local space): center (0, 0.92, 0), half-extents (0.48, 0.88, 1.05).
+## Punch hitbox (attacker local, side=-1/+1): x in [0.28..1.45]*side, y in [0.72..1.88], z in [-1.05..+0.45].
+## Kick hitbox  (attacker local, side=-1/+1): x in [0.32..1.72]*side, y in [0.18..1.38], z in [-1.00..+0.60].
+static func check_strike_hitbox(attacker_xform: Transform3D, target_xform: Transform3D, side: float, is_kick: bool) -> Dictionary:
+	var sgn: float = 1.0 if side >= 0.0 else -1.0
+	var h_center := Vector3(sgn * (1.02 if is_kick else 0.865), 0.78 if is_kick else 1.30, -0.20 if is_kick else -0.30)
+	var h_half := Vector3(0.70 if is_kick else 0.585, 0.60 if is_kick else 0.58, 0.80 if is_kick else 0.75)
+
+	var rel_xf: Transform3D = attacker_xform.affine_inverse() * target_xform
+	var t_local_center := Vector3(0.0, 0.92, 0.0)
+	var t_half := Vector3(0.48, 0.88, 1.05)
+	var t_center: Vector3 = rel_xf * t_local_center
+	var bx: Vector3 = rel_xf.basis.x
+	var by: Vector3 = rel_xf.basis.y
+	var bz: Vector3 = rel_xf.basis.z
+
+	# 1. Exact vertical interval overlap
+	var t_ext_y: float = absf(bx.y) * t_half.x + absf(by.y) * t_half.y + absf(bz.y) * t_half.z
+	if absf(t_center.y - h_center.y) > (h_half.y + t_ext_y):
+		return {"hit": false, "dist_m": t_center.length()}
+
+	# 2. Exact 2D XZ Separating Axis Theorem (4 horizontal axes)
+	var dc := Vector2(t_center.x - h_center.x, t_center.z - h_center.z)
+	var t_ax := Vector2(bx.x, bx.z)
+	var t_az := Vector2(bz.x, bz.z)
+	var axes: Array[Vector2] = [Vector2(1.0, 0.0), Vector2(0.0, 1.0)]
+	if t_ax.length_squared() > 0.001:
+		axes.append(t_ax.normalized())
+	if t_az.length_squared() > 0.001:
+		axes.append(t_az.normalized())
+	for ax in axes:
+		var dist_p: float = absf(dc.dot(ax))
+		var h_rad: float = absf(ax.x) * h_half.x + absf(ax.y) * h_half.z
+		var t_rad: float = absf(t_ax.dot(ax)) * t_half.x + absf(Vector2(by.x, by.z).dot(ax)) * t_half.y + absf(t_az.dot(ax)) * t_half.z
+		if dist_p > (h_rad + t_rad):
+			return {"hit": false, "dist_m": t_center.length()}
+
+	return {"hit": true, "dist_m": t_center.length()}
+
 func handle_player_combat_strike(side: float, kind: String, player_xform: Transform3D) -> Dictionary:
 	var best_npc: NPCRacer = null
 	var best_d: float = 999.0
-	var p_pos: Vector3 = player_xform.origin
 	var p_rgt: Vector3 = player_xform.basis.x
-	var p_fwd: Vector3 = -player_xform.basis.z
 	var is_heavy: bool = kind.begins_with("kick")
-	var reach_m: float = 4.3 if is_heavy else 3.6
 	for n in npcs:
 		if not is_instance_valid(n) or n.is_finished or n.knockdown_timer > 0.6:
 			continue
-		var rel: Vector3 = n.global_position - p_pos
-		var rel_y: float = rel.y
-		rel.y = 0.0
-		var d_lat: float = rel.dot(p_rgt)
-		var d_fwd: float = rel.dot(p_fwd)
-		var dist: float = rel.length()
-		if dist <= reach_m and absf(d_fwd) <= 3.4 and absf(rel_y) <= 2.2 and (d_lat * side >= -0.65):
+		var chk: Dictionary = check_strike_hitbox(player_xform, n.global_transform, side, is_heavy)
+		if bool(chk.get("hit", false)):
+			var dist: float = float(chk.get("dist_m", 99.0))
 			if dist < best_d:
 				best_d = dist
 				best_npc = n

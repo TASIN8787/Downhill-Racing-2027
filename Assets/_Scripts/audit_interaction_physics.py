@@ -28,7 +28,7 @@ INPUT_ACTIONS = [
     "throttle_forward", "brake_rear", "brake_front", "steer_left", "steer_right",
     "sprint_tuck", "jump_hop", "trick_whip", "mount_dismount", "push_bike",
     "bailout_crash", "respawn_reset", "emote_victory", "cam_cycle", "racer_cycle", "map_cycle",
-    "handbrake_drift", "trick_wheelie", "trick_stoppie", "stunt_special",
+    "handbrake_drift", "trick_wheelie", "trick_stoppie", "trick_spin_left", "trick_spin_right", "stunt_special",
     "attack_punch_l", "attack_punch_r", "attack_kick_l", "attack_kick_r",
 ]
 
@@ -272,7 +272,8 @@ def main() -> None:
         check("VRAMCompression", ">= 90% 3D textures VRAM compressed (S3TC/BPTC)", vram_tot > 0 and (vram_ok / vram_tot) >= 0.90, f"{vram_ok}/{vram_tot}")
         check("WorldTour2026", "TrackGuardrailBuilder.gd exists", (ROOT / "systems/world/TrackGuardrailBuilder.gd").exists())
         check("WorldTour2026", "GraphicsQualityManager.gd exists", (ROOT / "systems/core/GraphicsQualityManager.gd").exists())
-        check("WorldTour2026", "Launch_Ultra_RTX_ForwardPlus.bat exists", (ROOT / "Launch_Ultra_RTX_ForwardPlus.bat").exists())
+        check("FixedLightingV106", "RTX launcher & UI branding removed", (not (ROOT / "Launch_Ultra_RTX_ForwardPlus.bat").exists()) and ("Ultra RTX" not in mm_txt) and ("Ultra RTX" not in pq_txt))
+        check("FixedLightingV106", "ext_canyon_pbr.gdshader exists", (ROOT / "shaders/ext_canyon_pbr.gdshader").exists())
         lic_txt = (ROOT / "ASSETS_LICENSES.md").read_text(encoding="utf-8") if (ROOT / "ASSETS_LICENSES.md").exists() else ""
         check("WorldTour2026", "ASSETS_LICENSES.md logs Poly Haven CC0", "polyhaven" in lic_txt.lower() and "brown_mud_02" in lic_txt.lower())
         check("Obstacles", "Mega kicker ramp parabolic jump (0.45–1.75s)", 0.45 <= float(ph.get("ramp_launch_airtime_s", 0.0)) <= 1.75, f"air={ph.get('ramp_launch_airtime_s')} s")
@@ -286,10 +287,29 @@ def main() -> None:
         check("Stamina", "HUD Sprint button activates sprint & drains", bool(ph.get("ui_sprint_works", False)))
         check("NPCRacing", "5 randomized AI rival bikers spawned", int(ph.get("npc_count", 0)) == 5, f"npc_count={ph.get('npc_count')}")
         check("Combat", "Punch/kick combat strike hits adjacent NPC", bool(ph.get("combat_hit_ok", False)))
+        check("Combat", "Oriented 3D combat hitbox misses wrong side & out-of-reach", bool(ph.get("combat_hitbox_accurate_ok", False)))
         check("Stunts", "Wheelie pitches nose up (> +10 deg)", bool(ph.get("wheelie_ok", False)))
         check("Stunts", "Stoppie pitches nose down (< -8 deg)", bool(ph.get("stoppie_ok", False)))
         check("Stunts", "Handbrake drift slides tail (> 6 deg)", bool(ph.get("handbrake_ok", False)))
-        check("Stunts", "Mid-air spin accumulates yaw (> 45 deg)", bool(ph.get("air_spin_ok", False)))
+        check("Stunts", "Mid-air steer (A/D) triggers ZERO stunt spin", bool(ph.get("air_steer_no_stunt_ok", False)))
+        check("Stunts", "Mid-air spin key (J/L/R-Stick) accumulates yaw (> 45 deg)", bool(ph.get("air_spin_ok", False)))
+        check("WaterPhysics", "Shallow ford drag + deep-water recovery active", bool(ph.get("water_physics_ok", False)))
+        check("WaterPhysics", "Flowing river strong drag active", bool(ph.get("river_drag_ok", False)))
+        check("WaterPhysics", "Road pothole dip/mini-jump & splash active", bool(ph.get("pothole_jump_splash_ok", False)))
+        check("Collisions", "Track-edge tree & rock colliders populated (> 100)", bool(ph.get("edge_colliders_ok", False)))
+        check("CloudMultiplayer", "Lobby supports 2-12 riders capacity", bool(ph.get("mp_max_players_12_ok", False)))
+        check("Collisions", "All ramps have solid Skirt_Col wall colliders", bool(ph.get("ramp_skirt_col_ok", False)))
+        check("WorldContinuity", "Tent legs extended & grounded into slopes", bool(ph.get("tent_legs_grounded_ok", False)))
+        check("Checkpoints", "Strict inside-gate pass vs outside miss logic", bool(ph.get("checkpoint_gate_logic_ok", False)))
+        check("StartPlatform", "12-box grid platform & R/Y/G traffic lights live", bool(ph.get("start_platform_lights_ok", False)))
+        check("CloudMultiplayer", "Multiplayer standings use registered player name", bool(ph.get("mp_registered_name_ok", False)))
+        check("CustomAudio2026", "Crowd cheering & booing SFX loaded", bool(ph.get("crowd_cheer_boo_audio_ok", False)))
+        check("CustomAudio2026", "Crowd chanting loop WAV full-length (> 400k frames)", bool(ph.get("crowd_loop_audio_ok", False)))
+        check("BikePhysics2027", "All 6 bikes unique, balanced OVR 87 (sum 435)", bool(ph.get("bike_stats_balanced_ok", False)))
+        check("BikePhysics2027", "Uncapped gravity & terrain-driven speed physics", bool(ph.get("uncapped_gravity_speed_ok", False)))
+        check("WeatherTire2027", "Rain, Heavy Rain hydroplaning & Snow tire physics", bool(ph.get("weather_tire_physics_ok", False)))
+        check("VisualQuality2027", "Scenic waterfalls & summit altitude fog active", bool(ph.get("waterfalls_and_alt_fog_ok", False)))
+        check("PerfOptimization", "LoadingOverlayUI & shader preloader active", bool(ph.get("loading_preloader_ok", False)))
         check("FinishLine", "Does NOT trigger finish before arch (-15m)", bool(ph.get("finish_not_before_arch", False)))
         check("FinishLine", "Triggers finish cleanly past arch (+2.5m)", bool(ph.get("finish_after_arch_ok", False)))
         for sh_nm in ["bike_clearcoat_flake.gdshader", "grass_instanced_wind.gdshader", "wheel_spin_blur.gdshader", "motion_blur_post.gdshader"]:
@@ -315,10 +335,18 @@ def main() -> None:
             check("MapsSweep", f"{mid}: tree trunk colliders (>= 500)", int(mi.get("tree_colliders", 0)) >= 500, f"tree_cols={mi.get('tree_colliders')}")
             check("MapsSweep", f"{mid}: rock colliders == rocks", int(mi.get("rock_colliders", -1)) == int(mi.get("rocks", 0)), f"rock_cols={mi.get('rock_colliders')} vs rocks={mi.get('rocks')}")
             check("MapsSweep", f"{mid}: big obstacles grounded (>= 6)", int(mi.get("obstacles", 0)) >= 6 and int(mi.get("obstacles_grounded", 0)) == int(mi.get("obstacles", 0)), f"obs={mi.get('obstacles_grounded')}/{mi.get('obstacles')}")
-            check("MapsSweep", f"{mid}: longer track (>= 5000m)", float(mi.get("track_length_3d_m", 0.0)) >= 5000.0, f"len={mi.get('track_length_3d_m')} m")
+            check("MapsSweep", f"{mid}: 3-min track length (5000–8000m)", 5000.0 <= float(mi.get("track_length_3d_m", 0.0)) <= 8000.0, f"len={mi.get('track_length_3d_m')} m")
             check("MapsSweep", f"{mid}: rich curves (>= 800 deg)", float(mi.get("total_turn_deg", 0.0)) >= 800.0, f"turns={mi.get('total_turn_deg')} deg")
             check("MapsSweep", f"{mid}: soft & hard guardrails populated", int(mi.get("guardrails_soft", 0)) > 0 and int(mi.get("guardrails_hard", 0)) > 0, f"soft={mi.get('guardrails_soft')} hard={mi.get('guardrails_hard')}")
             check("RoadClearance", f"{mid}: zero trees/rocks/flora intruding on road", int(mi.get("road_intrusions", 99)) == 0, f"intrusions={mi.get('road_intrusions')}")
+            check("WorldV106", f"{mid}: horizon ceiling eliminated", bool(mi.get("zero_horizon_ceiling_ok", False)))
+            check("WorldV106", f"{mid}: zero road underwater", bool(mi.get("zero_road_underwater_ok", False)))
+            check("WorldV106", f"{mid}: non-linear up/down downhill rhythm", bool(mi.get("nonlinear_up_down_rhythm_ok", False)))
+            check("WorldV106", f"{mid}: bridges >= 3 & galleries >= 2 & fords >= 2", int(mi.get("bridges_count", 0)) >= 3 and int(mi.get("galleries_count", 0)) >= 2 and int(mi.get("water_fords_count", 0)) >= 2, f"br={mi.get('bridges_count')} gal={mi.get('galleries_count')} ford={mi.get('water_fords_count')}")
+            check("Checkpoints", f"{mid}: 12-15 checkpoints populated", 12 <= int(mi.get("checkpoints_count", 0)) <= 15, f"cps={mi.get('checkpoints_count')}")
+            check("Collisions", f"{mid}: track-edge colliders populated (> 100)", int(mi.get("edge_colliders", 0)) > 100, f"edge_cols={mi.get('edge_colliders')}")
+            check("HDProps", f"{mid}: HD prop ecosystem populated (>= 350 props)", int(mi.get("hd_props_total", 0)) >= 350, f"props={mi.get('hd_props_total')}")
+            check("HDProps", f"{mid}: HD prop tiered hitboxes (>= 80 colliders)", int(mi.get("hd_prop_colliders", 0)) >= 80, f"cols={mi.get('hd_prop_colliders')}")
         lengths_seen = {round(float(ms.get(mid, {}).get("track_length_3d_m", 0.0)), -1) for mid in ["MAP-ARG-01", "MAP-BGD-02", "MAP-BRA-03", "MAP-IND-04", "MAP-ITA-05", "MAP-ENG-06"]}
         check("MapsSweep", "Distinct track lengths across maps (>= 5)", len(lengths_seen) >= 5, f"lengths={sorted(lengths_seen)}")
         check("MapsSweep", "Distinct default weather across maps (>= 3)", len(weathers_seen) >= 3, f"weathers={sorted(weathers_seen)}")
@@ -343,6 +371,25 @@ def main() -> None:
         check("Graphics2026", "Towering trees max height (>= 18m)", float(gfx.get("max_tree_height_m", 0.0)) >= 18.0, f"max_h={gfx.get('max_tree_height_m')} m")
         check("Graphics2026", "Rider PBR materials upgraded (>= 6)", int(gfx.get("rider_mats_upgraded", 0)) >= 6, f"count={gfx.get('rider_mats_upgraded')}")
         check("Graphics2026", "Bike PBR materials upgraded (>= 8)", int(gfx.get("bike_mats_upgraded", 0)) >= 8, f"count={gfx.get('bike_mats_upgraded')}")
+
+        # 5h. Full-Map 0%-100% Geometry, Obstacles, Visibility & Live Speed/Duration Auto-Drive Audit (v1.0.7)
+        fma_path = QA_DIR / "full_map_audit.json"
+        if fma_path.exists():
+            fma = json.loads(fma_path.read_text(encoding="utf-8"))
+            tot = fma.get("totals", {})
+            ad = fma.get("autodrive_MAP_ARG_01", {})
+            check("FullMapV107", "Zero missing road segments across all 6 maps", int(tot.get("missing_road", 99)) == 0, f"miss={tot.get('missing_road')}")
+            check("FullMapV107", "Zero terrain poking above road across all 6 maps", int(tot.get("terrain_above_road", 99)) == 0, f"terr_hi={tot.get('terrain_above_road')}")
+            check("FullMapV107", "Zero blocking walls/rocks/trees on road across all 6 maps", int(tot.get("blocking_walls", 99)) == 0, f"walls={tot.get('blocking_walls')}")
+            check("FullMapV107", "Zero flooded non-ford roads across all 6 maps", int(tot.get("flooded_non_ford", 99)) == 0, f"flood={tot.get('flooded_non_ford')}")
+            check("FullMapV107", "Zero tree visibility cull bugs (@ Low 0.85)", int(tot.get("tree_vis_bugs", 99)) == 0, f"vis={tot.get('tree_vis_bugs')}")
+            check("FullMapV107", "Zero floating props/houses/trees across all 6 maps", int(tot.get("floating_props", 99)) == 0, f"float={tot.get('floating_props')}")
+            check("FullMapV107", "Auto-drive completed full MAP-ARG-01 course", bool(ad.get("finished", False)), f"wp={ad.get('end_wp')}/{ad.get('total_wps')}")
+            check("FullMapV107", "Top speed reaches 140–155 km/h", 140.0 <= float(ad.get("max_speed_kmh", 0.0)) <= 155.0, f"max={ad.get('max_speed_kmh')} km/h")
+            check("FullMapV107", "Full race duration ~3 min (<= 210s)", 110.0 <= float(ad.get("duration_sec", 999.0)) <= 210.0, f"time={ad.get('duration_sec')} s")
+            check("FullMapV107", "Zero spurious OOB teleports during full race", int(ad.get("oob_recoveries", 99)) == 0, f"oob={ad.get('oob_recoveries')}")
+        else:
+            check("FullMapV107", "full_map_audit.json exists", False, "MISSING — run --audit-full-maps")
 
         # 5e. 8 core QA screenshots + 9 world/biome/UI shots + 6 mid-track shots + 3 contact sheets
         shots = tel.get("screenshots_saved", [])

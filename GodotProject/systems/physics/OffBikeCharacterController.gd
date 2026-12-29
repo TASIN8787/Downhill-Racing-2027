@@ -121,9 +121,17 @@ func _physics_process(delta: float) -> void:
 	if move_dir.length() > 1.0:
 		move_dir = move_dir.normalized()
 
+	var w_depth: float = map_loader.get_water_depth_at(global_position) if (map_loader != null and map_loader.has_method("get_water_depth_at")) else 0.0
+	if w_depth > 1.05:
+		_recover_to_nearest_waypoint("deep_water_submerged")
+		horizontal_speed = 0.0
+		return
+
 	want_sprint_input = want_run
 	is_running = want_run and stamina_allow_run and move_dir.length() > 0.1
 	var target_spd: float = run_speed if is_running else walk_speed
+	if w_depth > 0.05:
+		target_spd *= lerpf(0.85, 0.42, clampf(w_depth, 0.0, 1.0))
 	velocity.x = lerpf(velocity.x, move_dir.x * target_spd, 1.0 - exp(-12.0 * delta))
 	velocity.z = lerpf(velocity.z, move_dir.z * target_spd, 1.0 - exp(-12.0 * delta))
 

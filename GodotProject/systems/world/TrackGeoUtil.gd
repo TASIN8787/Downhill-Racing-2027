@@ -86,7 +86,7 @@ static func find_nearest_waypoint_idx_hint(
 	wp_positions: Array[Vector3],
 	world_pos: Vector3,
 	hint_idx: int,
-	window: int = 16
+	window: int = 45
 ) -> int:
 	var count: int = wp_positions.size()
 	if count == 0:
@@ -101,7 +101,7 @@ static func find_nearest_waypoint_idx_hint(
 		if d2 < best_d2:
 			best_d2 = d2
 			best_i = i
-	# Fallback to global scan if rider jumped/teleported far from hint window
-	if best_d2 > 3600.0:
+	# Fallback to global scan if rider jumped/teleported far from hint window (> 25 m)
+	if best_d2 > 625.0:
 		return find_nearest_waypoint_idx(wp_positions, world_pos)
 	return best_i

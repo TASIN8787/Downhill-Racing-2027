@@ -441,6 +441,8 @@ func _apply_on_bike_pose(delta: float, bike: BikeRigDriver, lean_norm: float, br
 	var pedal_w: float = clampf(float(inputs.get("pedaling_weight", 0.0)), 0.0, 1.0)
 	var stand_w: float = clampf(float(inputs.get("standing_sprint_weight", 0.0)), 0.0, 1.0)
 	var rough_e: float = clampf(float(inputs.get("roughness_energy", 0.0)), 0.0, 1.0)
+	var air_spin_rate: float = clampf(float(inputs.get("air_spin_rate", 0.0)), -8.0, 8.0)
+	var air_flip_rate: float = clampf(float(inputs.get("air_flip_rate", 0.0)), -8.0, 8.0)
 	var front_comp_m: float = clampf(float(inputs.get("front_comp_m", 0.0)), 0.0, 0.22)
 	var rear_comp_m: float = clampf(float(inputs.get("rear_comp_m", 0.0)), 0.0, 0.22)
 	var dy_l: float = clampf(float(inputs.get("foot_ground_dy_l", 0.0)), -0.14, 0.14)
@@ -462,10 +464,11 @@ func _apply_on_bike_pose(delta: float, bike: BikeRigDriver, lean_norm: float, br
 	# Continuous terrain- & effort-aware posture offsets!
 	var uphill_f: float = clampf(-slope_sin / 0.28, 0.0, 1.0)
 	var downhill_f: float = clampf(slope_sin / 0.30, 0.0, 1.0)
+	var steep_dh_f: float = clampf((slope_sin - 0.14) / 0.24, 0.0, 1.0)
 	var brake_inertia: float = clampf((-long_accel - 0.8) / 10.0, 0.0, 1.0)
-	var terrain_hip_y: float = -downhill_f * 0.055 - rough_e * 0.032 + _absorb_y
-	var terrain_hip_z: float = uphill_f * 0.055 - downhill_f * 0.048 - brake_inertia * 0.075
-	var terrain_pitch: float = uphill_f * deg_to_rad(8.0) + downhill_f * deg_to_rad(5.0) + _absorb_pitch * 0.65
+	var terrain_hip_y: float = -downhill_f * 0.055 - steep_dh_f * 0.050 - rough_e * 0.032 + _absorb_y
+	var terrain_hip_z: float = uphill_f * 0.055 - downhill_f * 0.048 - steep_dh_f * 0.065 - brake_inertia * 0.075
+	var terrain_pitch: float = uphill_f * deg_to_rad(8.0) + downhill_f * deg_to_rad(5.0) + steep_dh_f * deg_to_rad(6.0) + _absorb_pitch * 0.65
 
 	var tgt_hip: Vector3 = sock_sad + Vector3(0.0, 0.135 + terrain_hip_y, 0.065 + terrain_hip_z)
 	var torso_pitch: float = deg_to_rad(50.0) + terrain_pitch
@@ -486,7 +489,7 @@ func _apply_on_bike_pose(delta: float, bike: BikeRigDriver, lean_norm: float, br
 	var hand_l_tgt: Vector3 = sock_gl + Vector3(0.012, 0.032, -0.054)
 	var hand_r_tgt: Vector3 = sock_gr + Vector3(-0.012, 0.032, -0.054)
 	var arm_motion_wave: float = sin(state_time * 3.1) * 0.018
-	var elbow_flare_x: float = 0.72 + rough_e * 0.14 + arm_absorb * 0.65
+	var elbow_flare_x: float = 0.72 + steep_dh_f * 0.16 + rough_e * 0.14 + arm_absorb * 0.65
 	var elbow_drop_y: float = 0.06 - arm_absorb * 0.45 - rough_e * 0.06 + arm_motion_wave
 	var elbow_back_z: float = -0.34 - arm_absorb * 0.18
 	var knee_out_l: float = 0.20
@@ -573,14 +576,14 @@ func _apply_on_bike_pose(delta: float, bike: BikeRigDriver, lean_norm: float, br
 			elbow_drop_y = 0.02 - absf(rock) * 0.05
 			knee_y_off = -0.04 + absf(rock) * 0.06
 		AnimState.ATTACK_COAST:
-			# Athletic DH Attack Position: bent springy elbows absorbing bumps, dynamic torso breathing!
+			# Athletic DH Attack Position: bent springy elbows absorbing bumps, aggressive crouch on steep chutes!
 			var trail_pump: float = sin(state_time * 3.8) * 0.016 * clampf(float(inputs.get("speed_mps", 0.0)) / 14.0, 0.25, 1.0)
 			tgt_hip = sock_sad + Vector3(0.0, 0.130 + breathe + trail_pump + terrain_hip_y - landing_squash * 0.08 - arm_absorb * 0.35, 0.070 + terrain_hip_z)
 			torso_pitch = deg_to_rad(52.0) + terrain_pitch + landing_squash * deg_to_rad(10.0) + arm_absorb * 0.42
 			head_pitch = deg_to_rad(-42.0)
-			ankle_l_deg = 12.0 + downhill_f * 4.0
-			ankle_r_deg = 12.0 + downhill_f * 4.0
-			elbow_flare_x = 0.78 + rough_e * 0.14
+			ankle_l_deg = 12.0 + downhill_f * 4.0 + steep_dh_f * 3.0
+			ankle_r_deg = 12.0 + downhill_f * 4.0 + steep_dh_f * 3.0
+			elbow_flare_x = 0.78 + steep_dh_f * 0.16 + rough_e * 0.14
 			elbow_drop_y = 0.03 + trail_pump * 1.4 - arm_absorb * 0.35
 		AnimState.CORNER_LEAN:
 			# TRUE MTB LEAN (ZERO INVERTED SIGN!): Bike rolls +LEFT into left turn;
@@ -635,15 +638,22 @@ func _apply_on_bike_pose(delta: float, bike: BikeRigDriver, lean_norm: float, br
 			var jump_pull: float = clampf(1.0 - state_time / 0.28, 0.0, 1.0)
 			var land_reach: float = clampf((state_time - 0.52) / 0.35, 0.0, 1.0)
 			var air_bob: float = sin(state_time * 4.5) * 0.018
-			tgt_hip = sock_sad + Vector3(0.0, 0.16 - jump_pull * 0.06 + land_reach * 0.05 + air_bob, 0.03 - jump_pull * 0.04)
-			torso_pitch = deg_to_rad(44.0 + jump_pull * 10.0 - land_reach * 4.0)
-			head_pitch = deg_to_rad(-34.0 - jump_pull * 8.0)
+			var spin_norm: float = clampf(air_spin_rate / deg_to_rad(350.0), -1.0, 1.0)
+			var flip_mag: float = clampf(absf(air_flip_rate) / deg_to_rad(360.0), 0.0, 1.0)
+			var flip_sgn: float = signf(air_flip_rate)
+			tgt_hip = sock_sad + Vector3(0.0, 0.16 - jump_pull * 0.06 - flip_mag * 0.075 + land_reach * 0.05 + air_bob, 0.03 - jump_pull * 0.04 - flip_mag * 0.05)
+			torso_pitch = deg_to_rad(44.0 + jump_pull * 10.0 + flip_mag * (22.0 if flip_sgn >= 0.0 else 16.0) - land_reach * 4.0)
+			torso_twist += spin_norm * deg_to_rad(22.0)
+			torso_roll += spin_norm * deg_to_rad(8.0)
+			hip_yaw -= spin_norm * deg_to_rad(14.0)
+			head_pitch = deg_to_rad(-34.0 - jump_pull * 8.0 + flip_mag * 18.0)
+			head_yaw += spin_norm * deg_to_rad(28.0)
 			ankle_l_deg = lerpf(lerpf(18.0, 5.0, 1.0 - jump_pull), -10.0, land_reach)
 			ankle_r_deg = ankle_l_deg
-			knee_out_l = 0.26 + jump_pull * 0.08
-			knee_out_r = -0.26 - jump_pull * 0.08
-			knee_y_off = -0.06 + jump_pull * 0.18
-			elbow_flare_x = 0.94 + jump_pull * 0.10
+			knee_out_l = 0.26 + jump_pull * 0.08 + flip_mag * 0.08
+			knee_out_r = -0.26 - jump_pull * 0.08 - flip_mag * 0.08
+			knee_y_off = -0.06 + jump_pull * 0.18 + flip_mag * 0.18
+			elbow_flare_x = 0.94 + jump_pull * 0.10 + flip_mag * 0.08
 		AnimState.AIRBORNE_WHIP:
 			tgt_hip = sock_sad + Vector3(-whip_norm * 0.115, 0.130, 0.072)
 			torso_pitch = deg_to_rad(55.0)

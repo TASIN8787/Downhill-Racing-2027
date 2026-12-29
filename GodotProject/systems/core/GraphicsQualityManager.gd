@@ -4,17 +4,17 @@ extends RefCounted
 ## Scalable Multi-Hardware Graphics Quality Tier Manager for Downhill Racing 2027.
 ## Auto-detects Potato/Legacy GPUs (Intel UHD/HD, AMD Vega/R5/R7, NVIDIA GT/MX, <=4 threads),
 ## Modern iGPUs (Intel Iris Xe, Radeon 660M/680M/760M/780M/890M), Entry/Mid dGPUs (GTX 1050-1660,
-## RTX 2050/2060/3050), Performance dGPUs (RTX 3060-4060, RX 6600-7700), and Enthusiast GPUs
-## (RTX 3080+/4070+/50xx, RX 6800+/7800+). Includes zero-allocation Adaptive Dynamic Resolution.
+## RX 570-590, RX 5500, target 1080p 60 FPS Fixed Lighting), Performance dGPUs (RX 6600-7700, Arc),
+## and Enthusiast GPUs. Includes zero-allocation Adaptive Dynamic Resolution.
 
-enum QualityTier { LOW_IRIS_XE, MEDIUM, HIGH, ULTRA_RTX }
+enum QualityTier { LOW_IGPU, MEDIUM, HIGH, ULTRA }
 
 const SETTINGS_PATH: String = "user://settings.cfg"
 const TIER_NAMES: Array[String] = [
-	"Low (Iris Xe Safe)",
-	"Medium",
-	"High",
-	"Ultra (RTX / Forward+)",
+	"Low (iGPU Safe)",
+	"Medium (1080p 60)",
+	"High (1080p 60)",
+	"Ultra",
 ]
 const RESOLUTION_PRESETS: Array[Vector2i] = [
 	Vector2i(1280, 720),
@@ -26,9 +26,8 @@ const RESOLUTION_PRESETS: Array[Vector2i] = [
 const RESOLUTION_LABELS: Array[String] = ["1280×720", "1366×768", "1600×900", "1920×1080", "2560×1440"]
 const DISPLAY_MODE_NAMES: Array[String] = ["Windowed", "Borderless", "Fullscreen"]
 
-var current_tier: int = QualityTier.LOW_IRIS_XE
+var current_tier: int = QualityTier.LOW_IGPU
 var current_vsync_mode: int = DisplayServer.VSYNC_ADAPTIVE
-var prefer_forward_plus_rtx: bool = false
 var resolution_idx: int = 0
 var display_mode: int = 0 # 0=Windowed, 1=Borderless, 2=Fullscreen
 var render_scale: float = 0.85
@@ -45,7 +44,8 @@ var motion_blur_enabled: bool = true
 var bloom_level: int = 1
 var camera_style: int = 0 # 0=Pro Chase, 1=Close Chase, 2=Handlebar POV, 3=Cinematic Drift
 var camera_fov: float = 64.0
-var camera_height: float = 0.18 # -0.30m (Low) .. +0.85m (High) chase camera height slider!
+var camera_height: float = 0.45 # -0.30m (Low) .. +0.85m (High) chase camera height slider!
+var player_name: String = "" # Registered multiplayer / racer display name
 var show_fps: bool = false # HIDDEN by default per user request!
 var music_volume: float = 0.75
 var sfx_volume: float = 0.90
@@ -83,9 +83,9 @@ func _detect_default_tier() -> int:
 		or low_gpu.contains("rx 6800") or low_gpu.contains("rx 6900")
 		or low_gpu.contains("rx 9070")
 	):
-		return QualityTier.ULTRA_RTX
+		return QualityTier.ULTRA
 
-	# Performance Dedicated GPUs (RTX 3060/3070/4050/4060, RX 6600/6700/7600/7700, Arc dGPUs)
+	# Performance Dedicated GPUs (1080p 60 FPS High target)
 	if (
 		low_gpu.contains("rtx 3060") or low_gpu.contains("rtx 3070")
 		or low_gpu.contains("rtx 4050") or low_gpu.contains("rtx 4060")
@@ -95,11 +95,11 @@ func _detect_default_tier() -> int:
 	):
 		return QualityTier.HIGH
 
-	# Entry / Mid Dedicated GPUs (GTX 1050-1660, RTX 2050/2060/3050, RX 570/580/5500/6500)
+	# Entry / Mid Dedicated GPUs (GTX 1650 / 1660 / 1060 / 1070 / RX 570-590 / RX 5500 -> 1080p 60 FPS Medium)
 	if (
 		low_gpu.contains("gtx 10") or low_gpu.contains("gtx 16")
 		or low_gpu.contains("rtx 20") or low_gpu.contains("rtx 3050")
-		or low_gpu.contains("rx 570") or low_gpu.contains("rx 580")
+		or low_gpu.contains("rx 570") or low_gpu.contains("rx 580") or low_gpu.contains("rx 590")
 		or low_gpu.contains("rx 5500") or low_gpu.contains("rx 6500")
 		or low_gpu.contains("radeon rx")
 	):
@@ -122,31 +122,31 @@ func _detect_default_tier() -> int:
 	)
 	if is_legacy_igpu or (low_gpu.contains("intel") and not is_iris_or_modern_igpu) or (not is_iris_or_modern_igpu and detected_cpu_threads <= 4):
 		is_potato_hardware = true
-		return QualityTier.LOW_IRIS_XE
+		return QualityTier.LOW_IGPU
 
 	if is_iris_or_modern_igpu or low_gpu.contains("intel"):
-		return QualityTier.LOW_IRIS_XE
+		return QualityTier.LOW_IGPU
 
 	return QualityTier.MEDIUM
 
 func get_hardware_summary() -> String:
 	var gpu_short: String = detected_gpu_name if not detected_gpu_name.is_empty() else "Unknown GPU"
-	var renderer_lbl: String = "Forward+" if is_forward_plus else "GL Compat"
+	var renderer_lbl: String = "Forward+" if is_forward_plus else "Fixed Lighting"
 	return "%s • %d Threads • %s" % [gpu_short, detected_cpu_threads, renderer_lbl]
 
 func _load_or_detect() -> void:
 	var def_tier: int = _detect_default_tier()
+	var def_res_idx: int = 0 if def_tier == QualityTier.LOW_IGPU else 3 # 1280x720 iGPU, 1920x1080 dGPU
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
 		current_tier = clampi(int(cfg.get_value("graphics", "quality_tier", def_tier)), 0, 3)
 		current_vsync_mode = clampi(int(cfg.get_value("graphics", "vsync_mode", DisplayServer.VSYNC_ADAPTIVE)), 0, 2)
-		prefer_forward_plus_rtx = bool(cfg.get_value("graphics", "prefer_forward_plus_rtx", false))
-		resolution_idx = clampi(int(cfg.get_value("display", "resolution_idx", 0)), 0, RESOLUTION_PRESETS.size() - 1)
+		resolution_idx = clampi(int(cfg.get_value("display", "resolution_idx", def_res_idx)), 0, RESOLUTION_PRESETS.size() - 1)
 		display_mode = clampi(int(cfg.get_value("display", "display_mode", 0)), 0, 2)
 		render_scale = clampf(float(cfg.get_value("graphics", "render_scale", 0.75 if is_potato_hardware else (0.85 if def_tier == 0 else 1.0))), 0.5, 1.0)
 		shadow_quality = clampi(int(cfg.get_value("graphics", "shadow_quality", 1 if def_tier == 0 else 2)), 0, 4)
-		vegetation_density = clampf(float(cfg.get_value("graphics", "vegetation_density", 0.55 if is_potato_hardware else (0.75 if def_tier == 0 else 0.90))), 0.25, 1.0)
-		draw_distance_scale = clampf(float(cfg.get_value("graphics", "draw_distance_scale", 0.75 if is_potato_hardware else (0.85 if def_tier == 0 else 1.05))), 0.55, 1.6)
+		vegetation_density = clampf(float(cfg.get_value("graphics", "vegetation_density", 0.55 if is_potato_hardware else (0.80 if def_tier == 0 else (0.90 if def_tier == 1 else 1.00)))), 0.25, 1.0)
+		draw_distance_scale = clampf(float(cfg.get_value("graphics", "draw_distance_scale", 0.75 if is_potato_hardware else (0.85 if def_tier == 0 else (1.00 if def_tier == 1 else 1.15)))), 0.55, 1.6)
 		pom_quality = clampi(int(cfg.get_value("graphics", "pom_quality", 0 if def_tier <= 1 else 1)), 0, 2)
 		cloud_quality = clampi(int(cfg.get_value("graphics", "cloud_quality", 0 if is_potato_hardware else (1 if def_tier <= 1 else 2))), 0, 3)
 		anisotropic_level = clampi(int(cfg.get_value("graphics", "anisotropic_level", 2 if def_tier == 0 else 3)), 0, 4)
@@ -158,38 +158,43 @@ func _load_or_detect() -> void:
 		dynamic_res_enabled = bool(cfg.get_value("graphics", "dynamic_res_enabled", is_forward_plus and def_tier <= QualityTier.MEDIUM))
 		camera_style = clampi(int(cfg.get_value("graphics", "camera_style", 0)), 0, 3)
 		camera_fov = clampf(float(cfg.get_value("graphics", "camera_fov", 64.0)), 58.0, 78.0)
-		camera_height = clampf(float(cfg.get_value("graphics", "camera_height", 0.18)), -0.30, 0.85)
+		var ch_def_ver: int = int(cfg.get_value("graphics", "cam_height_default_ver", 1))
+		camera_height = clampf(float(cfg.get_value("graphics", "camera_height", 0.45)), -0.30, 0.85)
+		if ch_def_ver < 2 and absf(camera_height - 0.18) < 0.015:
+			camera_height = 0.45
+		player_name = String(cfg.get_value("profile", "player_name", "")).strip_edges()
 		show_fps = bool(cfg.get_value("graphics", "show_fps", false))
 		music_volume = clampf(float(cfg.get_value("audio", "music_volume", 0.75)), 0.0, 1.0)
 		sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.90)), 0.0, 1.0)
 		haptics_enabled = bool(cfg.get_value("controls", "haptics_enabled", true))
 		practice_admin_mode = bool(cfg.get_value("gameplay", "practice_admin_mode", false))
-		shader_detail_level = 0 if (is_potato_hardware and current_tier == QualityTier.LOW_IRIS_XE) else (1 if current_tier <= QualityTier.MEDIUM else 2)
+		shader_detail_level = 0 if (is_potato_hardware and current_tier == QualityTier.LOW_IGPU) else (1 if current_tier <= QualityTier.MEDIUM else 2)
 	else:
 		current_tier = def_tier
+		resolution_idx = def_res_idx
 		_populate_defaults_for_tier(current_tier)
 	_drs_active_scale = render_scale
 
 func _populate_defaults_for_tier(t: int) -> void:
 	match clampi(t, 0, 3):
-		QualityTier.LOW_IRIS_XE:
+		QualityTier.LOW_IGPU:
 			if is_potato_hardware:
 				render_scale = 0.75; shadow_quality = 1; vegetation_density = 0.55; draw_distance_scale = 0.75
 				pom_quality = 0; cloud_quality = 0; bloom_level = 1; motion_blur_level = 0
 				anisotropic_level = 2; aa_mode = 0; dynamic_res_enabled = is_forward_plus; shader_detail_level = 0
 			else:
-				render_scale = 0.85; shadow_quality = 1; vegetation_density = 0.75; draw_distance_scale = 0.85
+				render_scale = 0.85; shadow_quality = 1; vegetation_density = 0.80; draw_distance_scale = 0.85
 				pom_quality = 0; cloud_quality = 1; bloom_level = 1; motion_blur_level = 0
 				anisotropic_level = 2; aa_mode = 1; dynamic_res_enabled = is_forward_plus; shader_detail_level = 1
 		QualityTier.MEDIUM:
-			render_scale = 1.00; shadow_quality = 2; vegetation_density = 0.85; draw_distance_scale = 0.92
+			render_scale = 1.00; shadow_quality = 2; vegetation_density = 0.85; draw_distance_scale = 0.95
 			pom_quality = 0; cloud_quality = 1; bloom_level = 1; motion_blur_level = 0
 			anisotropic_level = 3; aa_mode = 1; dynamic_res_enabled = false; shader_detail_level = 1
 		QualityTier.HIGH:
-			render_scale = 1.00; shadow_quality = 2; vegetation_density = 0.90; draw_distance_scale = 1.05
+			render_scale = 1.00; shadow_quality = 2; vegetation_density = 1.00; draw_distance_scale = 1.15
 			pom_quality = 1; cloud_quality = 2; bloom_level = 1; motion_blur_level = 1
 			anisotropic_level = 3; aa_mode = 1; dynamic_res_enabled = false; shader_detail_level = 2
-		QualityTier.ULTRA_RTX:
+		QualityTier.ULTRA:
 			render_scale = 1.00; shadow_quality = 3; vegetation_density = 1.00; draw_distance_scale = 1.20
 			pom_quality = 1; cloud_quality = 2; bloom_level = 1; motion_blur_level = 1
 			anisotropic_level = 4; aa_mode = 2; dynamic_res_enabled = false; shader_detail_level = 2
@@ -239,7 +244,6 @@ func save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("graphics", "quality_tier", current_tier)
 	cfg.set_value("graphics", "vsync_mode", current_vsync_mode)
-	cfg.set_value("graphics", "prefer_forward_plus_rtx", prefer_forward_plus_rtx)
 	cfg.set_value("display", "resolution_idx", resolution_idx)
 	cfg.set_value("display", "display_mode", display_mode)
 	cfg.set_value("graphics", "render_scale", render_scale)
@@ -258,6 +262,8 @@ func save_settings() -> void:
 	cfg.set_value("graphics", "camera_style", camera_style)
 	cfg.set_value("graphics", "camera_fov", camera_fov)
 	cfg.set_value("graphics", "camera_height", camera_height)
+	cfg.set_value("graphics", "cam_height_default_ver", 2)
+	cfg.set_value("profile", "player_name", player_name)
 	cfg.set_value("graphics", "show_fps", show_fps)
 	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
@@ -267,7 +273,7 @@ func save_settings() -> void:
 
 func get_motion_blur_taps() -> int:
 	match current_tier:
-		QualityTier.LOW_IRIS_XE: return 4
+		QualityTier.LOW_IGPU: return 4
 		QualityTier.MEDIUM: return 6
 		QualityTier.HIGH: return 8
 		_: return 12
@@ -301,11 +307,6 @@ func apply_display_settings(skip_window_resize: bool = false) -> void:
 			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
-func set_rtx_forward_plus_launch(enabled: bool) -> void:
-	# Kept strictly in user://settings.cfg (never writes override.cfg into read-only Program Files install dirs!)
-	prefer_forward_plus_rtx = enabled
-	save_settings()
-
 func get_tier_display_name(tier: int = -1) -> String:
 	var t: int = current_tier if tier < 0 else clampi(tier, 0, 3)
 	return TIER_NAMES[t]
@@ -317,29 +318,31 @@ func apply_tier(
 	wheel_vfx: WheelSurfaceVFX = null,
 	viewport: Viewport = null,
 	reset_subsettings: bool = false,
-	cam_rig: RacerCameraRig = null
+	cam_rig: RacerCameraRig = null,
+	persist: bool = true
 ) -> void:
 	current_tier = clampi(tier, 0, 3)
 	if reset_subsettings:
 		_populate_defaults_for_tier(current_tier)
-	apply_all_settings(weather_sys, map_loader, wheel_vfx, viewport, cam_rig)
+	apply_all_settings(weather_sys, map_loader, wheel_vfx, viewport, cam_rig, persist)
 
 func apply_all_settings(
 	weather_sys: WeatherSystem,
 	map_loader: MapLoader,
 	wheel_vfx: WheelSurfaceVFX = null,
 	viewport: Viewport = null,
-	cam_rig: RacerCameraRig = null
+	cam_rig: RacerCameraRig = null,
+	persist: bool = true
 ) -> void:
 	motion_blur_enabled = (motion_blur_level > 0)
-	shader_detail_level = 0 if (is_potato_hardware and current_tier == QualityTier.LOW_IRIS_XE) else (1 if current_tier <= QualityTier.MEDIUM else 2)
+	shader_detail_level = 0 if (is_potato_hardware and current_tier == QualityTier.LOW_IGPU) else (1 if current_tier <= QualityTier.MEDIUM else 2)
 	var particle_budget: int = [96, 160, 260, 380][clampi(current_tier, 0, 3)]
 	var road_pom: int = [0, 4, 6][clampi(pom_quality, 0, 2)]
-	var terr_pom: int = 0 # Disable terrain POM on hillsides to prevent RTX & iGPU stutter
+	var terr_pom: int = 0 # Disable terrain POM on hillsides to prevent GPU stutter
 	_drs_active_scale = render_scale
 
 	# CPU IK LOD scaling across dual-core laptops vs high-core desktops
-	NPCRacer.ik_lod_scale = 1.55 if (current_tier == QualityTier.LOW_IRIS_XE or detected_cpu_threads <= 4) else (1.20 if current_tier == QualityTier.MEDIUM else 1.0)
+	NPCRacer.ik_lod_scale = 1.55 if (current_tier == QualityTier.LOW_IGPU or detected_cpu_threads <= 4) else (1.20 if current_tier == QualityTier.MEDIUM else 1.0)
 
 	if weather_sys != null:
 		weather_sys.set_shadow_quality(shadow_quality)
@@ -348,16 +351,11 @@ func apply_all_settings(
 		weather_sys.set_white_balance_mode(white_balance_mode)
 		weather_sys.set_particle_quality_scale([0.35, 0.60, 0.85, 1.0][clampi(current_tier, 0, 3)])
 		weather_sys.set_mist_card_budget([2, 3, 5, 5][clampi(current_tier, 0, 3)])
-		if weather_sys.env_res != null and is_forward_plus:
+		if weather_sys.env_res != null:
 			var env := weather_sys.env_res
-			if current_tier >= QualityTier.HIGH:
-				env.ssao_enabled = true
-				env.volumetric_fog_enabled = true
-				env.volumetric_fog_density = 0.006
-			else:
-				env.ssao_enabled = false
-				env.volumetric_fog_enabled = false
-			# Keep SDFGI & SSIL OFF on all tiers to eliminate high-speed cascade scroll stutters & snow blow-out!
+			# Fixed Lighting mode: keep SDFGI, SSIL & VolumetricFog OFF across all tiers for locked 1080p 60 FPS!
+			env.ssao_enabled = (is_forward_plus and current_tier >= QualityTier.HIGH)
+			env.volumetric_fog_enabled = false
 			env.ssil_enabled = false
 			env.sdfgi_enabled = false
 
@@ -381,8 +379,8 @@ func apply_all_settings(
 					viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 					viewport.msaa_3d = Viewport.MSAA_DISABLED
 				else:
-					# GL Compatibility fallback: crisp lightweight MSAA 2x hardware AA
-					viewport.msaa_3d = Viewport.MSAA_2X
+					# GL Compatibility Medium: keep 1080p fill fast with MSAA off + crisp 8x anisotropic filtering
+					viewport.msaa_3d = Viewport.MSAA_DISABLED
 			2:
 				if is_forward_plus:
 					viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
@@ -412,4 +410,5 @@ func apply_all_settings(
 	if wheel_vfx != null and wheel_vfx.has_method("set_quality_particle_budget"):
 		wheel_vfx.call("set_quality_particle_budget", particle_budget)
 
-	save_settings()
+	if persist:
+		save_settings()

@@ -25,6 +25,7 @@ uniform sampler2D tex_snow_normal : hint_normal, filter_linear_mipmap_anisotropi
 uniform vec3 track_tint : source_color = vec3(0.86, 0.74, 0.60);
 uniform vec3 mud_tint : source_color = vec3(0.56, 0.44, 0.33);
 uniform vec3 gravel_edge_tint : source_color = vec3(0.62, 0.58, 0.52);
+uniform vec3 edge_grass_tint : source_color = vec3(0.26, 0.33, 0.17);
 uniform vec3 puddle_sky_reflect : source_color = vec3(0.56, 0.68, 0.84);
 uniform float uv_tile = 2.8;
 uniform int pom_steps = 4;
@@ -122,24 +123,25 @@ void fragment() {
 	float cw_d = road_lat / 0.42;
 	float center_wear = exp(-(cw_d * cw_d));
 
-	bool use_fast_fbm = (detail_level <= 1 || cam_d > 32.0);
-	bool near_grain = cam_d < (detail_level == 0 ? 26.0 : 44.0);
+	bool use_fast_fbm = (detail_level <= 1 || cam_d > 28.0);
+	bool near_grain = cam_d < (detail_level == 0 ? 22.0 : (detail_level == 1 ? 32.0 : 44.0));
 
-	// Edge-wear gravel breakup along track shoulders (abs_lat > 0.56)
+	// Edge-wear gravel breakup + organic grassy feathered shoulder blend along abs_lat > 0.68
 	float edge_noise = use_fast_fbm ? fbm2_fast(v_world_pos.xz * 0.34) : fbm2(v_world_pos.xz * 0.34);
 	float gravel_edge = smoothstep(0.50, 0.86, abs_lat + (edge_noise - 0.5) * 0.24);
+	float grass_edge = smoothstep(0.68, 1.00, abs_lat + (edge_noise - 0.5) * 0.22);
 
 	// Distance-gated procedural micro-grain normal relief + scattered fine pebbles
-	float g_c = near_grain ? value_noise(v_world_pos.xz * 4.8) : 0.5;
+	float g_c = near_grain ? value_noise(v_world_pos.xz * 5.2) : 0.5;
 	float g_dx = 0.0;
 	float g_dz = 0.0;
 	float pebble = 0.0;
 	if (near_grain) {
-		g_dx = value_noise((v_world_pos.xz + vec2(0.10, 0.0)) * 4.8) - g_c;
-		g_dz = value_noise((v_world_pos.xz + vec2(0.0, 0.10)) * 4.8) - g_c;
-		pebble = smoothstep(0.74, 0.94, value_noise(v_world_pos.xz * 10.5)) * (0.35 + 0.65 * gravel_edge);
+		g_dx = value_noise((v_world_pos.xz + vec2(0.09, 0.0)) * 5.2) - g_c;
+		g_dz = value_noise((v_world_pos.xz + vec2(0.0, 0.09)) * 5.2) - g_c;
+		pebble = smoothstep(0.70, 0.92, value_noise(v_world_pos.xz * 11.5)) * (0.42 + 0.58 * gravel_edge);
 	}
-	vec3 micro_grain_n = vec3(-g_dx * 0.36 + rut_slope_x, -g_dz * 0.36, 0.0);
+	vec3 micro_grain_n = vec3(-g_dx * 0.48 + rut_slope_x, -g_dz * 0.48, 0.0);
 
 	// Intermittent racing-line tire skid marks (subtle dark rubber streaks along braking/corner zones)
 	float skid_seg = smoothstep(0.58, 0.78, use_fast_fbm ? fbm2_fast(vec2(UV.y * 0.42, road_lat * 1.4)) : fbm2(vec2(UV.y * 0.42, road_lat * 1.4)));
@@ -150,14 +152,16 @@ void fragment() {
 	vec3 track_nrm = texture(tex_track_normal, t_uv).rgb * 2.0 - 1.0;
 
 	// Gravel edge-wear blend & fine pebble tone breakup
-	vec3 gravel_col = track_col * mix(vec3(0.84, 0.82, 0.80), gravel_edge_tint, 0.55) * mix(0.86, 1.12, g_c);
+	vec3 gravel_col = track_col * mix(vec3(0.84, 0.82, 0.80), gravel_edge_tint, 0.55) * mix(0.84, 1.14, g_c);
 	track_col = mix(track_col, gravel_col, gravel_edge * 0.72);
-	track_col = mix(track_col, track_col * 1.14, pebble * 0.25);
+	track_col = mix(track_col, track_col * 1.16, pebble * 0.30);
+	track_col = mix(track_col, edge_grass_tint * mix(0.85, 1.15, edge_noise), grass_edge * 0.42);
 
-	// Rut darkening + subtle braking tire skid marks
+	// Rut darkening + subtle braking tire skid marks + clean chroma separation from hillside terrain
 	track_col *= mix(1.0, 0.78, rut_mask * 0.58);
 	track_col *= mix(1.0, 0.70, skid_mask * 0.46);
 	track_col *= mix(0.95, 1.05, g_c);
+	track_col = mix(track_col, track_col * 1.12 + vec3(0.03, 0.03, 0.035), smoothstep(0.74, 0.96, abs_lat) * 0.45);
 
 	float wet_global = clamp(weather_wetness, 0.0, 1.0);
 	float pud_global = clamp(weather_puddle_level, 0.0, 1.0);
@@ -241,12 +245,12 @@ void fragment() {
 
 		// Physically calibrated roughness: 0.75-0.92 dry, 0.08-0.20 in wet puddles (Ref Photo 1)!
 		float wet_mud_rough = clamp(mix(mud_rough_tex, 0.19, eff_wet * (0.55 + 0.45 * crevice_mask)), 0.18, 0.52);
-		float puddle_rough = mix(0.20, 0.08, clamp(puddle_mask * 1.15, 0.0, 1.0));
+		float puddle_rough = mix(0.16, 0.045, clamp(puddle_mask * 1.2, 0.0, 1.0));
 		float final_rough = mix(dry_rough, wet_mud_rough, mud_mask);
 		final_rough = mix(final_rough, puddle_rough, puddle_mask);
 
-		float final_spec = mix(0.24, 0.62, eff_wet);
-		final_spec = mix(final_spec, 0.88, puddle_mask);
+		float final_spec = mix(0.28, 0.68, eff_wet);
+		final_spec = mix(final_spec, 0.94, puddle_mask);
 
 		float snow_w = 0.0;
 		vec3 snow_col = surface_col;
@@ -265,7 +269,7 @@ void fragment() {
 		ROUGHNESS = clamp(mix(final_rough, 0.50, snow_w), 0.08, 0.92);
 		SPECULAR = mix(final_spec, 0.42, snow_w);
 		AO = mix(rut_ao, 1.0, max(snow_w, puddle_mask * 0.65));
-		CLEARCOAT = clamp(max(eff_wet * crevice_mask * 0.28, puddle_mask * 0.78), 0.0, 1.0) * (1.0 - snow_w);
-		CLEARCOAT_ROUGHNESS = mix(0.24, 0.08, puddle_mask);
+		CLEARCOAT = clamp(max(eff_wet * crevice_mask * 0.36, puddle_mask * 0.92), 0.0, 1.0) * (1.0 - snow_w);
+		CLEARCOAT_ROUGHNESS = mix(0.18, 0.05, puddle_mask);
 	}
 }

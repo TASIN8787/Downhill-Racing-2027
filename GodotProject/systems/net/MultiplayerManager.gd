@@ -24,7 +24,7 @@ signal peer_finished_received(peer_id: int, finish_time_sec: float)
 enum TransportMode { ONLINE_CLOUD, LAN_ENET }
 
 const DEFAULT_PORT: int = 7777
-const MAX_PLAYERS: int = 6
+const MAX_PLAYERS: int = 12
 const CLOUD_SEND_INTERVAL_MOVING: float = 0.067 # 15 Hz
 const CLOUD_SEND_INTERVAL_IDLE: float = 0.30    # ~3.3 Hz
 const LAN_SEND_INTERVAL: float = 0.050          # 20 Hz
@@ -43,7 +43,7 @@ var selected_map_idx: int = 0
 var selected_weather_id: String = "auto"
 var ai_fill_enabled: bool = true
 var max_players: int = MAX_PLAYERS
-var local_player_name: String = "Pessi Penlassino"
+var local_player_name: String = "Player 1"
 var local_char_idx: int = 0
 var local_bike_idx: int = 0
 var local_peer_id: int = 1
@@ -213,7 +213,7 @@ func create_online_lobby(
 	p_char_idx: int,
 	p_bike_idx: int,
 	p_weather_id: String = "auto",
-	p_max_players: int = 6
+	p_max_players: int = 12
 ) -> String:
 	leave_lobby(false)
 	transport_mode = TransportMode.ONLINE_CLOUD
@@ -289,7 +289,7 @@ func _on_cloud_lobby_lookup(found: bool, ld: Dictionary, err_msg: String) -> voi
 		emit_signal("lobby_updated", {}, get_host_info())
 		return
 	var cur_p: int = int(ld.get("player_count", 1))
-	var max_p: int = clampi(int(ld.get("max_players", 6)), 2, MAX_PLAYERS)
+	var max_p: int = clampi(int(ld.get("max_players", 12)), 2, MAX_PLAYERS)
 	if cur_p >= max_p:
 		room_code = ""
 		_pending_join_code = ""
@@ -558,7 +558,7 @@ func create_lobby(
 	p_char_idx: int,
 	p_bike_idx: int,
 	p_weather_id: String = "auto",
-	p_max_players: int = 6
+	p_max_players: int = 12
 ) -> bool:
 	leave_lobby(false)
 	_wire_multiplayer_signals()

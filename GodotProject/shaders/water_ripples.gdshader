@@ -74,14 +74,14 @@ void fragment() {
 	// Planar-style mirrored sky dome & horizon reflection tint + crest foam sparkle
 	vec3 refl_dir = reflect(-normalize(VIEW), normalize(NORMAL));
 	vec3 sky_r = mix(sky_reflect_color * 0.65, sky_reflect_color * 1.24, clamp(refl_dir.y * 0.9 + 0.25, 0.0, 1.0));
-	float crest_foam = smoothstep(0.46, 0.72, h0) * 0.34;
-	vec3 base_w = mix(water_deep, water_shallow, clamp(0.28 + fresnel * 0.52, 0.0, 1.0));
-	vec3 refl_w = mix(base_w, sky_r, clamp(0.18 + fresnel * 0.68, 0.0, 0.78));
+	float crest_foam = smoothstep(0.72, 0.96, h0) * 0.12;
+	vec3 base_w = mix(water_deep, water_shallow, clamp(0.32 + fresnel * 0.50, 0.0, 1.0));
+	vec3 refl_w = mix(base_w, sky_r, clamp(0.24 + fresnel * 0.66, 0.0, 0.80));
 	ALBEDO = mix(refl_w, vec3(0.92, 0.96, 1.0), crest_foam);
 	NORMAL_MAP = n_tan * 0.5 + 0.5;
-	NORMAL_MAP_DEPTH = 0.88;
-	ROUGHNESS = mix(0.030, 0.11, max(rain_g * 0.4, crest_foam));
-	SPECULAR = 0.96;
-	METALLIC = 0.16;
-	ALPHA = 0.94;
+	NORMAL_MAP_DEPTH = 0.72;
+	ROUGHNESS = mix(0.035, 0.12, max(rain_g * 0.35, crest_foam));
+	SPECULAR = 0.86;
+	METALLIC = 0.18;
+	ALPHA = 0.88;
 }

@@ -18,6 +18,7 @@ uniform vec3 cloud_shadow_color : source_color = vec3(0.24, 0.32, 0.46);
 uniform float cloud_base_alt = 1450.0;
 uniform float cloud_top_alt = 3600.0;
 uniform float sun_disc_size = 0.024;
+uniform float summit_proximity = 0.0;
 uniform int cloud_steps = 5;
 
 float hash31(vec3 p) {
@@ -153,8 +154,10 @@ void sky() {
 
 	// Scalable Raymarched 3D Volumetric Cumulus Slab (cloud_steps == 0 uses fast 2D painted clouds!)
 	if (cloud_steps > 0 && rd.y > 0.02 && weather_cloud_coverage > 0.02) {
-		float t_enter = cloud_base_alt / max(0.032, rd.y);
-		float t_exit = min(cloud_top_alt / max(0.032, rd.y), 25000.0);
+		float eff_base_alt = mix(cloud_base_alt, cloud_base_alt * 0.42, clamp(summit_proximity, 0.0, 1.0));
+		float eff_top_alt = mix(cloud_top_alt, cloud_top_alt * 0.68, clamp(summit_proximity, 0.0, 1.0));
+		float t_enter = eff_base_alt / max(0.032, rd.y);
+		float t_exit = min(eff_top_alt / max(0.032, rd.y), 25000.0);
 		if (t_exit > t_enter) {
 			int steps = clamp(cloud_steps, 4, 20);
 			float dt = (t_exit - t_enter) / float(steps);
@@ -177,8 +180,8 @@ void sky() {
 				vec3 p = rd * t;
 				float d = sample_cloud_density(p, t_drift, weather_cloud_coverage, weather_cloud_density * 1.42, false);
 				if (d > 0.002) {
-					// Fast 1-step directional sun self-shadowing (skips detail/billow noise taps -> ~60% less ALU!)
-					float sun_opt = sample_cloud_density(p + sun_dir * 480.0, t_drift, weather_cloud_coverage, weather_cloud_density * 1.2, true);
+					// Fast single-octave sun lighting when cloud_steps <= 4 (Medium/Low) -> ~55% less ALU!
+					float sun_opt = (steps <= 4) ? (d * (1.0 - clamp((p.y - cloud_base_alt) / max(1.0, cloud_top_alt - cloud_base_alt), 0.0, 1.0)) * 1.15) : sample_cloud_density(p + sun_dir * 480.0, t_drift, weather_cloud_coverage, weather_cloud_density * 1.2, true);
 					float beer = exp(-sun_opt * 2.45);
 					float powder = 1.0 - exp(-d * 3.6);
 					float multi_scat = mix(0.28, 1.0, beer * 0.72 + exp(-sun_opt * 0.35) * 0.28);

@@ -31,14 +31,14 @@ static func _apply_vis_range_recursive(node: Node, range_end: float) -> void:
 const MAP_ART_PROFILES: Dictionary = {
 	"MAP-ARG-01": {
 		"default_weather": "clear",
-		"sky_zenith": Color(0.10, 0.32, 0.78),
-		"sky_horizon": Color(0.64, 0.80, 0.95),
-		"sun_tint": Color(1.0, 0.95, 0.86),
-		"track_tint": Color(0.84, 0.72, 0.56),
-		"skirt_low": Color(0.20, 0.32, 0.22),
-		"skirt_mid": Color(0.42, 0.44, 0.46),
-		"skirt_high": Color(0.76, 0.82, 0.90),
-		"water_color": Color(0.04, 0.34, 0.40),
+		"sky_zenith": Color(0.08, 0.30, 0.80),
+		"sky_horizon": Color(0.62, 0.80, 0.96),
+		"sun_tint": Color(1.0, 0.94, 0.84),
+		"track_tint": Color(0.56, 0.43, 0.30),
+		"skirt_low": Color(0.16, 0.32, 0.20),
+		"skirt_mid": Color(0.40, 0.43, 0.47),
+		"skirt_high": Color(0.84, 0.88, 0.94),
+		"water_color": Color(0.03, 0.38, 0.48),
 		"accent": Color("#38BDF8"),
 		"grade_name": "Patagonian Golden Alpine",
 		"wb_temp_k": 5750.0,
@@ -183,6 +183,7 @@ static func build_continuous_world_skirt(parent: Node3D, track_data: Dictionary,
 
 	var floor_y: float = minf(water_z - 0.6, min_wp_y - 14.0)
 	var seam_y: float = floor_y - 3.0
+	track_data["_valley_water_y"] = floor_y
 
 	var skirt_low: Color = profile.get("skirt_low", Color(0.20, 0.30, 0.20)) as Color
 	var skirt_mid: Color = profile.get("skirt_mid", Color(0.42, 0.44, 0.46)) as Color
@@ -451,7 +452,7 @@ static func build_start_chute_pad(parent: Node3D, track_data: Dictionary, catalo
 	gate_label.outline_modulate = Color(0.04, 0.06, 0.10)
 	gate_label.shaded = false
 	gate_label.double_sided = false
-	gate_label.position = gate_pos + flat_fwd * 1.65 + Vector3(0.0, 5.25, 0.0)
+	gate_label.position = gate_pos + flat_fwd * 1.65 + Vector3(0.0, 5.78, 0.0)
 	gate_label.basis = Basis(-right, Vector3.UP, flat_fwd)
 	chute_root.add_child(gate_label)
 
@@ -711,6 +712,152 @@ static func build_start_chute_pad(parent: Node3D, track_data: Dictionary, catalo
 		spot.distance_fade_begin = 38.0
 		spot.distance_fade_length = 12.0
 		ramp_root.add_child(spot)
+
+	# -------------------------------------------------------------------------
+	# 3. Starting Line Platform: 12 Square Starting Boxes + Checkered Line
+	#    + Overhead Red / Yellow / Green Traffic-Light Gantry (StartTrafficLights)
+	# -------------------------------------------------------------------------
+	var grid_root := Node3D.new()
+	grid_root.name = "StartGridPlatform"
+	chute_root.add_child(grid_root)
+
+	var wp4_pose: Dictionary = TGU.get_waypoint_pose(track_data, mini(4, wps.size() - 1))
+	var wp4_pos: Vector3 = wp4_pose["pos"] as Vector3
+	var g_hw: float = maxf(4.6, float(wp4_pose.get("width_m", 10.0)) * 0.5)
+	var g_basis := Basis(right, Vector3.UP, -flat_fwd)
+	var pad_y: float = maxf(wp4_pos.y, wp3_pos.y) + 0.08
+	# Slight downward slope pitch matching the start chute
+	var grid_pitch: float = clampf(atan2(wp4_pos.y - wp3_pos.y, maxf(1.0, Vector2(wp4_pos.x - wp3_pos.x, wp4_pos.z - wp3_pos.z).length())), -0.35, 0.35)
+	var box_basis: Basis = g_basis * Basis(Vector3.RIGHT, grid_pitch)
+
+	var pad_mat := StandardMaterial3D.new()
+	pad_mat.albedo_color = Color(0.11, 0.13, 0.16)
+	pad_mat.roughness = 0.86
+
+	var line_white_mat := StandardMaterial3D.new()
+	line_white_mat.albedo_color = Color(0.95, 0.96, 0.98)
+	line_white_mat.roughness = 0.52
+
+	var line_volt_mat := StandardMaterial3D.new()
+	line_volt_mat.albedo_color = Color("#DFFF00")
+	line_volt_mat.roughness = 0.45
+	line_volt_mat.emission_enabled = true
+	line_volt_mat.emission = Color("#DFFF00")
+	line_volt_mat.emission_energy_multiplier = 0.55
+
+	# Subtle dark slate traction pad under grid boxes
+	var deck_mi := MeshInstance3D.new()
+	deck_mi.name = "GridDeckPad"
+	var d_bm := BoxMesh.new()
+	d_bm.size = Vector3(minf(g_hw * 1.9, 9.6), 0.05, 13.8)
+	deck_mi.mesh = d_bm
+	deck_mi.material_override = pad_mat
+	deck_mi.transform = Transform3D(box_basis, wp4_pos - flat_fwd * 4.2 + Vector3(0.0, 0.25, 0.0))
+	deck_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	grid_root.add_child(deck_mi)
+
+	# 12 Square Starting Boxes (3 columns x 4 rows matching MP & Solo start grid!)
+	var bar_w_m := BoxMesh.new(); bar_w_m.size = Vector3(1.88, 0.025, 0.12)
+	var bar_s_m := BoxMesh.new(); bar_s_m.size = Vector3(0.12, 0.025, 2.28)
+	for s_idx in range(12):
+		var col_i: int = s_idx % 3
+		var row_i: int = s_idx / 3
+		var lat_o: float = -2.8 + float(col_i) * 2.8
+		var back_o: float = float(row_i) * 2.8
+		var b_center: Vector3 = wp4_pos + right * lat_o - flat_fwd * back_o + Vector3(0.0, 0.285, 0.0)
+		var b_mat: Material = line_volt_mat if row_i == 0 else line_white_mat
+		var b_xf := Transform3D(box_basis, b_center)
+		for edge_d in [
+			[bar_w_m, Vector3(0.0, 0.0, -1.14)],
+			[bar_w_m, Vector3(0.0, 0.0, 1.14)],
+			[bar_s_m, Vector3(-0.90, 0.0, 0.0)],
+			[bar_s_m, Vector3(0.90, 0.0, 0.0)],
+		]:
+			var emi := MeshInstance3D.new()
+			emi.mesh = edge_d[0] as Mesh
+			emi.material_override = b_mat
+			emi.transform = b_xf * Transform3D(Basis.IDENTITY, edge_d[1] as Vector3)
+			emi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			grid_root.add_child(emi)
+
+	# Crisp Checkered Start Line stripe ahead of Row 0
+	var chk_bm := BoxMesh.new(); chk_bm.size = Vector3(0.62, 0.026, 0.56)
+	var dark_chk_mat := StandardMaterial3D.new(); dark_chk_mat.albedo_color = Color(0.06, 0.07, 0.09); dark_chk_mat.roughness = 0.72
+	for ci_k in range(14):
+		var x_k: float = lerpf(-4.0, 4.0, float(ci_k) / 13.0)
+		for r_k in range(2):
+			var cmi := MeshInstance3D.new()
+			cmi.mesh = chk_bm
+			cmi.material_override = line_white_mat if ((ci_k + r_k) % 2 == 0) else dark_chk_mat
+			var cpos: Vector3 = wp4_pos + right * x_k + flat_fwd * (1.85 + float(r_k) * 0.56) + Vector3(0.0, 0.29, 0.0)
+			cmi.transform = Transform3D(box_basis, cpos)
+			cmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			grid_root.add_child(cmi)
+
+	# Overhead Starting Traffic-Light Gantry (Red / Yellow / Green pods, pylons clear of road!)
+	var tl_root := Node3D.new()
+	tl_root.name = "StartTrafficLights"
+	var tl_center: Vector3 = wp4_pos + flat_fwd * 3.8
+	tl_root.transform = Transform3D(g_basis, Vector3(tl_center.x, wp4_pos.y, tl_center.z))
+	chute_root.add_child(tl_root)
+
+	var gantry_hw: float = g_hw + 1.25
+	var pylon_m := CylinderMesh.new(); pylon_m.top_radius = 0.16; pylon_m.bottom_radius = 0.22; pylon_m.height = 6.2; pylon_m.radial_segments = 10
+	var house_mat := StandardMaterial3D.new(); house_mat.albedo_color = Color(0.08, 0.09, 0.11); house_mat.metallic = 0.65; house_mat.roughness = 0.34
+	for ss in [-1.0, 1.0]:
+		var px_mi := MeshInstance3D.new()
+		px_mi.mesh = pylon_m
+		px_mi.material_override = mat_steel
+		px_mi.position = Vector3(float(ss) * gantry_hw, 2.35, 0.0)
+		px_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tl_root.add_child(px_mi)
+
+	var truss_mi := MeshInstance3D.new()
+	var t_bm := BoxMesh.new(); t_bm.size = Vector3(gantry_hw * 2.0 + 0.5, 0.42, 0.42)
+	truss_mi.mesh = t_bm
+	truss_mi.material_override = house_mat
+	truss_mi.position = Vector3(0.0, 5.38, 0.0)
+	truss_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tl_root.add_child(truss_mi)
+
+	var lens_m := SphereMesh.new(); lens_m.radius = 0.24; lens_m.height = 0.48; lens_m.radial_segments = 14; lens_m.rings = 8
+	var pod_bm := BoxMesh.new(); pod_bm.size = Vector3(0.72, 1.72, 0.52)
+	var pod_xs: Array[float] = [-2.2, 0.0, 2.2]
+	var color_defs: Array = [
+		["RedLens", 0.54, Color(0.95, 0.12, 0.12)],
+		["YellowLens", 0.0, Color(0.98, 0.80, 0.10)],
+		["GreenLens", -0.54, Color(0.10, 0.92, 0.28)],
+	]
+	for pi_t in range(pod_xs.size()):
+		var p_mi := MeshInstance3D.new()
+		p_mi.name = "LightPod_%d" % pi_t
+		p_mi.mesh = pod_bm
+		p_mi.material_override = house_mat
+		p_mi.position = Vector3(pod_xs[pi_t], 4.62, 0.0)
+		p_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tl_root.add_child(p_mi)
+		for cd in color_defs:
+			var l_mat := StandardMaterial3D.new()
+			var base_c: Color = cd[2] as Color
+			l_mat.albedo_color = base_c.darkened(0.68)
+			l_mat.roughness = 0.16
+			l_mat.emission_enabled = true
+			l_mat.emission = base_c
+			l_mat.emission_energy_multiplier = 0.18
+			var lm := MeshInstance3D.new()
+			lm.name = "%s_%d" % [String(cd[0]), pi_t]
+			lm.mesh = lens_m
+			lm.material_override = l_mat
+			lm.position = Vector3(pod_xs[pi_t], 4.62 + float(cd[1]), 0.20)
+			lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			tl_root.add_child(lm)
+			var lm_b := MeshInstance3D.new()
+			lm_b.name = "%s_%d_Back" % [String(cd[0]), pi_t]
+			lm_b.mesh = lens_m
+			lm_b.material_override = l_mat
+			lm_b.position = Vector3(pod_xs[pi_t], 4.62 + float(cd[1]), -0.20)
+			lm_b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			tl_root.add_child(lm_b)
 
 	_add_local_fog_volume(
 		ramp_root,
@@ -1570,6 +1717,7 @@ static func _spawn_backdrop_treeline(arena_root: Node3D, catalog_entry: Dictiona
 				mm.set_instance_transform(idx, (xforms[idx] as Transform3D) * local_xf)
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
+			mmi.set_meta("local_xf", local_xf)
 			mmi.visibility_range_end = 230.0
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			holder.add_child(mmi)

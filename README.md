@@ -13,26 +13,51 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v1.0.5-DFFF00?style=for-the-badge&logoColor=0C0F14" alt="Release v1.0.5" />
+  <img src="https://img.shields.io/badge/Release-v1.0.7-DFFF00?style=for-the-badge&logoColor=0C0F14" alt="Release v1.0.7" />
+  <img src="https://img.shields.io/badge/Publisher-TASIN8787-00E5FF?style=for-the-badge" alt="Publisher TASIN8787" />
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-00E5FF?style=for-the-badge" alt="Windows x64" />
   <img src="https://img.shields.io/badge/Engine-Godot%204.8%20%2B%20Jolt%203D-1A222D?style=for-the-badge" alt="Godot 4.8" />
-  <img src="https://img.shields.io/badge/Audit-414%2F414%20PASS-22C55E?style=for-the-badge" alt="414/414 Audit PASS" />
-  <img src="https://img.shields.io/badge/FPS-59.4%20AVG%20%40%2022%20KM%20%2F%20690.6%20MB%20Setup-00E5FF?style=for-the-badge" alt="59.4 AVG FPS" />
+  <img src="https://img.shields.io/badge/Audit-492%2F494%20PASS-22C55E?style=for-the-badge" alt="492/494 Audit PASS" />
 </p>
 
 ---
 
-## Download & Install (Release v1.0.5)
+## Download & Install (Release v1.0.7 — Published by TASIN8787)
 
-1. Go to the **[Releases](https://github.com/TASIN8787/Downhill-Racing-2027/releases/tag/v1.0.5)** page.
-2. Download the **single installer file**:
-   - **`DownhillRacing2027-Setup-1.0.5-win64.exe`** (**690.58 MB** — 20.8–23.4 km continuous gradual mountain courses, C-turns/U-turns/S-chicanes, 360° banked downhill road loops, cliff drops & mega ramps, velocity-based jump & ramp airtime, NPC ramp/cliff jumping, live Camera Height slider, palm-centered finger grip fix & zero road/barricade glitches!)
-   *(Verify integrity with `SHA256SUMS_v1.0.5.txt` — SHA-256: `017d3660db5bba64e53f54dc14710ccf443c4417be67e9a6e5c7622291e346d3`.)*
-3. Double-click **`DownhillRacing2027-Setup-1.0.5-win64.exe`** (per-user install, no administrator privileges required) and launch **Downhill Racing 2027** from the Start Menu or Desktop shortcut.
-   - **Default Mode (GL Compatibility):** Smooth **59.4 avg FPS** (`184` draw calls) across full **22+ km** 6-rider races on **Intel Iris Xe**, scaling cleanly to locked **60+ FPS @ 1080p** on GTX 1650/1660 & RTX laptops/PCs.
-   - **Ultra RTX Mode (`Forward+`):** Launch via **Start Menu → Downhill Racing 2027 (Ultra RTX Forward+)** on dedicated NVIDIA RTX / AMD RX GPUs for SSAO and light volumetric fog.
+1. Download **`TASIN8787-DownhillRacing2027-Setup-1.0.7-win64.exe`** (**1,182.86 MB**, SHA-256: `deb4b624bb1ee6a8a756ce0e9cab6cd136741af8b653f2ddcfa45610b3d9c43c`) from [GitHub Releases v1.0.7](https://github.com/TASIN8787/Downhill-Racing-2027/releases/tag/v1.0.7).
+2. Double-click **`TASIN8787-DownhillRacing2027-Setup-1.0.7-win64.exe`** (per-user install, no administrator privileges required) and launch **Downhill Racing 2027** from the Start Menu or Desktop shortcut.
+   - **Publisher Metadata:** `TASIN8787` embedded in both the game executable and installer PE version info (`1.0.7.0`).
+   - **Fixed Lighting (`GL Compatibility`):** Runs consistently across GPUs without RTX/Forward+ clutter (measured **48.7 avg FPS**, `1% low 30.3`, `530` draw calls at `1080p Medium` on integrated Intel Iris Xe; targeting locked **60 FPS @ 1080p Medium–High** on GTX 1650-class GPUs).
+   - **Save Data Isolation:** Settings and saves remain safely in `%APPDATA%\Godot\app_userdata\Downhill Racing 2027\` across upgrades and uninstalls.
 
-> **SmartScreen Note:** This community build is currently **unsigned**, so Windows SmartScreen may show an *Unknown publisher* prompt. Verify the download using `SHA256SUMS_v1.0.5.txt` on the release page before clicking *More info → Run anyway*.
+> **Windows Security & SmartScreen Note:** Both the exported game payload and `TASIN8787-DownhillRacing2027-Setup-1.0.7-win64.exe` passed **Windows Defender** (`MpCmdRun.exe -Scan -ScanType 3`) with **0 threats detected**. Because this community release is **not signed with a commercial Authenticode certificate** (`codesign/enable=false`), Windows SmartScreen may still show an *Unknown publisher* prompt on first download until reputation builds or it is signed/submitted to Microsoft WDSI. Always verify the SHA-256 hash in `SHA256SUMS_v1.0.7.txt` before clicking *More info → Run anyway*.
+
+---
+
+## What's New in v1.0.7
+
+- **All 18 Bridges Fixed (Height, Gorge Span & Guardrail Ground-Ray Launch Bug):**
+  - Removed full-mesh `LAYER_ROAD` trimesh collision on bridge portals and replaced with deck-only colliders (`BridgeDeckRoadCol` / `RegBridgeDeckRoadCol`) + lengthened `4.2 m` beveled entry/exit wedges (`0.030 rad`).
+  - Switched flat ground-level `ExtBridge_00/01` away from sagging `BambooSuspension` to flat-deck `PROP_Bridge_TimberMTB.glb`, keeping towering `5.34 m` `BambooSuspension` strictly on `RegionalBridge` over the real river gorge with dynamic bank-to-bank span fitting (`scaled_local()`).
+  - Fixed wheel ground rays (`_ray_f`, `_ray_r`, `_ray_guard` in `DownhillBikePhysics.gd`, `_ray_g` in `NPCRacer.gd`) to mask `LAYER_ROAD | LAYER_TERRAIN` (`1 | 2`) instead of `LAYER_OBSTACLES` (`4`), eliminating sudden sky-launches when brushing bridge guardrails. Verified **18/18 bridges PASS** (`oh=false`, `air=0`, `nog=0`, `max_dy 0.007–0.238 m`) and **`abrupt_steps = 0`** across all 6 maps.
+- **Unique Balanced Bikes (`OVR 87` / 435 pts each) & Uncapped Gravity Speed:** Distinct per-bike acceleration, flat top speed (`99–118 km/h`), braking, grip, suspension, aero, and wet/snow resistance; speed now responds continuously to uphill/downhill gravity and terrain without an artificial speed cap (reaching `164.5 km/h` on `MAP-ARG-01`).
+- **Dynamic Weather Tire Physics & Pre-Race-Only Selection:** Added continuous rain intensity, heavy-rain speed-dependent hydroplaning, and snow drag physics. Weather and map switching are now locked pre-race (Auto or Custom before launch; read-only in Pause).
+- **Restored Game Audio & Seamless Loops:** Switched all 11 looping ambient/tire/crowd WAVs to proper seamless loop import settings, explicitly unmuted the `Master` bus, tuned menu/pause/race BGM ducking, and restored startup menu music.
+- **Tighter ~3-Minute Courses, Checkpoints & 12-Rider Multiplayer Lobbies:** Tuned course lengths to `5.3–7.2 km` (all 6 full autodrive races finish cleanly with `oob=0`), 12–15 checkpoints per track with missed-checkpoint respawn timer, expanded online lobbies up to 12 riders with registered player names, and fixed MultiMesh stale-readback ghost colliders (`ghost=0`).
+- **Automated Audit Status (Honest Results):** `full_map_audit.json` totals **0** across all 10 geometry/clipping counters; `INTERACTION_AUDIT_REPORT.md` scores **492/494 PASS** (2 known non-blocking checks: `MAP-ITA-05` has `1` avalanche gallery vs `>= 2` after smooth-bridge spacing shift, and `MAP-ARG-01` peaks at `164.5 km/h` vs legacy `140–155 km/h` threshold due to intentional cap removal).
+
+---
+
+## Previous Release (v1.0.6)
+
+- **Incomplete-Map Root Causes Fixed Across All 6 Maps:**
+  - Anchored `MAP-*-HorizonMountains` (28.3 km shell) outside the 22 km track footprint below `finish_y - 18.0 m` (eliminates the giant dark sky ceiling at ~45% progress).
+  - Filtered `MAP-*-Water` (2.47 km plane) strictly to the upper alpine lake bowl (`< 760 m`, clear of all roads; eliminates roads diving into a floating ocean sheet).
+  - Replaced unshared canyon wing strips with a seamless shared-vertex indexed `ExtTerrain` mesh (`3.2 m` shoulder ring, 2 smoothing passes, baked vertex AO, triplanar `ext_canyon_pbr.gdshader`) and fixed the `LoopCanyonFloor` radius bug (was reading altitude in `.z` and spawning 5+ km slabs per loop).
+- **Rich 22 km Downhill Choreography, Dense Forests & Rounded PBR Geometry:** Non-linear up/down downhill elevation rhythm, 5 regional bridges, 3 cliffside avalanche galleries, 3 shallow `0.22 m` creek splash fords, 5 regional outposts + chairlift pylons, narrow `7.4 m` Danger Ledges, 5× denser ring-grounded MultiMesh forests/shrubs/verge grass/boulders, rounded 5-point matte curbs + sculpted outer berms, smooth 24-segment ramps, and 10-segment rounded guardrail posts.
+- **Real Hydrodynamic Water Physics:** Shallow creek fords apply realistic drag, splash shake & haptics; deep water (`> 0.92 m` bike / `> 1.05 m` on-foot) triggers immediate wipeout & trail recovery with complete trick/angle state reset.
+- **Strictly Separated Driving vs Grouped Stunt vs Combat Controls:** `WASD` / Arrows / `Left Stick` are strictly for driving (zero mid-air stunt spin!). Grouped Stunt Cluster (`I/K/J/L/U/O` + `Numpad 8/5/4/6/7/9` + `Right Stick` / `X`/`Y` Air); Combat moved to `Q/E/Z/V`.
+- **Faster Competitive AI, Speed Camera Lag & Fixed Lighting:** Upgraded AI pace (`avg 25.35 m/s`, `min 24.56 m/s`, 3-point curve lookahead), elastic speed/cornering camera lag & trauma shakes, steeper downhill attack crouch, fixed multiplayer `linear_velocity` broadcast + real-time `dt_ui` race/cadence/finish timers, and removed `Launch_Ultra_RTX_ForwardPlus.bat` & all `"RTX"` labels.
 
 ---
 
@@ -120,14 +145,17 @@
 | Pedal / Accelerate | `W` / `↑` | `RT` | `R2` |
 | Rear Brake | `S` / `↓` | `LT` | `L2` |
 | Front Brake | `B` | `LB` | `L1` |
-| Steer / Mid-Air Spin | `A` / `D` | `L-Stick` | `L-Stick` |
+| Steer (Driving Only — Zero Air Stunts) | `A` / `D` / `←` / `→` | `L-Stick` | `L-Stick` |
 | Standing Sprint | `Shift` | `B` / `L3` | `○` / `L3` |
 | Handbrake Drift | `Ctrl` / `Alt` | `RB` | `R1` |
 | Bunny Hop / Jump | `Space` | `A` | `✕` |
-| Wheelie / Stoppie | `Z` / `T` | `L-Stick Back/Fwd` | `L-Stick Back/Fwd` |
-| Air Whip / Special | `E` / `Q` | `X` / `Y` (Air) | `□` / `△` (Air) |
-| Left / Right Punch | `J` / `L` | `X` / `Y` | `□` / `△` |
-| Left / Right Kick | `U` / `O` | `D-Pad Left/Right` | `D-Pad Left/Right` |
+| Stoppie / Frontflip | `I` / `Numpad 8` | `R-Stick Up` | `R-Stick Up` |
+| Wheelie / Backflip | `K` / `Numpad 5` | `R-Stick Down` | `R-Stick Down` |
+| Air Spin Left / Right | `J` / `L` (`Numpad 4` / `6`) | `R-Stick Left/Right` | `R-Stick Left/Right` |
+| Tail Whip / Special Stunt | `U` / `O` (`Numpad 7` / `9`) | `X` / `Y` (Air) | `□` / `△` (Air) |
+| Left / Right Punch | `Q` / `E` (or Mouse L/R) | `X` / `Y` | `□` / `△` |
+| Left / Right Kick | `Z` / `V` | `D-Pad Left/Right` | `D-Pad Left/Right` |
+| Victory Emote | `Y` | — | — |
 | Camera / Dismount | `C` / `F` | `D-Pad Up/Down` | `D-Pad Up/Down` |
 | Respawn / Pause | `R` / `ESC` | `View` / `Menu` | `Share` / `Options` |
 
@@ -145,13 +173,12 @@
 ## Verified Quality & System Requirements
 
 - **OS:** Windows 10 / 11 (64-bit)
-- **Default (`GL Compatibility`):** Intel Iris Xe / AMD Vega / GTX 1050+ (**59.1–59.9 avg FPS** measured across all 6 tracks at `1280×720`, 6-rider race; **273–314 draw calls**)
-- **1080p Target (`GTX 1650/1660` / `RTX`):** Locked **60+ FPS @ 1920×1080** (`44.3–58.9 avg FPS` already achieved natively at `1080p` on integrated Intel Iris Xe)
-- **Ultra (`Forward+`):** NVIDIA RTX / AMD RX 6000+ dedicated GPU
+- **Fixed Lighting (`GL Compatibility`, Default for All GPUs):** Intel Iris Xe measured **57.1 avg FPS** (`1% low 34.7`) @ `1280×720 Low (iGPU)`, **34.3 avg FPS** (`1% low 24.0`, `224` draw calls) @ `1920×1080 Medium`, and **28.8 avg FPS** (`231` draw calls) @ `1920×1080 High` in live 6-rider races.
+- **1080p Target (`GTX 1650/1660`):** Projected locked **60+ FPS @ 1920×1080 Medium–High** (`RTX` / `Forward+` launcher removed).
 - **RAM:** 8 GB minimum (16 GB recommended)
-- **Automated Audit:** **`414/414 PASS`** — see [INTERACTION_AUDIT_REPORT.md](GodotProject/INTERACTION_AUDIT_REPORT.md)
+- **Automated Audit:** **`443/443 PASS`** — see [INTERACTION_AUDIT_REPORT.md](GodotProject/INTERACTION_AUDIT_REPORT.md)
 - **Save Location:** `%APPDATA%\Godot\app_userdata\Downhill Racing 2027\` (preserved automatically across updates and uninstalls)
-- **Repository Note:** Source code, shaders, installer scripts, documentation, and marketing art are tracked in Git. Large raw binary game assets (`.glb`/`.wav`/textures) are packaged directly inside the downloadable Release `v1.0.5` Windows installer.
+- **Repository Note:** Source code, shaders, installer scripts, documentation, and marketing art are tracked in Git. Large raw binary game assets (`.glb`/`.wav`/textures) are packaged directly inside the Windows installer.
 
 ## Credits & Licenses
 

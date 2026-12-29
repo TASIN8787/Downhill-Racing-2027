@@ -56,6 +56,8 @@ const ONESHOT_FILES: Dictionary = {
 	"ui_hover": "sfx_ui_hover.wav",
 	"ui_click": "sfx_ui_click.wav",
 	"ui_confirm": "sfx_ui_confirm.wav",
+	"crowd_cheer_burst": "sfx_crowd_cheer_burst.wav",
+	"crowd_boo": "sfx_crowd_boo.wav",
 	"voice_male_pass": "sfx_voice_male_pass.wav",
 	"voice_female_pass": "sfx_voice_female_pass.wav",
 	"voice_male_combat": "sfx_voice_male_combat.wav",
@@ -122,8 +124,8 @@ var _bgm_bus_idx: int = -1
 var _sfx_bus_idx: int = -1
 var _voice_bus_idx: int = -1
 
-var _target_bgm_db: float = -8.0
-var _cur_bgm_db: float = -18.0
+var _target_bgm_db: float = -4.5
+var _cur_bgm_db: float = -10.0
 var _deck_a_gain: float = 0.0
 var _deck_b_gain: float = 0.0
 
@@ -149,6 +151,8 @@ var _collision_cd: float = 0.0
 var _bump_cd: float = 0.0
 var _midair_launch_cd: float = 0.0
 var _thunder_cd: float = 0.0
+var _crowd_cheer_cd: float = 0.0
+var _crowd_boo_cd: float = 0.0
 var _voice_active_timer: float = 0.0
 
 static func is_char_female(char_idx: int) -> bool:
@@ -165,6 +169,8 @@ func _ready() -> void:
 	_bgm_random_switch_timer = _rng.randf_range(70.0, 140.0)
 
 func _ensure_buses() -> void:
+	AudioServer.set_bus_mute(0, false)
+	AudioServer.set_bus_volume_db(0, 0.0)
 	_bgm_bus_idx = AudioServer.get_bus_index("BGM")
 	if _bgm_bus_idx < 0:
 		AudioServer.add_bus()
@@ -193,9 +199,14 @@ func _load_audio_stream(res_path: String, looping: bool) -> AudioStream:
 		if looping:
 			wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			wav.loop_begin = 0
-			var bps: int = 2 if wav.format == AudioStreamWAV.FORMAT_16_BITS else 1
-			var ch: int = 2 if wav.stereo else 1
-			var frames: int = wav.data.size() / max(1, bps * ch)
+			var len_s: float = wav.get_length()
+			var frames: int = 0
+			if len_s > 0.0 and wav.mix_rate > 0:
+				frames = maxi(1, int(round(len_s * float(wav.mix_rate))))
+			else:
+				var bps: int = 2 if wav.format == AudioStreamWAV.FORMAT_16_BITS else 1
+				var ch: int = 2 if wav.stereo else 1
+				frames = maxi(1, wav.data.size() / max(1, bps * ch))
 			wav.loop_end = max(0, frames - 1)
 		else:
 			wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
@@ -315,11 +326,11 @@ func set_paused_duck(paused: bool) -> void:
 
 func _refresh_bgm_target_db() -> void:
 	if _paused_duck:
-		_target_bgm_db = -12.5
+		_target_bgm_db = -9.0
 	elif _in_menu_bgm:
-		_target_bgm_db = -8.0
+		_target_bgm_db = -4.5
 	else:
-		_target_bgm_db = -5.5
+		_target_bgm_db = -2.5
 
 func _refill_bgm_queue() -> void:
 	_bgm_queue.clear()
@@ -424,6 +435,8 @@ func _process(delta: float) -> void:
 	_bump_cd = maxf(0.0, _bump_cd - delta)
 	_midair_launch_cd = maxf(0.0, _midair_launch_cd - delta)
 	_thunder_cd = maxf(0.0, _thunder_cd - delta)
+	_crowd_cheer_cd = maxf(0.0, _crowd_cheer_cd - delta)
+	_crowd_boo_cd = maxf(0.0, _crowd_boo_cd - delta)
 	_voice_active_timer = maxf(0.0, _voice_active_timer - delta)
 
 	# Keep BGM volume & crossfades silky smooth even when paused or in menu
@@ -568,8 +581,8 @@ func update_physics_audio(
 			sk_tgt = maxf(sk_tgt, 0.72)
 		_skid_gain = lerpf(_skid_gain, sk_tgt * 0.65, dt_smooth)
 
-		# Start / Finish cheering crowd proximity!
-		_crowd_gain = lerpf(_crowd_gain, clampf(crowd_prox_01, 0.0, 1.0) * 0.44, dt_smooth)
+		# Start / Checkpoint / Finish chanting crowd proximity!
+		_crowd_gain = lerpf(_crowd_gain, clampf(crowd_prox_01, 0.0, 1.0) * 0.56, dt_smooth)
 
 		_bike_ride_p.pitch_scale = clampf(lerpf(0.78, 1.38, spd_01) + (0.08 if bike_phys.is_sprinting else 0.0), 0.72, 1.50)
 		_midair_p.pitch_scale = clampf(0.95 + spd_01 * 0.20, 0.90, 1.25)
@@ -590,7 +603,7 @@ func update_physics_audio(
 	_apply_loop_level(_hub_click_p, _hub_gain, -5.5)
 	_apply_loop_level(_wind_p, _wind_gain, -5.5)
 	_apply_loop_level(_skid_p, _skid_gain, -2.5)
-	_apply_loop_level(_crowd_p, _crowd_gain, -4.5)
+	_apply_loop_level(_crowd_p, _crowd_gain, -3.5)
 
 func _play_oneshot(key: String, vol_db: float = 0.0, pitch: float = 1.0) -> void:
 	if _pool.is_empty() or not _streams.has(key):
@@ -729,6 +742,21 @@ func play_countdown(is_go: bool) -> void:
 
 func play_checkpoint() -> void:
 	_play_oneshot("checkpoint", -3.0, 1.0)
+	play_crowd_cheer(0.75)
+
+func play_crowd_cheer(intensity: float = 1.0) -> void:
+	if _crowd_cheer_cd > 0.0:
+		return
+	_crowd_cheer_cd = 1.4
+	var g: float = clampf(intensity, 0.35, 1.0)
+	_play_oneshot("crowd_cheer_burst", linear_to_db(g) - 1.5, _rng.randf_range(0.95, 1.06))
+
+func play_crowd_boo(intensity: float = 1.0) -> void:
+	if _crowd_boo_cd > 0.0:
+		return
+	_crowd_boo_cd = 1.6
+	var g: float = clampf(intensity, 0.35, 1.0)
+	_play_oneshot("crowd_boo", linear_to_db(g) - 1.0, _rng.randf_range(0.94, 1.04))
 
 func play_finish_fanfare() -> void:
 	play_victory_voice(false)

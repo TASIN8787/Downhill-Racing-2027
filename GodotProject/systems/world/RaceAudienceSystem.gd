@@ -45,6 +45,8 @@ static var _tent_canopy_mesh: ArrayMesh
 static var _sponsor_board_mesh: ArrayMesh
 static var _tape_strip_mesh: ArrayMesh
 static var _tape_stakes_mesh: ArrayMesh
+static var _banner_pole_mesh: ArrayMesh
+static var _banner_cloth_mesh: ArrayMesh
 
 static var _crowd_mat: ShaderMaterial
 static var _shadow_mat: ShaderMaterial
@@ -62,7 +64,8 @@ static func populate_map(
 	wp_positions: Array[Vector3],
 	map_id: String,
 	finish_info: Dictionary,
-	accent_color: Color
+	accent_color: Color,
+	checkpoint_fracs: PackedFloat32Array = PackedFloat32Array()
 ) -> Dictionary:
 	if map_root == null or track_data.is_empty():
 		return {"spectators": 0, "flags": 0, "tents": 0, "tape_segments": 0}
@@ -126,19 +129,26 @@ static func populate_map(
 	var tape_xforms: Array[Transform3D] = []
 	var fin_tape_xforms: Array[Transform3D] = []
 
-	# Palette variations derived from track accent + UCI crisp racing colors
+	var cp_spec_xforms: Array[Transform3D] = []
+	var cp_spec_custom: Array[Color] = []
+	var cp_shadow_xforms: Array[Transform3D] = []
+	var big_banner_xforms: Array[Transform3D] = []
+	var big_banner_colors: Array[Color] = []
+	var big_banner_custom: Array[Color] = []
+
+	# Palette variations derived from track accent + grounded UCI motorsport hues
 	var flag_palette: Array[Color] = [
 		map_accent,
-		Color(0.95, 0.96, 0.98, 1.0),
-		Color(0.09, 0.14, 0.24, 1.0),
-		Color(0.88, 0.16, 0.18, 1.0),
-		map_accent.lightened(0.18),
+		Color(0.94, 0.95, 0.97, 1.0),
+		Color(0.11, 0.16, 0.25, 1.0),
+		Color(0.84, 0.17, 0.17, 1.0),
+		Color(0.92, 0.56, 0.12, 1.0),
 	]
 	var tent_palette: Array[Color] = [
-		map_accent.darkened(0.12),
-		Color(0.92, 0.93, 0.95, 1.0),
-		Color(0.12, 0.15, 0.21, 1.0),
-		Color(0.76, 0.16, 0.15, 1.0),
+		Color(0.13, 0.18, 0.28, 1.0),
+		Color(0.88, 0.89, 0.91, 1.0),
+		Color(0.68, 0.14, 0.14, 1.0),
+		Color(0.76, 0.42, 0.12, 1.0),
 	]
 	var board_palette: Array[Color] = [
 		map_accent,
@@ -213,7 +223,7 @@ static func populate_map(
 			flag_colors.append(flag_palette[(f_idx + side_i) % flag_palette.size()])
 			flag_custom.append(Color(rng.randf_range(0.0, TAU), 1.0, rng.randf(), 1.0))
 
-	# 2 Start staging team paddock tents
+	# 2 Start staging team paddock tents + giant championship banners flanking the Start Platform
 	var p_st: Dictionary = TGU.get_waypoint_pose(track_data, mini(3, wp_count - 1))
 	var st_pos: Vector3 = p_st["pos"]
 	var st_fwd: Vector3 = _flat_dir(p_st["fwd"])
@@ -225,6 +235,11 @@ static func populate_map(
 		var t_basis: Basis = _basis_facing_plus_z(-st_rgt * side_sign)
 		tent_xforms.append(Transform3D(t_basis, t_pos))
 		tent_colors.append(tent_palette[side_i % tent_palette.size()])
+		for b_off in [-4.0, 9.0]:
+			var bp_s: Vector3 = st_pos + st_rgt * (side_sign * (st_hw + 3.2)) + st_fwd * b_off
+			big_banner_xforms.append(Transform3D(Basis(Vector3.UP, atan2(st_fwd.x, st_fwd.z) + (0.15 * side_sign)), bp_s))
+			big_banner_colors.append(flag_palette[(side_i + (0 if b_off < 0.0 else 3)) % flag_palette.size()])
+			big_banner_custom.append(Color(rng.randf_range(0.0, TAU), 1.0, rng.randf(), 1.0))
 
 	# =========================================================================
 	# ZONE 2: MID-TRACK SPECTATOR POCKETS (bridge + up to 2 ramp waypoints)
@@ -276,7 +291,7 @@ static func populate_map(
 						))
 						pocket_fans += 1
 
-		# Feather flags per pocket
+		# Feather flags + giant banner pair per pocket
 		for f_off_i in range(pocket_flag_offsets.size()):
 			var wi_pf: int = clampi(center_wi + pocket_flag_offsets[f_off_i], 0, wp_count - 1)
 			var pf: Dictionary = TGU.get_waypoint_pose(track_data, wi_pf)
@@ -291,6 +306,38 @@ static func populate_map(
 				flag_xforms.append(Transform3D(Basis(Vector3.UP, f_yaw), f_pos))
 				flag_colors.append(flag_palette[(p_i + f_off_i + side_i) % flag_palette.size()])
 				flag_custom.append(Color(rng.randf_range(0.0, TAU), 1.0, rng.randf(), 1.0))
+				if f_off_i == 0:
+					var bb_p: Vector3 = pf_pos + pf_rgt * (side_sign * (pf_hw + 4.0))
+					big_banner_xforms.append(Transform3D(Basis(Vector3.UP, f_yaw), bb_p))
+					big_banner_colors.append(flag_palette[(p_i + side_i + 2) % flag_palette.size()])
+					big_banner_custom.append(Color(rng.randf_range(0.0, TAU), 1.0, rng.randf(), 1.0))
+
+	# =========================================================================
+	# ZONE 2B: CHECKPOINT SPECTATORS & GIANT BANNERS (12-15 checkpoints/map!)
+	# =========================================================================
+	for cp_i in range(checkpoint_fracs.size()):
+		var cp_wi: int = clampi(int(round(checkpoint_fracs[cp_i] * float(wp_count - 1))), 12, wp_count - 14)
+		var pcp: Dictionary = TGU.get_waypoint_pose(track_data, cp_wi)
+		var cp_pos: Vector3 = pcp["pos"]
+		var cp_fwd: Vector3 = _flat_dir(pcp["fwd"])
+		var cp_rgt: Vector3 = _flat_dir(pcp["right"])
+		var cp_hw: float = float(pcp["width_m"]) * 0.5
+		for side_i in range(2):
+			var side_sign: float = -1.0 if side_i == 0 else 1.0
+			# Giant vertical race banner framing every checkpoint gate
+			var b_pos: Vector3 = cp_pos + cp_rgt * (side_sign * (cp_hw + 3.15)) - cp_fwd * 1.4
+			big_banner_xforms.append(Transform3D(Basis(Vector3.UP, atan2(cp_fwd.x, cp_fwd.z)), b_pos))
+			big_banner_colors.append(flag_palette[(cp_i + side_i) % flag_palette.size()])
+			big_banner_custom.append(Color(rng.randf_range(0.0, TAU), 1.0, rng.randf(), 1.0))
+			# Small cheering crowd cluster (3-4 fans per side -> 6-8 per checkpoint)
+			for fi_cp in range(3 + (cp_i % 2)):
+				var lat_c: float = cp_hw + 2.85 + float(fi_cp % 2) * 1.25 + rng.randf_range(-0.15, 0.25)
+				var al_c: float = lerpf(-3.8, 3.8, float(fi_cp) / 3.0) + rng.randf_range(-0.4, 0.4)
+				var sp_c: Vector3 = cp_pos + cp_rgt * (side_sign * lat_c) + cp_fwd * al_c
+				var to_trk: Vector3 = (-cp_rgt * side_sign).rotated(Vector3.UP, rng.randf_range(-0.30, 0.30))
+				cp_spec_xforms.append(Transform3D(_basis_facing_plus_z(to_trk), sp_c))
+				cp_shadow_xforms.append(Transform3D(Basis.IDENTITY, sp_c + Vector3(0.0, 0.025, 0.0)))
+				cp_spec_custom.append(Color(rng.randf_range(0.0, TAU), rng.randf_range(0.65, 1.0), rng.randf(), rng.randf_range(0.90, 1.12)))
 
 	# =========================================================================
 	# ZONE 3: FINISH ARENA STADIUM (finish_info)
@@ -376,7 +423,15 @@ static func populate_map(
 				board_xforms.append(Transform3D(_basis_facing_plus_z(-fin_rgt * side_sign), bp))
 				board_colors.append(board_palette[(bi + side_i) % board_palette.size()])
 
-		# 5. Continuous fluttering course tape along both sides behind A-frames
+	# 5. Giant Finish Arena Banner Towers + Continuous fluttering course tape
+		for bf_d in [4.0, 26.0, 50.0]:
+			for side_i in range(2):
+				var side_sign: float = -1.0 if side_i == 0 else 1.0
+				var bfp: Vector3 = arch_pos + fin_fwd * bf_d + fin_rgt * (side_sign * (barrier_half_w + 5.8))
+				bfp.y = apron_y
+				big_banner_xforms.append(Transform3D(Basis(Vector3.UP, atan2(fin_fwd.x, fin_fwd.z)), bfp))
+				big_banner_colors.append(flag_palette[(int(bf_d) + side_i) % flag_palette.size()])
+				big_banner_custom.append(Color(rng.randf_range(0.0, TAU), 1.0, rng.randf(), 1.0))
 		var t_d: float = 2.0
 		while t_d <= max_dist:
 			for side_i in range(2):
@@ -399,6 +454,10 @@ static func populate_map(
 	_create_mmi(holder, "MidSpectatorShadows", _shadow_disc_mesh, _shadow_mat, mid_shadow_xforms, [], [], false, 170.0)
 	_create_mmi(holder, "FinishSpectators", _spectator_mesh, _crowd_mat, fin_spec_xforms, [], fin_spec_custom, false, 250.0)
 	_create_mmi(holder, "FinishSpectatorShadows", _shadow_disc_mesh, _shadow_mat, fin_shadow_xforms, [], [], false, 170.0)
+	_create_mmi(holder, "CheckpointSpectators", _spectator_mesh, _crowd_mat, cp_spec_xforms, [], cp_spec_custom, false, 200.0)
+	_create_mmi(holder, "CheckpointSpectatorShadows", _shadow_disc_mesh, _shadow_mat, cp_shadow_xforms, [], [], false, 150.0)
+	_create_mmi(holder, "BigBannerPoles", _banner_pole_mesh, _flag_pole_mat, big_banner_xforms, [], [], false, 340.0)
+	_create_mmi(holder, "BigBannerCloths", _banner_cloth_mesh, _flag_cloth_mat, big_banner_xforms, big_banner_colors, big_banner_custom, false, 340.0)
 	_create_mmi(holder, "FlagPoles", _flag_pole_mesh, _flag_pole_mat, flag_xforms, [], [], false, 260.0)
 	_create_mmi(holder, "FlagCloths", _flag_cloth_mesh, _flag_cloth_mat, flag_xforms, flag_colors, flag_custom, false, 260.0)
 	_create_mmi(holder, "FinishFlagPoles", _flag_pole_mesh, _flag_pole_mat, fin_flag_xforms, [], [], false, 260.0)
@@ -414,8 +473,8 @@ static func populate_map(
 	_create_mmi(holder, "FinishCourseTapeStrips", _tape_strip_mesh, _tape_strip_mat, fin_tape_xforms, [], [], false, 260.0)
 
 	return {
-		"spectators": spec_xforms.size() + mid_spec_xforms.size() + fin_spec_xforms.size(),
-		"flags": flag_xforms.size() + fin_flag_xforms.size(),
+		"spectators": spec_xforms.size() + mid_spec_xforms.size() + fin_spec_xforms.size() + cp_spec_xforms.size(),
+		"flags": flag_xforms.size() + fin_flag_xforms.size() + big_banner_xforms.size(),
 		"tents": tent_xforms.size() + fin_tent_xforms.size(),
 		"tape_segments": tape_xforms.size() + fin_tape_xforms.size(),
 	}
@@ -435,7 +494,9 @@ static func resnap_to_ground(map_root: Node3D, world_3d: World3D) -> int:
 	var snapped: int = 0
 	snapped += _resnap_pair(holder, space, "Spectators", "SpectatorShadows", 0.025)
 	snapped += _resnap_pair(holder, space, "MidSpectators", "MidSpectatorShadows", 0.025)
+	snapped += _resnap_pair(holder, space, "CheckpointSpectators", "CheckpointSpectatorShadows", 0.025)
 	snapped += _resnap_pair(holder, space, "FlagPoles", "FlagCloths", 0.0)
+	snapped += _resnap_pair(holder, space, "BigBannerPoles", "BigBannerCloths", 0.0)
 	snapped += _resnap_pair(holder, space, "FinishFlagPoles", "FinishFlagCloths", 0.0)
 	snapped += _resnap_pair(holder, space, "TentFrames", "TentCanopies", 0.0)
 	snapped += _resnap_pair(holder, space, "FinishTentFrames", "FinishTentCanopies", 0.0)
@@ -475,20 +536,32 @@ static func _resnap_pair(
 		var hit: Dictionary = space.intersect_ray(query)
 		if not hit.is_empty():
 			var hit_pos: Vector3 = hit["position"]
+			var target_y: float = hit_pos.y
+			# 4-corner slope sampling for tents: keep roof level while all 4 extended legs plunge cleanly into terrain!
+			if primary_name.ends_with("TentFrames"):
+				var min_cy: float = hit_pos.y
+				for corner in [Vector3(-2.15, 0.0, -2.15), Vector3(2.15, 0.0, -2.15), Vector3(2.15, 0.0, 2.15), Vector3(-2.15, 0.0, 2.15)]:
+					var cw: Vector3 = world_origin + (xf.basis * (corner as Vector3))
+					query.from = Vector3(cw.x, world_origin.y + 24.0, cw.z)
+					query.to = Vector3(cw.x, world_origin.y - 32.0, cw.z)
+					var ch_hit: Dictionary = space.intersect_ray(query)
+					if not ch_hit.is_empty():
+						min_cy = minf(min_cy, (ch_hit["position"] as Vector3).y)
+				target_y = clampf(hit_pos.y, min_cy, min_cy + 1.55)
 			# Prevent Finish Arena tents/flags from teleporting up onto steep flanking hillsides
-			if (primary_name.ends_with("TentFrames") or primary_name.ends_with("FlagPoles")) and hit_pos.y > world_origin.y + 1.2:
+			if (primary_name.ends_with("TentFrames") or primary_name.ends_with("FlagPoles")) and target_y > world_origin.y + 1.2:
 				continue
-			xf.origin.y = hit_pos.y - mmi_a.position.y
+			xf.origin.y = target_y - mmi_a.position.y
 			mm_a.set_instance_transform(i, xf)
 			if mm_b != null and i < mm_b.instance_count:
 				if primary_name.ends_with("Spectators"):
 					var hit_nrm: Vector3 = hit.get("normal", Vector3.UP)
 					var shadow_basis: Basis = _basis_align_up(hit_nrm)
-					var rel_b := Vector3(world_origin.x - mmi_b.position.x, hit_pos.y + paired_y_offset - mmi_b.position.y, world_origin.z - mmi_b.position.z)
+					var rel_b := Vector3(world_origin.x - mmi_b.position.x, target_y + paired_y_offset - mmi_b.position.y, world_origin.z - mmi_b.position.z)
 					mm_b.set_instance_transform(i, Transform3D(shadow_basis, rel_b))
 				else:
 					var xfb: Transform3D = mm_b.get_instance_transform(i)
-					xfb.origin.y = hit_pos.y + paired_y_offset - mmi_b.position.y
+					xfb.origin.y = target_y + paired_y_offset - mmi_b.position.y
 					mm_b.set_instance_transform(i, xfb)
 			hit_count += 1
 	return hit_count
@@ -622,6 +695,8 @@ static func _ensure_assets() -> void:
 	_sponsor_board_mesh = _build_sponsor_board_mesh()
 	_tape_stakes_mesh = _build_tape_stakes_mesh()
 	_tape_strip_mesh = _build_tape_strip_mesh()
+	_banner_pole_mesh = _build_banner_pole_mesh()
+	_banner_cloth_mesh = _build_banner_cloth_mesh()
 
 	# Crowd shader material
 	_crowd_mat = ShaderMaterial.new()
@@ -663,7 +738,8 @@ void fragment() {
 	_tent_canopy_mat = StandardMaterial3D.new()
 	_tent_canopy_mat.vertex_color_use_as_albedo = true
 	_tent_canopy_mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
-	_tent_canopy_mat.roughness = 0.72
+	_tent_canopy_mat.albedo_texture = _make_tent_canopy_texture()
+	_tent_canopy_mat.roughness = 0.82
 	_tent_canopy_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	# Sponsor A-frame board with crisp racing stripe texture tinted per instance
@@ -701,6 +777,26 @@ static func _make_sponsor_texture() -> ImageTexture:
 				img.set_pixel(x, y, Color(0.18, 0.20, 0.24, 1.0))
 			elif absf(u - 0.58 + (v - 0.5) * 0.22) < 0.04:
 				img.set_pixel(x, y, Color(0.90, 0.91, 0.93, 1.0))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+static func _make_tent_canopy_texture() -> ImageTexture:
+	var w: int = 128
+	var h: int = 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in range(h):
+		for x in range(w):
+			var u: float = float(x) / float(w)
+			var v: float = float(y) / float(h)
+			var weave: float = 0.94 + 0.06 * sin(float(x) * 1.6) * sin(float(y) * 1.6)
+			var shade: float = weave * lerpf(0.76, 1.02, v)
+			# Crisp white racing stripe across valance & subtle hip seam darkening
+			if v < 0.22 and v > 0.11:
+				img.set_pixel(x, y, Color(0.95, 0.96, 0.98, 1.0))
+			elif u < 0.03 or u > 0.97 or absf(u - 0.5) < 0.015:
+				img.set_pixel(x, y, Color(0.55 * shade, 0.55 * shade, 0.58 * shade, 1.0))
+			else:
+				img.set_pixel(x, y, Color(shade, shade, shade, 1.0))
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
@@ -976,8 +1072,8 @@ static func _feather_pole_point(t: float) -> Vector3:
 static func _build_feather_flag_pole_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var pts: Array[Vector3] = []
-	var rads: Array[float] = []
+	var pts: Array[Vector3] = [Vector3(0.0, -1.25, 0.0)]
+	var rads: Array[float] = [0.032]
 	var steps: int = 10
 	for i in range(steps + 1):
 		var t: float = float(i) / float(steps)
@@ -1036,10 +1132,11 @@ static func _build_paddock_tent_frame_mesh() -> ArrayMesh:
 		Vector2(half, half), Vector2(-half, half),
 	]
 	for cp in corners:
-		var leg_pts: Array[Vector3] = [Vector3(cp.x, 0.0, cp.y), Vector3(cp.x, eave_y, cp.y)]
+		# Telescopic ground-planted legs extending down to -1.95 m so sloped hills NEVER float a pole!
+		var leg_pts: Array[Vector3] = [Vector3(cp.x, -1.95, cp.y), Vector3(cp.x, eave_y, cp.y)]
 		var leg_rad: Array[float] = [leg_h, leg_h * 0.92]
 		_add_lofted_tube(st, leg_pts, leg_rad, 6, Color.WHITE, true, true)
-		_add_box_solid(st, Vector3(cp.x, 0.015, cp.y), Vector3(0.11, 0.015, 0.11))
+		_add_box_solid(st, Vector3(cp.x, 0.015, cp.y), Vector3(0.14, 0.018, 0.14))
 	# Horizontal eave perimeter rails
 	for i in range(4):
 		var a: Vector2 = corners[i]
@@ -1126,9 +1223,48 @@ static func _build_tape_stakes_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for sx in [-2.0, 2.0]:
-		var pts: Array[Vector3] = [Vector3(sx, 0.0, 0.0), Vector3(sx, 1.08, 0.0)]
+		var pts: Array[Vector3] = [Vector3(sx, -0.95, 0.0), Vector3(sx, 1.08, 0.0)]
 		var rads: Array[float] = [0.022, 0.018]
 		_add_lofted_tube(st, pts, rads, 5, Color.WHITE, true, true)
+	return st.commit()
+
+static func _build_banner_pole_mesh() -> ArrayMesh:
+	# Giant 5.8 m vertical championship race banner tower w/ horizontal top crossbar & buried footing
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mast_pts: Array[Vector3] = [Vector3(0.0, -1.60, 0.0), Vector3(0.0, 5.85, 0.0)]
+	var mast_rads: Array[float] = [0.052, 0.036]
+	_add_lofted_tube(st, mast_pts, mast_rads, 7, Color.WHITE, true, true)
+	var arm_pts: Array[Vector3] = [Vector3(0.0, 5.75, 0.0), Vector3(1.52, 5.75, 0.0)]
+	var arm_rads: Array[float] = [0.028, 0.024]
+	_add_lofted_tube(st, arm_pts, arm_rads, 6, Color.WHITE, true, true)
+	var low_pts: Array[Vector3] = [Vector3(0.0, 1.85, 0.0), Vector3(1.45, 1.85, 0.0)]
+	var low_rads: Array[float] = [0.022, 0.018]
+	_add_lofted_tube(st, low_pts, low_rads, 5, Color.WHITE, true, true)
+	return st.commit()
+
+static func _build_banner_cloth_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cols: int = 5
+	var rows: int = 10
+	for r in range(rows):
+		var v0: float = float(r) / float(rows)
+		var v1: float = float(r + 1) / float(rows)
+		var y0: float = lerpf(1.86, 5.74, v0)
+		var y1: float = lerpf(1.86, 5.74, v1)
+		for c in range(cols):
+			var u0: float = float(c) / float(cols)
+			var u1: float = float(c + 1) / float(cols)
+			var x0: float = lerpf(0.06, 1.48, u0)
+			var x1: float = lerpf(0.06, 1.48, u1)
+			_add_quad(
+				st,
+				Vector3(x0, y0, 0.0), Vector3(x1, y0, 0.0),
+				Vector3(x1, y1, 0.0), Vector3(x0, y1, 0.0),
+				Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1),
+				Vector3.BACK
+			)
 	return st.commit()
 
 static func _build_tape_strip_mesh() -> ArrayMesh:

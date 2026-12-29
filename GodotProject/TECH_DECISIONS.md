@@ -5,10 +5,11 @@
 - **Hardware Baseline:** Windows 11 x64, 8 cores, 31.4 GB RAM, **Intel(R) Iris(R) Xe Graphics** (integrated GPU).
 - **Evidence:** Godot 4.8 `forward_plus` (`Vulkan 1.4.323`) consistently crashed with access violation `EXIT=-1073741819` (`0xC0000005`) during windowed live rendering on the local Intel Iris Xe Vulkan driver. Switching to `gl_compatibility` (`OpenGL API 3.3.0 - Build 32.0.101.7088`) eliminated the crash completely (`EXIT=0`, 0 errors, 0 warnings).
 - **Decision:** Default `project.godot` to `gl_compatibility` (`renderer/rendering_method="gl_compatibility"`).
-- **Volumetric Cloud & Valley Mist Strategy:**
-  - Raymarched 3D volumetric cloud sky (`shaders/volumetric_cloud_sky.gdshader`) runs purely in the sky shader pass (**8 march steps + 2 sun self-shadow steps** with smooth directional phase offset for zero stippling and Beer-Powder lighting), working identically on both `gl_compatibility` and `forward_plus`.
-  - Low-altitude valley clouds use procedural drifting FBM planes (`shaders/valley_cloud_mist.gdshader`) on `gl_compatibility`, while `WeatherSystem.gd` automatically enables native `volumetric_fog_enabled` + `FogVolume` ellipsoids on `forward_plus`.
-  - All 7 shaders enforce strict GLSL ES 3.00 / OpenGL 3.3 portability (zero Vulkan-only intrinsics, zero inverted `smoothstep(hi, lo, x)`, guarded `pow(max(x, 1e-4), ...)`).
+- **Volumetric Cloud & Valley Mist Strategy (Fixed Lighting — v1.0.6):**
+  - Raymarched 3D volumetric cloud sky (`shaders/volumetric_cloud_sky.gdshader`) runs purely in the sky shader pass (**8 march steps + 2 sun self-shadow steps** with smooth directional phase offset for zero stippling and Beer-Powder lighting), working identically across GPUs.
+  - Low-altitude valley clouds use procedural drifting FBM planes (`shaders/valley_cloud_mist.gdshader`).
+  - **Fixed Lighting across ALL tiers** (`volumetric_fog_enabled = false`, `ssil_enabled = false`, `sdfgi_enabled = false`, crisp sun directional shadows + sky hemisphere ambient bounce + ACES tonemapping + 1D LUT color grade). The legacy `Launch_Ultra_RTX_ForwardPlus.bat` launcher and all `"RTX"` UI labels were removed for `v1.0.6` to hit locked 60 FPS @ 1080p Medium–High on GTX 1650-class GPUs.
+  - All shaders enforce strict GLSL ES 3.00 / OpenGL 3.3 portability (zero Vulkan-only intrinsics, zero inverted `smoothstep(hi, lo, x)`, guarded `pow(max(x, 1e-4), ...)`).
 
 ## 2. Physics Engine: Jolt Physics 3D
 - Configured via `physics/3d/physics_engine="Jolt Physics"` in `project.godot`.
@@ -38,7 +39,12 @@
 - **2026 Animation Overhaul (22 States):** Full-skeleton smoothstep pose cross-fade blender, live suspension compliance, heels-dropped DH brace, 360° crank-phase ankle flexion, corner apex head-look, big-air tail-whip (`max_airtime_s = 0.717 s`, `36°` yaw / `30°` roll), 18° athletic push-bike lean, 55/45 stance-swing multi-harmonic walk/run gait, contrapposto idle, natural parked-bike lean (`16°`), and asymmetric podium champion victory pose.
 - **11-Body Jolt 3D Ragdoll (`CrashPhysicsController.gd`):** Forward-pitch over-the-bars tumble with asymmetric limb spread & tightened hip joint limits (`1.05 rad`), live `TwoBoneIK` skin driving (`ragdoll_bodies_count = 11`, `ragdoll_nan_count = 0`, `ragdoll_disp_m = 3.409 m`), and seamless cross-fade into `OFF_GET_UP`.
 - **Interactive UI (`RaceQuickMenuUI.gd`):** Cached StyleBox translucent dark-glass HUD & collapsible `Tab` quick bar (`1–6` weather presets, `Auto Weather per Map` toggle, `ARG..ENG` map switcher with async `set_world_loading()` lock, jump buttons, racer/cam/reset, `FOCUS_NONE` on all buttons).
-- **Verified Renderer & Audit:** `gl_compatibility` OpenGL 3.3 on Intel Iris Xe; `197/197 PASS` (`INTERACTION_AUDIT_REPORT.md`) + `83/83 PASS` (`PACKAGE_AUDIT_REPORT.md`).
+- **Verified Renderer & Audit (v1.0.6):** `gl_compatibility` OpenGL 3.3 Fixed Lighting on Intel Iris Xe; `443/443 PASS` (`INTERACTION_AUDIT_REPORT.md`); `export_presets.cfg`, `project.godot`, and `GameInstaller.iss` aligned to `1.0.6`.
+- **v1.0.6 World, Controls & P0/P1 Architecture Fixes:**
+  - `MapLoader.gd`: Anchored `MAP-*-HorizonMountains` below `finish_y - 18.0 m` outside the 22 km track footprint; filtered `MAP-*-Water` triangles strictly to the upper lake bowl (`< 760 m`); mirrored road/obstacle pruning to `ExtTreesImpostorMM` & `ExtTreeCols`; extended `apply_vegetation_density()` / `apply_lod_scale()` to `Extended22kmCanyon`.
+  - `ExtendedTrackBuilder.gd`: Continuous shared-vertex indexed `ExtTerrain` with `3.2 m` shoulder ring, baked vertex AO, ring-sampled grounded MultiMesh foliage, `ext_canyon_pbr.gdshader` triplanar PBR, non-linear up/down downhill elevation rhythm, 4 extra bridges, 3 avalanche galleries, 3 shallow creek fords, and fixed `LoopCanyonFloor` pad radius (`38 m`, fixing the altitude-as-radius slab bug).
+  - Strict Input Separation: `WASD`/Arrows/`Left Stick` driving only; grouped Stunt Cluster `I/K/J/L/U/O` (`Numpad 8/5/4/6/7/9` & `Right Stick` + `X/Y` Air); Combat `Q/E/Z/V`.
+  - `DownhillBikePhysics.gd` & `RiderBikeInteractionTest.gd`: Hydrodynamic water drag + deep-water recovery with full trick/angle reset, `linear_velocity` multiplayer broadcast fix, and real-time `dt_ui` race/cadence/finish timers.
 
 ## BlenderKit assets
 Blendkit Godot addon enabled; downloads in res://bk_assets/. See .agents/skills/blenderkit-assets. Each asset must be logged in ASSETS_LICENSES.md.

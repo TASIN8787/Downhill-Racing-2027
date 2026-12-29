@@ -48,6 +48,8 @@ var _mist_budget: int = 5
 var _refl_probe: ReflectionProbe
 var _elapsed: float = 0.0
 var _transition_speed: float = 1.6
+var _summit_alt_01: float = 0.0
+var _last_alt_fog_mul: float = 1.0
 
 var _cur_wetness: float = 0.0
 var _cur_puddle: float = 0.0
@@ -132,10 +134,10 @@ func _ensure_environment_and_sun() -> void:
 	sky.sky_material = sky_material
 	env_res.sky = sky
 
-	# Cool blue-grey sky bounce light so shadows stay crisp and natural (never washed out or pitch black)
+	# Cool blue-grey sky bounce light so shadows stay crisp and natural (Fixed Lighting baseline)
 	env_res.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env_res.ambient_light_sky_contribution = 0.56
-	env_res.ambient_light_energy = 0.48
+	env_res.ambient_light_sky_contribution = 0.58
+	env_res.ambient_light_energy = 0.50
 	env_res.ambient_light_color = Color(0.52, 0.64, 0.82)
 	env_res.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
@@ -166,26 +168,19 @@ func _ensure_environment_and_sun() -> void:
 	env_res.fog_height_density = 0.00045
 	env_res.fog_sky_affect = 0.18
 
+	# Fixed Lighting: disable heavy SDFGI, SSIL & volumetric fog for locked 1080p 60 FPS
+	env_res.ssil_enabled = false
+	env_res.sdfgi_enabled = false
+	env_res.volumetric_fog_enabled = false
+
 	if _is_forward_plus:
-		# Screen-Space Ambient Occlusion & Indirect Lighting
+		# Lightweight Screen-Space Ambient Occlusion on Forward+
 		env_res.ssao_enabled = true
 		env_res.ssao_radius = 1.6
 		env_res.ssao_intensity = 1.65
 		env_res.ssao_power = 1.6
 		env_res.ssao_detail = 0.65
 		env_res.ssao_horizon = 0.08
-
-		env_res.ssil_enabled = false
-		env_res.sdfgi_enabled = false
-
-		# Forward+ Volumetric Fog with sun-scattering anisotropy (crisp foreground, smooth RTX pacing)
-		env_res.volumetric_fog_enabled = true
-		env_res.volumetric_fog_density = 0.0060
-		env_res.volumetric_fog_anisotropy = 0.65
-		env_res.volumetric_fog_length = 96.0
-		env_res.volumetric_fog_detail_spread = 2.0
-		env_res.volumetric_fog_ambient_inject = 0.16
-		env_res.volumetric_fog_sky_affect = 0.18
 
 	world_env.environment = env_res
 
@@ -244,29 +239,32 @@ func set_shadow_quality(level: int) -> void:
 			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 			sun_light.directional_shadow_split_1 = 0.28
 			sun_light.directional_shadow_blend_splits = false
-			sun_light.directional_shadow_max_distance = 60.0
+			sun_light.directional_shadow_max_distance = 65.0
 			sun_light.shadow_blur = 0.65
 		2:
+			# Medium (1080p 60 FPS GTX 1650 target): crisp 90m / 2-split directional shadows
 			sun_light.shadow_enabled = true
-			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if _is_forward_plus else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-			sun_light.directional_shadow_split_1 = 0.14 if _is_forward_plus else 0.28
-			sun_light.directional_shadow_blend_splits = _is_forward_plus
-			sun_light.directional_shadow_max_distance = 105.0
-			sun_light.shadow_blur = 0.95
+			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			sun_light.directional_shadow_split_1 = 0.26
+			sun_light.directional_shadow_blend_splits = false
+			sun_light.directional_shadow_max_distance = 90.0
+			sun_light.shadow_blur = 0.90
 		3:
+			# High (1080p 60 FPS): 120m / 4-split blended directional shadows
 			sun_light.shadow_enabled = true
 			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-			sun_light.directional_shadow_split_1 = 0.06
+			sun_light.directional_shadow_split_1 = 0.08
 			sun_light.directional_shadow_blend_splits = true
-			sun_light.directional_shadow_max_distance = 165.0
-			sun_light.shadow_blur = 1.35
+			sun_light.directional_shadow_max_distance = 120.0
+			sun_light.shadow_blur = 1.25
 		4:
+			# Ultra: 175m / 4-split blended directional shadows
 			sun_light.shadow_enabled = true
 			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 			sun_light.directional_shadow_split_1 = 0.06
 			sun_light.directional_shadow_blend_splits = true
-			sun_light.directional_shadow_max_distance = 240.0
-			sun_light.shadow_blur = 1.75
+			sun_light.directional_shadow_max_distance = 175.0
+			sun_light.shadow_blur = 1.55
 
 func set_particle_quality_scale(scale_01: float) -> void:
 	var r: float = clampf(scale_01, 0.25, 1.0)
@@ -446,8 +444,8 @@ func _build_precipitation_particles() -> void:
 	# 1. Rain Streaks (camera-attached GPU particles, thin wind-slanted soft streaks)
 	_rain_particles = GPUParticles3D.new()
 	_rain_particles.name = "RainParticles"
-	_rain_particles.amount = 1400
-	_rain_particles.lifetime = 0.78
+	_rain_particles.amount = 1900
+	_rain_particles.lifetime = 0.82
 	_rain_particles.visibility_aabb = AABB(Vector3(-32, -26, -32), Vector3(64, 52, 64))
 	_rain_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var r_proc := ParticleProcessMaterial.new()
@@ -461,7 +459,7 @@ func _build_precipitation_particles() -> void:
 	r_proc.particle_flag_align_y = true
 	_rain_particles.process_material = r_proc
 	var r_quad := QuadMesh.new()
-	r_quad.size = Vector2(0.008, 0.72)
+	r_quad.size = Vector2(0.010, 0.92)
 	var r_mat := StandardMaterial3D.new()
 	r_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	r_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -475,8 +473,8 @@ func _build_precipitation_particles() -> void:
 	# 2. Snow Flurries (soft radial circular flakes — zero square quads!)
 	_snow_particles = GPUParticles3D.new()
 	_snow_particles.name = "SnowParticles"
-	_snow_particles.amount = 900
-	_snow_particles.lifetime = 3.8
+	_snow_particles.amount = 1250
+	_snow_particles.lifetime = 4.2
 	_snow_particles.preprocess = 2.0
 	_snow_particles.visibility_aabb = AABB(Vector3(-34, -26, -34), Vector3(68, 52, 68))
 	_snow_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -492,7 +490,7 @@ func _build_precipitation_particles() -> void:
 	s_proc.turbulence_noise_strength = 1.6
 	_snow_particles.process_material = s_proc
 	var s_quad := QuadMesh.new()
-	s_quad.size = Vector2(0.11, 0.11)
+	s_quad.size = Vector2(0.14, 0.14)
 	var s_mat := StandardMaterial3D.new()
 	s_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	s_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -720,10 +718,7 @@ func _apply_env_and_sun(p: WeatherPreset, t: float) -> void:
 	env_res.fog_enabled = p.fog_enabled
 	env_res.fog_light_color = env_res.fog_light_color.lerp(p.fog_color, t)
 	env_res.fog_density = lerp(env_res.fog_density, p.fog_density, t)
-	if _is_forward_plus:
-		env_res.volumetric_fog_enabled = p.vol_fog_enabled
-		env_res.volumetric_fog_density = lerp(env_res.volumetric_fog_density, p.vol_fog_density, t)
-		env_res.volumetric_fog_albedo = env_res.volumetric_fog_albedo.lerp(p.vol_fog_albedo, t)
+	env_res.volumetric_fog_enabled = false
 	env_res.tonemap_exposure = lerp(env_res.tonemap_exposure, p.exposure, t)
 
 	if _valley_mat != null:
@@ -741,7 +736,7 @@ func _apply_env_and_sun(p: WeatherPreset, t: float) -> void:
 			_mist_cards[i].visible = show_mist and (i < _mist_budget)
 
 func get_surface_grip_profile(surface_name: String = "dirt") -> Dictionary:
-	var ckey: String = "%s_%d_%d_%d" % [surface_name, int(_cur_wetness * 20.0), int(_cur_puddle * 20.0), int(_cur_snow_cov * 20.0)]
+	var ckey: String = "%s_%d_%d_%d_%d" % [surface_name, int(_cur_wetness * 20.0), int(_cur_puddle * 20.0), int(_cur_snow_cov * 20.0), int(_cur_rain * 20.0)]
 	if _grip_cache.has(ckey):
 		return _grip_cache[ckey]
 	var base_trac: float = 1.00
@@ -756,21 +751,31 @@ func get_surface_grip_profile(surface_name: String = "dirt") -> Dictionary:
 	elif sn.contains("forest") or sn.contains("mud"):
 		base_trac = 0.90; base_lat = 0.88; base_brake = 0.90; base_drag = 0.024
 
-	# Dynamic weather coupling: dry > wet mud > snow!
-	var wet_pen: float = _cur_wetness * 0.24 + _cur_puddle * 0.10
+	# Dynamic weather coupling: Dry > Light Rain > Heavy Rain (hydroplaning!) > Snowpack!
+	var is_heavy_rain: bool = (_cur_rain >= 0.70)
+	var is_rain: bool = (_cur_rain >= 0.25)
+	var rain_pen: float = _cur_rain * (0.14 if is_heavy_rain else 0.07)
+	var wet_pen: float = _cur_wetness * 0.22 + _cur_puddle * 0.10 + rain_pen
 	var snow_pen: float = _cur_snow_cov * 0.42
-	var trac: float = clampf(base_trac - wet_pen - snow_pen, 0.34, 1.15)
-	var lat: float = clampf(base_lat - _cur_wetness * 0.28 - _cur_puddle * 0.12 - _cur_snow_cov * 0.44, 0.30, 1.15)
-	var brk: float = clampf(base_brake - _cur_wetness * 0.22 - _cur_puddle * 0.10 - _cur_snow_cov * 0.38, 0.32, 1.10)
-	var drag: float = base_drag + _cur_wetness * 0.012 + _cur_puddle * 0.020 + _cur_snow_cov * 0.024
+	var trac: float = clampf(base_trac - wet_pen - snow_pen, 0.30, 1.15)
+	var lat: float = clampf(base_lat - _cur_wetness * 0.24 - _cur_puddle * 0.12 - rain_pen * 1.15 - _cur_snow_cov * 0.44, 0.28, 1.15)
+	var brk: float = clampf(base_brake - _cur_wetness * 0.20 - _cur_puddle * 0.10 - rain_pen - _cur_snow_cov * 0.38, 0.30, 1.10)
+	var drag: float = base_drag + _cur_wetness * 0.012 + _cur_puddle * 0.020 + _cur_snow_cov * 0.026
+	var snow_drag_mul: float = 1.0 + _cur_snow_cov * 0.65
+	var hydro_onset: float = 20.5 if is_heavy_rain else (29.0 if is_rain else 999.0)
+	var hydro_sev: float = clampf(_cur_rain * 0.65 + _cur_puddle * 0.35, 0.0, 1.0) if is_rain else 0.0
 
+	var tire_label := "DRY GRIP"
 	var vfx_kind := "dry_dust"
-	if _cur_snow_cov > 0.35 or sn.contains("snow"):
+	if _cur_snow_cov >= 0.35 or sn.contains("snow"):
 		vfx_kind = "snow"
-	elif _cur_puddle > 0.78:
+		tire_label = "SNOWPACK DRIFT"
+	elif is_heavy_rain:
 		vfx_kind = "water_puddle"
-	elif _cur_wetness > 0.30:
-		vfx_kind = "wet_mud"
+		tire_label = "HYDROPLANE RISK"
+	elif is_rain or _cur_wetness > 0.30:
+		vfx_kind = "water_puddle" if _cur_puddle > 0.72 else "wet_mud"
+		tire_label = "WET SLICK"
 
 	var result: Dictionary = {
 		"traction": trac,
@@ -780,10 +785,36 @@ func get_surface_grip_profile(surface_name: String = "dirt") -> Dictionary:
 		"wetness": _cur_wetness,
 		"puddle_level": _cur_puddle,
 		"snow_cover": _cur_snow_cov,
+		"rain_intensity": _cur_rain,
+		"is_heavy_rain": is_heavy_rain,
+		"hydroplane_onset_mps": hydro_onset,
+		"hydroplane_severity": hydro_sev,
+		"snow_drag_mul": snow_drag_mul,
+		"tire_state_label": tire_label,
 		"vfx_kind": vfx_kind,
 	}
 	_grip_cache[ckey] = result
 	return result
+
+func update_player_altitude(player_y: float, summit_y: float, valley_y: float) -> void:
+	var span: float = maxf(40.0, summit_y - valley_y)
+	_summit_alt_01 = clampf((player_y - valley_y) / span, 0.0, 1.0)
+	var prox: float = smoothstep(0.35, 1.0, _summit_alt_01)
+	if sky_material != null:
+		sky_material.set_shader_parameter("summit_proximity", prox)
+	if env_res != null and current_preset != null:
+		# Upper mountain peaks sit closer to clouds & alpine mist; bottom valleys stay crystal clear!
+		var fog_mul: float = 1.0 + prox * 0.68
+		if absf(fog_mul - _last_alt_fog_mul) > 0.02:
+			_last_alt_fog_mul = fog_mul
+			env_res.fog_density = current_preset.fog_density * fog_mul
+	if _mist_mat != null and current_preset != null:
+		var mist_scale: float = 0.18 if _is_forward_plus else 0.42
+		var m_op: float = clampf((current_preset.valley_cloud_density + prox * 0.32) * mist_scale, 0.0, 0.68)
+		_mist_mat.set_shader_parameter("mist_opacity", m_op)
+		var show_m: bool = m_op > 0.015
+		for i in range(_mist_cards.size()):
+			_mist_cards[i].visible = show_m and (i < _mist_budget)
 
 func get_current_fog_color() -> Color:
 	return env_res.fog_light_color if env_res != null else Color(0.56, 0.68, 0.84)

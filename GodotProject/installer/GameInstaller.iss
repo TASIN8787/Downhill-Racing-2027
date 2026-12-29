@@ -1,13 +1,12 @@
-; Inno Setup 6 Installer Script for Downhill Racing 2027 v1.0.5 (Windows x64)
+; Inno Setup 6 Installer Script for Downhill Racing 2027 v1.0.7 (Windows x64)
 ; Per-user default install (no admin required unless user chooses all-users in dialog).
 ; Saves & settings remain safely in %APPDATA%\Godot\app_userdata\Downhill Racing 2027\
 
 #define MyAppName "Downhill Racing 2027"
-#define MyAppVersion "1.0.5"
-#define MyAppPublisher "Downhill Racing 2027 Studio"
+#define MyAppVersion "1.0.7"
+#define MyAppPublisher "TASIN8787"
 #define MyAppURL "https://github.com/TASIN8787/Downhill-Racing-2027"
 #define MyAppExeName "DownhillRacing2027.exe"
-#define MyRtxLauncher "Launch_Ultra_RTX_ForwardPlus.bat"
 
 [Setup]
 AppId={{135D9A54-F178-4A89-9D01-464AA4A59E1C}
@@ -18,17 +17,25 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}/issues
 AppUpdatesURL={#MyAppURL}/releases
+UninstallDisplayName={#MyAppName}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=..\build\windows\LICENSES.txt
 OutputDir=..\artifacts\release
-OutputBaseFilename=DownhillRacing2027-Setup-{#MyAppVersion}-win64
+OutputBaseFilename=TASIN8787-DownhillRacing2027-Setup-{#MyAppVersion}-win64
 SetupIconFile=app_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 WizardImageFile=wizard_banner.bmp
 WizardSmallImageFile=wizard_small.bmp
 WizardStyle=modern
+VersionInfoVersion=1.0.7.0
+VersionInfoCompany={#MyAppPublisher}
+VersionInfoDescription={#MyAppName} Setup (Windows x64)
+VersionInfoProductName={#MyAppName}
+VersionInfoProductVersion=1.0.7.0
+VersionInfoCopyright=Copyright (c) 2026-2027 {#MyAppPublisher}
+VersionInfoOriginalFileName=TASIN8787-DownhillRacing2027-Setup-{#MyAppVersion}-win64.exe
 Compression=lzma2/fast
 SolidCompression=yes
 PrivilegesRequired=lowest
@@ -48,7 +55,6 @@ Source: "..\build\windows\*"; DestDir: "{app}"; Flags: ignoreversion recursesubd
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"
-Name: "{group}\{#MyAppName} (Ultra RTX Forward+)"; Filename: "{app}\{#MyRtxLauncher}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"
 Name: "{group}\Licenses & Credits"; Filename: "{app}\LICENSES.txt"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon

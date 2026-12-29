@@ -131,8 +131,8 @@ void fragment() {
 	float rock_slope_mask = smoothstep(0.84, 0.75, wn.y);
 	float cliff_fac = clamp(max(rock_slope_mask, 1.0 - smoothstep(0.58, 0.82, wn.y)), 0.0, 1.0);
 	float slope_stretch = 1.0 - smoothstep(0.72, 0.92, wn.y);
-	bool near_micro = cam_d < (detail_level == 0 ? 45.0 : 85.0);
-	bool near_nrm = cam_d < (detail_level == 0 ? 80.0 : 140.0);
+	bool near_micro = cam_d < (detail_level == 0 ? 38.0 : (detail_level == 1 ? 62.0 : 85.0));
+	bool near_nrm = cam_d < (detail_level == 0 ? 52.0 : (detail_level == 1 ? 64.0 : 140.0));
 	bool shore_zone = (v_world_pos.y > shoreline_y - 0.5 && v_world_pos.y < shoreline_y + 3.2);
 
 	vec3 c_track = vec3(0.36, 0.28, 0.20);
@@ -194,6 +194,9 @@ void fragment() {
 
 	vec3 mac = texture(macro_albedo, UV).rgb;
 	base_col = mix(base_col, mac, macro_blend * (1.0 - rock_slope_mask * 0.65));
+	// Per-element color separation: temper broad terrain saturation so road, bike & props pop crisply!
+	float t_luma = dot(base_col, vec3(0.299, 0.587, 0.114));
+	base_col = mix(vec3(t_luma), base_col, 0.86) * 0.96;
 
 	// Procedural rut & crevice mask for mud wetness accumulation
 	float mud_noise = fbm2(v_world_pos.xz * 0.11);
@@ -271,16 +274,16 @@ void fragment() {
 		NORMAL = normalize(mix(NORMAL, tri_vn, rock_slope_mask * 0.85 * (1.0 - snow_w)));
 	}
 
-	float dry_rough = s1.g * 0.84 + s1.a * 0.90 + s1.b * 0.93 + s1.r * 0.88;
-	dry_rough = mix(dry_rough, 0.86, rock_slope_mask);
+	float dry_rough = s1.g * 0.85 + s1.a * 0.90 + s1.b * 0.92 + s1.r * 0.88;
+	dry_rough = mix(dry_rough, 0.84, rock_slope_mask);
 	float wet_crevice_r = mix(dry_rough, 0.28, mud_w * crevice_mask);
 	float base_rough = mix(wet_crevice_r, 0.44, mud_w * (1.0 - crevice_mask) * 0.65);
 	base_rough = mix(base_rough, 0.50, shore_mask * 0.80);
 	base_rough = mix(base_rough, 0.20, puddle_w);
-	base_rough = mix(base_rough, 0.68, snow_w);
+	base_rough = mix(base_rough, 0.70, snow_w);
 
-	ROUGHNESS = clamp(base_rough, 0.16, 0.95);
-	AO = clamp(mix(0.68, 1.0, (1.0 - crevice_mask * 0.42) * mix(0.84, 1.0, wn.y)), 0.60, 1.0);
+	ROUGHNESS = clamp(base_rough, 0.16, 0.94);
+	AO = clamp(mix(0.66, 1.0, (1.0 - crevice_mask * 0.40) * mix(0.84, 1.0, wn.y)), 0.62, 1.0);
 	float base_spec = mix(0.22, 0.38, max(wet_crevice * 0.8, mud_w));
 	base_spec = mix(base_spec, 0.42, shore_mask * 0.55);
 	SPECULAR = mix(base_spec, 0.68, puddle_w);

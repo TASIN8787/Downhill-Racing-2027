@@ -38,20 +38,20 @@ signal mp_launch_voted_requested()
 const WEATHER_LABELS: Array[String] = ["Clear", "Overcast", "Wet Mud", "Heavy Rain", "Snow", "Fog"]
 const WEATHER_IDS: Array[String] = ["clear", "overcast", "wet_mud", "heavy_rain", "alpine_snow", "valley_fog"]
 const MAP_META: Array[Dictionary] = [
-	{"num": "01", "code": "ARG", "name": "Condor Ridge Descent", "country": "Argentina", "disc": "Cliffs & 360° Loops", "diff": "MED", "len": "22.1 KM", "drop": "-1680M"},
-	{"num": "02", "code": "BGD", "name": "Sangu Ridge Run", "country": "Bangladesh", "disc": "Jungle Cliffs & Loops", "diff": "HARD", "len": "20.8 KM", "drop": "-1540M"},
-	{"num": "03", "code": "BRA", "name": "Araucaria Rush", "country": "Brazil", "disc": "Mega Ramps & Loops", "diff": "MED", "len": "22.6 KM", "drop": "-1610M"},
-	{"num": "04", "code": "IND", "name": "Deodar Descent", "country": "India", "disc": "Himalayan 23km Epic", "diff": "EXP", "len": "23.4 KM", "drop": "-1820M"},
-	{"num": "05", "code": "ITA", "name": "Pale Spire Downhill", "country": "Italy", "disc": "Dolomite Cliffs & Loops", "diff": "HARD", "len": "21.8 KM", "drop": "-1760M"},
-	{"num": "06", "code": "ENG", "name": "Slate & Fell", "country": "England", "disc": "Quarry Cliffs & Loops", "diff": "HARD", "len": "21.3 KM", "drop": "-1560M"},
+	{"num": "01", "code": "ARG", "name": "Condor Ridge Descent", "country": "Argentina", "disc": "Alpine Ridge & Bowl", "diff": "MED", "len": "6.1 KM", "drop": "-943M"},
+	{"num": "02", "code": "BGD", "name": "Sangu Ridge Run", "country": "Bangladesh", "disc": "Bamboo Switchbacks", "diff": "HARD", "len": "5.3 KM", "drop": "-884M"},
+	{"num": "03", "code": "BRA", "name": "Araucaria Rush", "country": "Brazil", "disc": "Freeride Big-Air", "diff": "MED", "len": "6.5 KM", "drop": "-740M"},
+	{"num": "04", "code": "IND", "name": "Deodar Descent", "country": "India", "disc": "Himalayan Endurance", "diff": "EXP", "len": "7.2 KM", "drop": "-960M"},
+	{"num": "05", "code": "ITA", "name": "Pale Spire Downhill", "country": "Italy", "disc": "Dolomite Scree", "diff": "HARD", "len": "5.8 KM", "drop": "-880M"},
+	{"num": "06", "code": "ENG", "name": "Slate & Fell", "country": "England", "disc": "Wet Slate Quarry", "diff": "HARD", "len": "5.5 KM", "drop": "-680M"},
 ]
 const GARAGE_PAIRS: Array[Dictionary] = [
-	{"rider": "Pessi Penlassino", "bike": "BIKE-001 Carbon Pro", "spd": 88, "susp": 90, "hand": 84, "grip": 86},
-	{"rider": "Shahi Padnan", "bike": "BIKE-002 Ridge Runner", "spd": 84, "susp": 86, "hand": 92, "grip": 88},
-	{"rider": "Tassi Junior", "bike": "BIKE-003 Apex DH", "spd": 90, "susp": 88, "hand": 82, "grip": 84},
-	{"rider": "Samira Samiri", "bike": "BIKE-004 Kronos Air", "spd": 86, "susp": 92, "hand": 89, "grip": 85},
-	{"rider": "Anito Papareo", "bike": "BIKE-005 Chimera GF", "spd": 92, "susp": 84, "hand": 80, "grip": 82},
-	{"rider": "Rijlo Puff", "bike": "BIKE-006 Raptor Trail", "spd": 82, "susp": 94, "hand": 90, "grip": 92},
+	{"rider": "Pessi Penlassino", "bike": "BIKE-001 Carbon Pro", "spd": 88, "susp": 87, "hand": 86, "grip": 87},
+	{"rider": "Shahi Padnan", "bike": "BIKE-002 Ridge Runner", "spd": 82, "susp": 78, "hand": 95, "grip": 89},
+	{"rider": "Tassi Junior", "bike": "BIKE-003 Apex DH", "spd": 92, "susp": 97, "hand": 81, "grip": 85},
+	{"rider": "Samira Samiri", "bike": "BIKE-004 Kronos Air", "spd": 85, "susp": 82, "hand": 90, "grip": 84},
+	{"rider": "Anito Papareo", "bike": "BIKE-005 Chimera GF", "spd": 97, "susp": 92, "hand": 79, "grip": 82},
+	{"rider": "Rijlo Puff", "bike": "BIKE-006 Raptor Trail", "spd": 79, "susp": 84, "hand": 91, "grip": 95},
 ]
 const VSYNC_NAMES: Array[String] = ["Off", "On", "Adaptive"]
 
@@ -300,6 +300,10 @@ var _hud_layer: Control
 var _hud_tl_stripe: ColorRect
 var _hud_tl_label: Label
 var _hud_cp_label: Label
+var _hud_standings_panel: PanelContainer
+var _hud_stand_pos_lbl: Label
+var _hud_stand_hdr_lbl: Label
+var _hud_stand_rows: Array[Dictionary] = []
 var _hud_tr_timer: Label
 var _hud_splits_panel: PanelContainer
 var _hud_splits_box: VBoxContainer
@@ -375,7 +379,7 @@ var _haptics_btn: Button
 var _cam_style_btns: Array[Button] = []
 var _cam_h_slider: HSlider
 var _cam_h_lbl: Label
-var _sel_cam_h: float = 0.18
+var _sel_cam_h: float = 0.45
 var _pom_btns: Array[Button] = []
 var _cloud_btns: Array[Button] = []
 var _bloom_btns: Array[Button] = []
@@ -385,6 +389,7 @@ var _drs_toggle_btn: Button
 var _gpu_info_lbl: Label
 
 var _toast_panel: PanelContainer; var _toast_label: Label; var _toast_timer: float = 0.0
+var _missed_cp_panel: PanelContainer; var _missed_cp_title: Label; var _missed_cp_timer_lbl: Label
 var _tex_logo: Texture2D; var _tex_emblem: Texture2D
 
 var _sb_card: StyleBoxFlat; var _sb_nav_n: StyleBoxFlat; var _sb_nav_h: StyleBoxFlat; var _sb_nav_active: StyleBoxFlat
@@ -441,7 +446,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		emit_signal("pause_toggled", false); get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_page_up") or event.is_action_pressed("ui_page_down"):
-		var tabs: Array[String] = ["overview", "tracks", "garage", "settings", "controls"]
+		var tabs: Array[String] = ["overview", "settings", "controls"]
+		if _admin_mode_unlocked and not _is_mp_race:
+			tabs.insert(1, "garage")
 		var ci: int = maxi(0, tabs.find(_active_tab))
 		set_pause_tab(tabs[posmod(ci + (-1 if event.is_action_pressed("ui_page_up") else 1), tabs.size())])
 		get_viewport().set_input_as_handled()
@@ -521,8 +528,38 @@ func _build_minimal_gameplay_hud() -> void:
 	var tl_row := HBoxContainer.new(); tl_row.mouse_filter = Control.MOUSE_FILTER_IGNORE; tl_row.add_theme_constant_override("separation", 10); tl_panel.add_child(tl_row)
 	_hud_tl_stripe = ColorRect.new(); _hud_tl_stripe.custom_minimum_size = Vector2(4.0, 30.0); _hud_tl_stripe.color = COL_CYAN; tl_row.add_child(_hud_tl_stripe)
 	var tl_v := VBoxContainer.new(); tl_v.mouse_filter = Control.MOUSE_FILTER_IGNORE; tl_v.add_theme_constant_override("separation", 0); tl_row.add_child(tl_v)
-	_hud_tl_label = _lbl("01  CONDOR RIDGE DESCENT  |  1ST / 6", 13, COL_WHITE); tl_v.add_child(_hud_tl_label)
-	_hud_cp_label = _lbl("CHECKPOINT 0 / 5  •  PROGRESS 0%", 9, COL_VOLT); tl_v.add_child(_hud_cp_label)
+	_hud_tl_label = _lbl("01  CONDOR RIDGE DESCENT  |  POS 1 / 6", 13, COL_WHITE); tl_v.add_child(_hud_tl_label)
+	_hud_cp_label = _lbl("CHECKPOINT 0 / 12  •  PROGRESS 0%", 9, COL_VOLT); tl_v.add_child(_hud_cp_label)
+
+	# 1b. Top-Left Live Position + Race Standings Leaderboard Chart (6 pre-allocated rows!)
+	_hud_standings_panel = PanelContainer.new()
+	_hud_standings_panel.name = "LiveStandingsPanel"
+	_hud_standings_panel.anchor_left = 0.0; _hud_standings_panel.anchor_top = 0.0
+	_hud_standings_panel.offset_left = 18.0; _hud_standings_panel.offset_top = 64.0
+	_hud_standings_panel.custom_minimum_size = Vector2(226.0, 0.0)
+	_hud_standings_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_standings_panel.add_theme_stylebox_override("panel", _make_sb(Color(0.047, 0.059, 0.078, 0.42), COL_HUD_BORDER, 5, 1, 8, 5, 8, 5))
+	_hud_layer.add_child(_hud_standings_panel)
+	var st_col := VBoxContainer.new(); st_col.mouse_filter = Control.MOUSE_FILTER_IGNORE; st_col.add_theme_constant_override("separation", 2)
+	_hud_standings_panel.add_child(st_col)
+	var st_top := HBoxContainer.new(); st_top.mouse_filter = Control.MOUSE_FILTER_IGNORE; st_top.add_theme_constant_override("separation", 8)
+	st_col.add_child(st_top)
+	_hud_stand_pos_lbl = _lbl("POS 1 / 6", 13, COL_VOLT); st_top.add_child(_hud_stand_pos_lbl)
+	var st_sp := Control.new(); st_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; st_sp.mouse_filter = Control.MOUSE_FILTER_IGNORE; st_top.add_child(st_sp)
+	_hud_stand_hdr_lbl = _lbl("RACE STANDINGS", 8, COL_MUTED); st_top.add_child(_hud_stand_hdr_lbl)
+	var st_sep := ColorRect.new(); st_sep.custom_minimum_size = Vector2(0.0, 1.0); st_sep.color = Color(0.0, 0.90, 1.0, 0.30); st_sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	st_col.add_child(st_sep)
+	_hud_stand_rows.clear()
+	for ri in range(8):
+		var r_bg := PanelContainer.new(); r_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r_bg.add_theme_stylebox_override("panel", _make_sb(Color(0.0, 0.0, 0.0, 0.0), Color(0, 0, 0, 0), 3, 0, 4, 1, 4, 1))
+		var r_h := HBoxContainer.new(); r_h.mouse_filter = Control.MOUSE_FILTER_IGNORE; r_h.add_theme_constant_override("separation", 5)
+		r_bg.add_child(r_h)
+		var l_rk := _lbl("%d" % (ri + 1), 9, COL_MUTED); l_rk.custom_minimum_size = Vector2(16.0, 0.0); r_h.add_child(l_rk)
+		var l_nm := _lbl("--", 9, COL_WHITE); l_nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL; l_nm.clip_text = true; r_h.add_child(l_nm)
+		var l_pr := _lbl("0%", 9, COL_MUTED); l_pr.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; l_pr.custom_minimum_size = Vector2(36.0, 0.0); r_h.add_child(l_pr)
+		st_col.add_child(r_bg)
+		_hud_stand_rows.append({"bg": r_bg, "rank": l_rk, "name": l_nm, "prog": l_pr})
 
 	# 2. Top-Right: Timer + Split Times (+ hidden-by-default FPS pill!)
 	var tr_col := VBoxContainer.new()
@@ -787,14 +824,14 @@ func _build_tab_settings(parent: Control) -> void:
 	qv.add_child(_lbl("DISPLAY, GRAPHICS, WHITE BALANCE, AUDIO & HAPTICS", 11, COL_CYAN))
 	_res_btns = _make_pause_opt_row(qv, "RESOLUTION", GraphicsQualityManager.RESOLUTION_LABELS, func(i: int): _sel_res_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "resolution_idx", i))
 	_dmode_btns = _make_pause_opt_row(qv, "DISPLAY MODE", GraphicsQualityManager.DISPLAY_MODE_NAMES, func(i: int): _sel_dmode_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "display_mode", i))
-	_quality_btns = _make_pause_opt_row(qv, "QUALITY PRESET", ["Low (Iris Xe)", "Medium", "High", "Ultra RTX"], func(qidx: int): _active_quality_idx = qidx; _refresh_highlights(); emit_signal("quality_preset_changed", qidx); emit_signal("graphics_setting_changed", "quality_tier", qidx))
+	_quality_btns = _make_pause_opt_row(qv, "QUALITY PRESET", ["Low (iGPU)", "Medium", "High", "Ultra"], func(qidx: int): _active_quality_idx = qidx; _refresh_highlights(); emit_signal("quality_preset_changed", qidx); emit_signal("graphics_setting_changed", "quality_tier", qidx))
 	_rscale_btns = _make_pause_opt_row(qv, "3D RENDER SCALE", ["65%", "75%", "85%", "100%"], func(i: int): _sel_rscale_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "render_scale", [0.65, 0.75, 0.85, 1.00][i]))
 	_aniso_btns = _make_pause_opt_row(qv, "ANISOTROPIC FILTERING", ["Off", "2x", "4x", "8x", "16x"], func(i: int): _sel_aniso_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "anisotropic_level", i))
 	_aa_btns = _make_pause_opt_row(qv, "ANTI-ALIASING", ["Off", "FXAA", "MSAA 2x", "MSAA 4x"], func(i: int): _sel_aa_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "aa_mode", i))
 	_wb_btns = _make_pause_opt_row(qv, "WHITE BALANCE", ["Auto Map", "Cool", "Warm", "Daylight"], func(i: int): _sel_wb_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "white_balance_mode", i))
 	_cam_style_btns = _make_pause_opt_row(qv, "CAMERA STYLE", ["Pro Chase", "Close Chase", "Handlebar POV", "Cinematic"], func(i: int): _sel_cam_idx = i; _refresh_highlights(); emit_signal("graphics_setting_changed", "camera_style", i))
 	var ch_p := HBoxContainer.new(); ch_p.add_theme_constant_override("separation", 10); qv.add_child(ch_p)
-	_cam_h_lbl = _lbl("CAMERA HEIGHT: +0.18 m", 9, COL_VOLT); _cam_h_lbl.custom_minimum_size = Vector2(165.0, 0.0); ch_p.add_child(_cam_h_lbl)
+	_cam_h_lbl = _lbl("CAMERA HEIGHT: +0.45 m", 9, COL_VOLT); _cam_h_lbl.custom_minimum_size = Vector2(165.0, 0.0); ch_p.add_child(_cam_h_lbl)
 	_cam_h_slider = HSlider.new(); _cam_h_slider.min_value = -0.30; _cam_h_slider.max_value = 0.85; _cam_h_slider.step = 0.05; _cam_h_slider.value = _sel_cam_h
 	_cam_h_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _cam_h_slider.custom_minimum_size = Vector2(0.0, 20.0)
 	_cam_h_slider.value_changed.connect(func(v: float):
@@ -827,21 +864,24 @@ func _build_tab_controls(parent: Control) -> void:
 	_tab_controls = PanelContainer.new(); _tab_controls.set_anchors_preset(Control.PRESET_FULL_RECT); (_tab_controls as PanelContainer).add_theme_stylebox_override("panel", _sb_card); parent.add_child(_tab_controls)
 	var cv := VBoxContainer.new(); cv.add_theme_constant_override("separation", 8); _tab_controls.add_child(cv)
 	cv.add_child(_lbl("CONTROLS  //  KEYBOARD + XBOX + PLAYSTATION", 11, COL_CYAN))
-	var grid := GridContainer.new(); grid.columns = 2; grid.add_theme_constant_override("h_separation", 18); grid.add_theme_constant_override("v_separation", 5); cv.add_child(grid)
 	var rows := [
-		["W/↑ • RT / R2", "Pedal / Accelerate"], ["S/↓ • LT / L2", "Rear Brake"],
-		["B • LB / L1", "Front Brake"], ["A/D • L-Stick", "Steer / Air 360°"],
-		["Shift • B / ○ / L3", "Standing Sprint"], ["Ctrl • RB / R1", "Handbrake Drift"],
-		["Space • A / ✕", "Bunny Hop / Jump"], ["Z • L-Stick Back", "Wheelie / Backflip"],
-		["T • L-Stick Fwd", "Stoppie / Frontflip"], ["E/Q • X/Y (Air)", "Whip / Superman"],
-		["J/L • X/Y (□/△)", "Left / Right Punch"], ["U/O • D-Pad L/R", "Left / Right Kick"],
-		["C/F • D-Pad U/D", "Camera / Dismount"], ["ESC/P • Menu/Opt", "Pause Menu"],
+		["Move / Steer (Drive Only)", "W A S D / ↑↓←→", "RT / LT / L-Stick"],
+		["Front Brake / Drift", "B / Ctrl", "LB / RB • L1 / R1"],
+		["Sprint / Bunny Hop", "Shift / Space", "B/L3 / A • ○ / ✕"],
+		["Wheelie / Stoppie (Stroppy)", "K / I (Num 5/8)", "R-Stick Down / Up"],
+		["Mid-Air Spin L / R", "J / L (Num 4/6)", "R-Stick Left / Right"],
+		["Tail Whip / Special", "U / O (Num 7/9)", "X / Y (□/△ Air)"],
+		["Left / Right Punch", "Q / E (Mouse L/R)", "X / Y • □ / △"],
+		["Left / Right Kick", "Z / V", "D-Pad Left / Right"],
+		["Camera / Dismount", "C / F", "D-Pad Up / Down"],
+		["Respawn / Pause", "R / ESC", "View/Share • Menu/Opt"],
 	]
 	for rw in rows:
-		var h := HBoxContainer.new(); h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var kl := _lbl(String(rw[0]), 10, COL_VOLT); kl.custom_minimum_size = Vector2(150.0, 0.0)
-		var vl := _lbl(String(rw[1]), 10, COL_WHITE); vl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		h.add_child(kl); h.add_child(vl); grid.add_child(h)
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var l1 := _lbl(String(rw[0]), 10, COL_WHITE); l1.custom_minimum_size = Vector2(210.0, 0.0)
+		var l2 := _lbl(String(rw[1]), 10, COL_VOLT); l2.custom_minimum_size = Vector2(160.0, 0.0)
+		var l3 := _lbl(String(rw[2]), 10, COL_CYAN); l3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(l1); h.add_child(l2); h.add_child(l3); cv.add_child(h)
 
 func _build_results_overlay() -> void:
 	_results_overlay = Control.new(); _results_overlay.name = "RaceResultsOverlay"; _results_overlay.set_anchors_preset(Control.PRESET_FULL_RECT); _results_overlay.visible = false; _root.add_child(_results_overlay)
@@ -881,12 +921,23 @@ func set_race_permissions(admin_unlocked: bool, is_multiplayer: bool) -> void:
 	_admin_mode_unlocked = admin_unlocked
 	_is_mp_race = is_multiplayer
 	var allow_admin: bool = admin_unlocked and (not is_multiplayer)
-	for k in ["cp_restart", "run_restart", "tracks", "garage"]:
+	for k in ["cp_restart", "run_restart", "garage"]:
 		if _nav_btns.has(k):
 			(_nav_btns[k] as Button).visible = allow_admin
+	# Weather & Map switching are STRICTLY pre-race only — NEVER allowed mid-race!
+	if _nav_btns.has("tracks"):
+		var trk_b := _nav_btns["tracks"] as Button
+		trk_b.visible = false
+		trk_b.disabled = true
+	for mb in _map_card_btns:
+		mb.disabled = true
+	for wb in _weather_btns:
+		wb.disabled = true
+	if _auto_weather_btn != null:
+		_auto_weather_btn.disabled = true
 	for tb in _teleport_btns:
 		tb.visible = allow_admin
-	if not allow_admin and (_active_tab == "tracks" or _active_tab == "garage"):
+	if _active_tab == "tracks" or (not allow_admin and _active_tab == "garage"):
 		set_pause_tab("overview")
 
 func update_map_vote_ui(tally: Dictionary, seconds_left: float, my_vote: int, is_host: bool) -> void:
@@ -916,6 +967,28 @@ func _build_toast() -> void:
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_panel.add_theme_stylebox_override("panel", _make_sb(Color(0.047, 0.059, 0.078, 0.44), COL_CYAN, 6, 1, 14, 5, 14, 5)); _root.add_child(_toast_panel)
 	_toast_label = _lbl("", 11, COL_VOLT); _toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _toast_panel.add_child(_toast_label)
+
+	_missed_cp_panel = PanelContainer.new(); _missed_cp_panel.name = "MissedCheckpointBanner"; _missed_cp_panel.visible = false
+	_missed_cp_panel.anchor_left = 0.5; _missed_cp_panel.anchor_right = 0.5; _missed_cp_panel.anchor_top = 0.14
+	_missed_cp_panel.offset_left = -220.0; _missed_cp_panel.offset_right = 220.0; _missed_cp_panel.offset_bottom = 86.0
+	_missed_cp_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_missed_cp_panel.add_theme_stylebox_override("panel", _make_sb(Color(0.14, 0.03, 0.02, 0.88), COL_ORANGE, 8, 2, 18, 10, 18, 10))
+	_hud_layer.add_child(_missed_cp_panel)
+	var mcv := VBoxContainer.new(); mcv.mouse_filter = Control.MOUSE_FILTER_IGNORE; mcv.add_theme_constant_override("separation", 3)
+	_missed_cp_panel.add_child(mcv)
+	_missed_cp_title = _lbl("CHECKPOINT MISSED!", 20, COL_ORANGE); _missed_cp_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; mcv.add_child(_missed_cp_title)
+	_missed_cp_timer_lbl = _lbl("Returning through gate in 5.0s...", 13, COL_VOLT); _missed_cp_timer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; mcv.add_child(_missed_cp_timer_lbl)
+
+func show_missed_checkpoint(seconds_left: float, cp_num: int) -> void:
+	if _missed_cp_panel == null:
+		return
+	_missed_cp_title.text = "CHECKPOINT %d MISSED!" % cp_num
+	_missed_cp_timer_lbl.text = "Returning through gate in %.1fs..." % maxf(0.0, seconds_left)
+	_missed_cp_panel.visible = true
+
+func hide_missed_checkpoint() -> void:
+	if _missed_cp_panel != null:
+		_missed_cp_panel.visible = false
 
 func show_countdown(text_str: String, col: Color = COL_VOLT) -> void:
 	if _countdown_lbl != null:
@@ -1021,8 +1094,12 @@ func set_graphics_state(qm: GraphicsQualityManager) -> void:
 	_refresh_highlights()
 
 func set_pause_tab(tab_name: String) -> void:
+	if tab_name == "tracks":
+		tab_name = "overview"
+	if tab_name == "garage" and not (_admin_mode_unlocked and not _is_mp_race):
+		tab_name = "overview"
 	_active_tab = tab_name
-	_tab_overview.visible = (tab_name == "overview"); _tab_tracks.visible = (tab_name == "tracks")
+	_tab_overview.visible = (tab_name == "overview"); _tab_tracks.visible = false
 	_tab_garage.visible = (tab_name == "garage"); _tab_settings.visible = (tab_name == "settings")
 	if _tab_controls != null: _tab_controls.visible = (tab_name == "controls")
 	if _right_area != null: _right_area.anchor_left = 0.48 if tab_name == "overview" else 0.27
@@ -1047,7 +1124,7 @@ func set_map_buttons_enabled(en: bool) -> void:
 func set_quality_info(tier_idx: int, vsync_mode: int, gpu_name: String, is_fplus: bool) -> void:
 	_active_quality_idx = clampi(tier_idx, 0, 3); _active_vsync_mode = clampi(vsync_mode, 0, 2)
 	if _gpu_info_lbl != null:
-		_gpu_info_lbl.text = "GPU: %s  (%s)" % [gpu_name, "Forward+" if is_fplus else "GL Compatibility"]
+		_gpu_info_lbl.text = "GPU: %s  (%s)" % [gpu_name, "Forward+" if is_fplus else "Fixed Lighting"]
 	_refresh_highlights()
 
 func set_track_minimap_data(pts: PackedVector2Array, cp_fracs: PackedFloat32Array, elev_32: Array, accent: Color) -> void:
@@ -1085,12 +1162,59 @@ func update_telemetry(data: Dictionary) -> void:
 	var exhausted: bool = bool(data.get("stamina_exhausted", false))
 	var sprinting: bool = bool(data.get("is_sprinting", false))
 	var cp_num: int = int(data.get("checkpoint_num", 0))
+	var cp_tot: int = maxi(1, int(data.get("checkpoints_total", 12)))
 	var cad_rpm: int = int(data.get("cadence_rpm", 0))
 	var watts: int = int(data.get("watts", 0))
 	var bpm: int = clampi(108 + int(float(watts) * 0.14) + (28 if sprinting else 0) + int(spd_kmh * 0.28), 96, 194)
 
-	_hud_tl_label.text = "%s  %s  |  %s" % [String(meta["num"]), map_name, rank_str]
-	_hud_cp_label.text = "CHECKPOINT %d / 5  •  PROGRESS %d%%" % [cp_num, int(round(prog_01 * 100.0))]
+	_hud_tl_label.text = "%s  %s  |  POS %s" % [String(meta["num"]), map_name, rank_str]
+	_hud_cp_label.text = "CHECKPOINT %d / %d  •  PROGRESS %d%%" % [cp_num, cp_tot, int(round(prog_01 * 100.0))]
+	if _hud_stand_pos_lbl != null:
+		_hud_stand_pos_lbl.text = "POS %s" % rank_str
+	if _hud_stand_hdr_lbl != null:
+		var is_mp_r: bool = bool(data.get("is_mp_race", false))
+		_hud_stand_hdr_lbl.text = "MULTIPLAYER" if is_mp_r else "STANDINGS"
+		_hud_stand_hdr_lbl.add_theme_color_override("font_color", COL_CYAN if is_mp_r else COL_MUTED)
+	if data.has("standings") and not _hud_stand_rows.is_empty():
+		var st_arr: Array = data["standings"] as Array
+		var max_rows: int = _hud_stand_rows.size()
+		var show_cnt: int = mini(st_arr.size(), max_rows)
+		if _hud_standings_panel != null:
+			_hud_standings_panel.visible = show_cnt > 0
+		var pl_true_idx: int = -1
+		for pi in range(st_arr.size()):
+			if bool((st_arr[pi] as Dictionary).get("is_player", false)):
+				pl_true_idx = pi
+				break
+		var pin_player_last: bool = (st_arr.size() > max_rows and pl_true_idx >= max_rows)
+		for ri in range(max_rows):
+			var rd: Dictionary = _hud_stand_rows[ri]
+			var r_bg := rd["bg"] as PanelContainer
+			if ri >= show_cnt:
+				r_bg.visible = false
+				continue
+			r_bg.visible = true
+			var src_i: int = pl_true_idx if (pin_player_last and ri == max_rows - 1) else ri
+			var row: Dictionary = st_arr[src_i] as Dictionary
+			var is_pl: bool = bool(row.get("is_player", false))
+			var is_rem: bool = bool(row.get("is_remote", false))
+			var is_fin: bool = bool(row.get("finished", false))
+			var r_nm: String = String(row.get("name", "Rider"))
+			if r_nm.length() > 16:
+				r_nm = r_nm.substr(0, 15) + "…"
+			var l_rk := rd["rank"] as Label
+			var l_nm := rd["name"] as Label
+			var l_pr := rd["prog"] as Label
+			l_rk.text = "%d" % (src_i + 1)
+			var rk_col: Color = Color("#FACC15") if src_i == 0 else (Color("#E2E8F0") if src_i == 1 else (Color("#D97706") if src_i == 2 else COL_MUTED))
+			l_rk.add_theme_color_override("font_color", rk_col)
+			l_nm.text = (r_nm + " (YOU)") if is_pl and r_nm.length() <= 10 else r_nm
+			l_nm.add_theme_color_override("font_color", COL_VOLT if is_pl else (COL_CYAN if is_rem else COL_WHITE))
+			l_pr.text = "FIN" if is_fin else ("%d%%" % int(round(clampf(float(row.get("progress_01", 0.0)), 0.0, 1.0) * 100.0)))
+			l_pr.add_theme_color_override("font_color", COL_VOLT if (is_pl or is_fin) else (COL_CYAN if is_rem else COL_MUTED))
+			var sb_r := r_bg.get_theme_stylebox("panel") as StyleBoxFlat
+			if sb_r != null:
+				sb_r.bg_color = Color(0.87, 1.0, 0.0, 0.14) if is_pl else (Color(0.0, 0.90, 1.0, 0.10) if is_rem else Color(0.0, 0.0, 0.0, 0.0))
 	_hud_tr_timer.text = _fmt_time(run_time_s)
 	if data.has("split_deltas") and _hud_splits_box != null:
 		var splits: Array = data["split_deltas"] as Array
@@ -1142,4 +1266,5 @@ func update_telemetry(data: Dictionary) -> void:
 		_ch_spd_lbl.text = "%s  Exceed 70 KM/H on Descent" % ["☑" if top_kmh >= 70.0 else "☐"]
 		var gp: Dictionary = GARAGE_PAIRS[clampi(_active_pair_idx, 0, GARAGE_PAIRS.size() - 1)]
 		_setup_rider_lbl.text = "%s  [PRO]" % String(gp["rider"]); _setup_bike_lbl.text = String(gp["bike"])
-		_setup_surf_lbl.text = "Surface Grip: %s" % String(data.get("grip_text", "1.00 (dirt)"))
+		var wx_mode_s: String = "Auto" if _auto_weather_on else "Custom"
+		_setup_surf_lbl.text = "Weather: %s (%s • Locked)  |  %s" % [_active_weather_id.capitalize().replace("_", " "), wx_mode_s, String(data.get("grip_text", "1.00 (dirt)"))]
